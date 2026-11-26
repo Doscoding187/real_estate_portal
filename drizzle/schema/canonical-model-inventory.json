@@ -3,12 +3,12 @@
   "formatVersion": 2,
   "generatedFrom": "drizzle/schema/index.ts via drizzle-orm 0.44 normalized metadata",
   "generator": "scripts/generateCanonicalModelInventory.ts",
-  "structuralDigest": "4bf6f12700b27b86b5b38119223be245681a3c4ff1c1c1eccf555a65f49df23d",
+  "structuralDigest": "29f8777e0754ceef9d1a4d17435e5070c5dc80ccd5300c2d6eb175111d23cbe6",
   "excludedRunnerControlTables": [
     "sql_migration_history",
     "sql_migration_attempts"
   ],
-  "tableCount": 227,
+  "tableCount": 231,
   "tables": [
     "activities",
     "affordability_assessments",
@@ -162,6 +162,10 @@
     "listing_settings",
     "listing_viewings",
     "listings",
+    "location_billboard_advertisers",
+    "location_billboard_campaigns",
+    "location_billboard_click_events",
+    "location_billboard_slots",
     "managerial_audit_logs",
     "marketplace_bundles",
     "notifications",

@@ -23,6 +23,7 @@ import { sql } from 'drizzle-orm';
 import { users } from './core';
 import { agencies } from './agencies';
 import { developerOrganisations } from './developerIdentity';
+import { locationBillboardAdvertisers } from './locationBillboard';
 
 export const plans = mysqlTable('plans', {
   id: int().autoincrement().primaryKey(),
@@ -98,13 +99,16 @@ export const billingProviderEvents = mysqlTable(
 /** Central billing principal; owner snapshots remain historical display data. */
 export const billableAccounts = mysqlTable('billable_accounts', {
     id: int().autoincrement().primaryKey(),
-    accountKind: mysqlEnum('account_kind', ['agent', 'agency', 'developer']).notNull(),
+    accountKind: mysqlEnum('account_kind', ['agent', 'agency', 'developer', 'advertiser']).notNull(),
     userId: int('user_id').references(() => users.id, { onDelete: 'cascade' }),
     agencyId: int('agency_id').references(() => agencies.id, { onDelete: 'cascade' }),
     developerOrganisationId: int('developer_organisation_id').references(
       () => developerOrganisations.id,
       { onDelete: 'cascade' },
     ),
+    advertiserId: int('advertiser_id').references(() => locationBillboardAdvertisers.id, {
+      onDelete: 'restrict',
+    }),
     createdAt: timestamp('created_at', { mode: 'string' }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
   },
@@ -112,12 +116,14 @@ export const billableAccounts = mysqlTable('billable_accounts', {
     unique('uq_billable_accounts_user').on(table.userId),
     unique('uq_billable_accounts_agency').on(table.agencyId),
     unique('uq_billable_accounts_developer_organisation').on(table.developerOrganisationId),
+    unique('uq_billable_accounts_advertiser').on(table.advertiserId),
     index('idx_billable_accounts_kind').on(table.accountKind),
     check(
       'billable_accounts_exactly_one_owner',
-      sql`(\`account_kind\` = 'agent' AND \`user_id\` IS NOT NULL AND \`agency_id\` IS NULL AND \`developer_organisation_id\` IS NULL)
-        OR (\`account_kind\` = 'agency' AND \`user_id\` IS NULL AND \`agency_id\` IS NOT NULL AND \`developer_organisation_id\` IS NULL)
-        OR (\`account_kind\` = 'developer' AND \`user_id\` IS NULL AND \`agency_id\` IS NULL AND \`developer_organisation_id\` IS NOT NULL)`,
+      sql`(\`account_kind\` = 'agent' AND \`user_id\` IS NOT NULL AND \`agency_id\` IS NULL AND \`developer_organisation_id\` IS NULL AND \`advertiser_id\` IS NULL)
+        OR (\`account_kind\` = 'agency' AND \`user_id\` IS NULL AND \`agency_id\` IS NOT NULL AND \`developer_organisation_id\` IS NULL AND \`advertiser_id\` IS NULL)
+        OR (\`account_kind\` = 'developer' AND \`user_id\` IS NULL AND \`agency_id\` IS NULL AND \`developer_organisation_id\` IS NOT NULL AND \`advertiser_id\` IS NULL)
+        OR (\`account_kind\` = 'advertiser' AND \`user_id\` IS NULL AND \`agency_id\` IS NULL AND \`developer_organisation_id\` IS NULL AND \`advertiser_id\` IS NOT NULL)`,
     ),
   ],
 );

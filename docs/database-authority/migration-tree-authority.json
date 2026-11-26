@@ -2104,6 +2104,46 @@
       "approvedFiles": [
         "server/migrations/0200_services_provider_credentials.sql"
       ]
+    },
+    {
+      "path": "server/migrations/0201_create_location_billboard_advertisers.sql",
+      "classification": "canonical active",
+      "purpose": "Creates Location Billboard advertiser identities, separate from agent, agency and developer owners.",
+      "approvedFiles": [
+        "server/migrations/0201_create_location_billboard_advertisers.sql"
+      ]
+    },
+    {
+      "path": "server/migrations/0202_billable_accounts_add_advertiser_owner.sql",
+      "classification": "canonical active",
+      "purpose": "Extends the billable account owner constraint with advertiser ownership while preserving agent, agency and developer branches.",
+      "approvedFiles": [
+        "server/migrations/0202_billable_accounts_add_advertiser_owner.sql"
+      ]
+    },
+    {
+      "path": "server/migrations/0203_create_location_billboard_slots.sql",
+      "classification": "canonical active",
+      "purpose": "Creates Location Billboard slots keyed by canonical Place identity; the slot row is sellable inventory and the exclusivity lock target.",
+      "approvedFiles": [
+        "server/migrations/0203_create_location_billboard_slots.sql"
+      ]
+    },
+    {
+      "path": "server/migrations/0204_create_location_billboard_campaigns.sql",
+      "classification": "canonical active",
+      "purpose": "Creates Location Billboard campaigns attached to advertisers, slots and billing invoices.",
+      "approvedFiles": [
+        "server/migrations/0204_create_location_billboard_campaigns.sql"
+      ]
+    },
+    {
+      "path": "server/migrations/0205_create_location_billboard_click_events.sql",
+      "classification": "canonical active",
+      "purpose": "Creates deduplicated server-counted Location Billboard click events with a hashed visitor key and no raw IP.",
+      "approvedFiles": [
+        "server/migrations/0205_create_location_billboard_click_events.sql"
+      ]
     }
   ],
   "prohibitedPaths": [

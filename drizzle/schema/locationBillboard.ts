@@ -1,0 +1,190 @@
+import {
+  bigint,
+  char,
+  check,
+  date,
+  datetime,
+  foreignKey,
+  index,
+  int,
+  json,
+  mysqlEnum,
+  mysqlTable,
+  timestamp,
+  unique,
+  varchar,
+} from 'drizzle-orm/mysql-core';
+import { sql } from 'drizzle-orm';
+import { users } from './core';
+import { place } from './placeAuthority';
+import { billingInvoices } from './billing';
+
+export const LOCATION_BILLBOARD_ADVERTISER_CATEGORY_VALUES = [
+  'developer',
+  'agency',
+  'agent',
+  'property_services',
+  'finance',
+  'home_improvement',
+  'security',
+  'lifestyle_other',
+] as const;
+
+export const LOCATION_BILLBOARD_ADVERTISER_STATUS_VALUES = [
+  'pending_review',
+  'approved',
+  'suspended',
+  'rejected',
+] as const;
+
+export const LOCATION_BILLBOARD_SLOT_STATUS_VALUES = ['enabled', 'disabled'] as const;
+
+export const LOCATION_BILLBOARD_CAMPAIGN_STATUS_VALUES = [
+  'draft',
+  'quoted',
+  'invoiced',
+  'scheduled',
+  'active',
+  'paused',
+  'ended',
+  'cancelled',
+] as const;
+
+export const LOCATION_BILLBOARD_CREATIVE_TYPE_VALUES = ['artwork', 'structured'] as const;
+export const LOCATION_BILLBOARD_CREATIVE_STATUS_VALUES = [
+  'none',
+  'submitted',
+  'approved',
+  'rejected',
+] as const;
+
+export const locationBillboardAdvertisers = mysqlTable(
+  'location_billboard_advertisers',
+  {
+    id: int().autoincrement().primaryKey(),
+    businessName: varchar('business_name', { length: 255 }).notNull(),
+    category: mysqlEnum('category', LOCATION_BILLBOARD_ADVERTISER_CATEGORY_VALUES).notNull(),
+    primaryUserId: int('primary_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    status: mysqlEnum('status', LOCATION_BILLBOARD_ADVERTISER_STATUS_VALUES)
+      .default('pending_review')
+      .notNull(),
+    statusReason: varchar('status_reason', { length: 1000 }),
+    reviewedByUserId: int('reviewed_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    reviewedAt: datetime('reviewed_at', { mode: 'string' }),
+    createdByUserId: int('created_by_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    createdAt: timestamp('created_at', { mode: 'string' }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+  },
+  table => [
+    index('idx_location_billboard_advertisers_primary_user').on(table.primaryUserId),
+    index('idx_location_billboard_advertisers_status').on(table.status),
+  ],
+);
+
+export const locationBillboardSlots = mysqlTable('location_billboard_slots', {
+  canonicalPlaceId: varchar('canonical_place_id', { length: 40 })
+    .primaryKey()
+    .references(() => place.placeId, { onDelete: 'restrict', onUpdate: 'restrict' }),
+  status: mysqlEnum('status', LOCATION_BILLBOARD_SLOT_STATUS_VALUES).default('disabled').notNull(),
+  createdByUserId: int('created_by_user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'restrict' }),
+  createdAt: timestamp('created_at', { mode: 'string' }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+});
+
+export const locationBillboardCampaigns = mysqlTable(
+  'location_billboard_campaigns',
+  {
+    id: int().autoincrement().primaryKey(),
+    advertiserId: int('advertiser_id')
+      .notNull()
+      .references(() => locationBillboardAdvertisers.id, { onDelete: 'restrict' }),
+    canonicalPlaceId: varchar('canonical_place_id', { length: 40 })
+      .notNull()
+      .references(() => locationBillboardSlots.canonicalPlaceId, {
+        onDelete: 'restrict',
+        onUpdate: 'restrict',
+      }),
+    status: mysqlEnum('status', LOCATION_BILLBOARD_CAMPAIGN_STATUS_VALUES)
+      .default('draft')
+      .notNull(),
+    startsAt: datetime('starts_at', { mode: 'string' }),
+    endsAt: datetime('ends_at', { mode: 'string' }),
+    quoteAmountCents: int('quote_amount_cents'),
+    quoteCurrency: char('quote_currency', { length: 3 }).default('ZAR').notNull(),
+    quoteExpiresAt: datetime('quote_expires_at', { mode: 'string' }),
+    invoiceId: int('invoice_id').references(() => billingInvoices.id, { onDelete: 'restrict' }),
+    creativeType: mysqlEnum('creative_type', LOCATION_BILLBOARD_CREATIVE_TYPE_VALUES),
+    creative: json('creative'),
+    creativeStatus: mysqlEnum('creative_status', LOCATION_BILLBOARD_CREATIVE_STATUS_VALUES)
+      .default('none')
+      .notNull(),
+    creativeReviewedByUserId: int('creative_reviewed_by_user_id').references(() => users.id, {
+      onDelete: 'restrict',
+    }),
+    creativeReviewedAt: datetime('creative_reviewed_at', { mode: 'string' }),
+    creativeRejectionReason: varchar('creative_rejection_reason', { length: 1000 }),
+    ctaUrl: varchar('cta_url', { length: 2048 }),
+    statusChangedByUserId: int('status_changed_by_user_id').references(() => users.id, {
+      onDelete: 'restrict',
+    }),
+    statusChangedAt: datetime('status_changed_at', { mode: 'string' }),
+    createdByUserId: int('created_by_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    createdAt: timestamp('created_at', { mode: 'string' }).defaultNow().notNull(),
+    updatedAt: timestamp('updated_at', { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+  },
+  table => [
+    unique('uq_location_billboard_campaigns_invoice').on(table.invoiceId),
+    index('idx_location_billboard_campaigns_place_status').on(
+      table.canonicalPlaceId,
+      table.status,
+      table.startsAt,
+      table.endsAt,
+    ),
+    index('idx_location_billboard_campaigns_advertiser').on(table.advertiserId),
+    check(
+      'chk_lb_campaigns_window',
+      sql.raw('`starts_at` IS NULL OR `ends_at` IS NULL OR `ends_at` > `starts_at`'),
+    ),
+    check(
+      'chk_lb_campaigns_quote_amount',
+      sql.raw("`status` IN ('draft','cancelled') OR `quote_amount_cents` > 0"),
+    ),
+    check(
+      'chk_lb_campaigns_creative_approved_reviewer',
+      sql.raw("`creative_status` <> 'approved' OR `creative_reviewed_by_user_id` IS NOT NULL"),
+    ),
+  ],
+);
+
+export const locationBillboardClickEvents = mysqlTable(
+  'location_billboard_click_events',
+  {
+    id: bigint({ mode: 'number' }).autoincrement().primaryKey(),
+    campaignId: int('campaign_id')
+      .notNull()
+      .references(() => locationBillboardCampaigns.id, { onDelete: 'restrict' }),
+    visitorHash: char('visitor_hash', { length: 64 }).notNull(),
+    dayBucket: date('day_bucket', { mode: 'string' }).notNull(),
+    occurredAt: datetime('occurred_at', { mode: 'string' })
+      .default(sql`CURRENT_TIMESTAMP`)
+      .notNull(),
+  },
+  table => [
+    unique('uq_lb_click_events_campaign_visitor_day').on(
+      table.campaignId,
+      table.visitorHash,
+      table.dayBucket,
+    ),
+    index('idx_lb_click_events_campaign_day').on(table.campaignId, table.dayBucket),
+  ],
+);
