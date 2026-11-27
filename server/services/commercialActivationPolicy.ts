@@ -147,10 +147,19 @@ export function resolveCommercialActivationConfiguration(
     throw new Error(`${PAID_MVP_ENABLED_PRODUCT_KEYS_ENV} must not be empty when configured.`);
   }
   if (runtimeEnv === 'production') {
+    // Accepted: exactly the three Launch Access keys; those three plus
+    // location_billboard; or location_billboard alone. Any other subset of the
+    // Launch Access keys is rejected.
     const exactLaunchSet = new Set(PAID_MVP_LAUNCH_ACCESS_PRODUCT_KEYS);
-    if (keys.length !== exactLaunchSet.size || keys.some(key => !exactLaunchSet.has(key))) {
+    const billboardListed = splitProductKeyList(rawKeys, PAID_MVP_ENABLED_PRODUCT_KEYS_ENV).includes(
+      LOCATION_BILLBOARD_PRODUCT_KEY,
+    );
+    const exactLaunch =
+      keys.length === exactLaunchSet.size && keys.every(key => exactLaunchSet.has(key));
+    const billboardAlone = billboardListed && keys.length === 0;
+    if (!exactLaunch && !billboardAlone) {
       throw new Error(
-        'Production commercial activation requires exactly the three approved Paid MVP product keys.',
+        'Production commercial activation requires exactly the three approved Paid MVP product keys, optionally with location_billboard, or location_billboard alone.',
       );
     }
   }
@@ -324,8 +333,10 @@ function requirePaidMvpOwnerAdmitted(
   // Preserve the already-governed disposable fixture contract. A hosted
   // runtime cannot resolve to that mode, even with test selectors present.
   if (config.mode === 'governed_test_fixture') return;
-  // Owner admission is open: any owner may buy once paid mode is on.
-  if (config.mode === 'paid_mvp_release') return;
+  // Owner admission is open: any owner may buy once Launch Access is on. A
+  // release that lists only location_billboard has NO Launch Access key
+  // enabled, so Launch Access stays closed.
+  if (config.mode === 'paid_mvp_release' && config.enabledProductKeys.length > 0) return;
   throw new TRPCError({
     code: 'PRECONDITION_FAILED',
     message: PAID_INTAKE_CLOSED_MESSAGE,

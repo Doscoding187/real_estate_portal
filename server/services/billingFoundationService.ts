@@ -3313,7 +3313,7 @@ export async function reviewManualPayment(input: {
     if (isLocationBillboardInvoice) {
       requireLocationBillboardEnabled('Payment review');
     }
-    if (input.decision === 'approve') {
+    if (input.decision === 'approve' && !isLocationBillboardInvoice) {
       requirePaidMvpOwnerAdmissionForSettlement({
         ownerType: invoice.ownerType,
         ownerId: invoice.ownerId,
