@@ -77,7 +77,11 @@ describeWithLocalDb('location billboard reservation concurrency', () => {
   it('lets exactly one of two concurrent overlapping quotes win', async () => {
     const db = await getDb();
     if (!db) throw new Error('Database not available');
-    const [somePlace] = await db.select({ placeId: place.placeId }).from(place).limit(1);
+    // Avoid the Sandton place used by the journey test so parallel files never
+    // share (or delete) the same slot; fall back to any place.
+    const candidates = await db.select({ placeId: place.placeId }).from(place).limit(5);
+    const somePlace =
+      candidates.find(p => p.placeId !== 'pl-place-01-dee61758ef3bda7cd1a258ad') ?? candidates[0];
     if (!somePlace) throw new Error('The disposable database has no canonical place row.');
 
     const tag = randomUUID();
@@ -88,7 +92,7 @@ describeWithLocalDb('location billboard reservation concurrency', () => {
         email: `lb-${tag}@example.test`,
         name: 'lb-test',
         role: 'super_admin',
-      } as any)
+      })
       .$returningId();
     createdUserIds.push(Number(actor.id));
     const operator = { id: Number(actor.id), role: 'super_admin' };
