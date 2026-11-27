@@ -130,6 +130,7 @@ const DeveloperSetupWizardEnhanced = lazy(
 );
 
 // Import Developer Dashboard Pages
+const BillboardCampaignsPage = lazy(() => import('./pages/BillboardCampaignsPage'));
 const SubscriptionPlans = lazy(() => import('./pages/SubscriptionPlans'));
 // Import Developer Layout directly for specific tab routing
 const DeveloperRouteBoundary = lazy(() =>
@@ -682,6 +683,8 @@ function Router() {
             }}
           />
           <Route path="/subscription-plans" component={SubscriptionPlans} />
+          {/* Advertiser view; must precede the dynamic /:province/:place routes. */}
+          <Route path="/billboard/campaigns" component={BillboardCampaignsPage} />
 
           {/* Super Admin Dashboard Routes */}
           {ADMIN_DASHBOARD_ROUTES.map(route => (
