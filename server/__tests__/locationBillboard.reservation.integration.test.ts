@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it, vi } from 'vitest';
-import { eq, inArray } from 'drizzle-orm';
+import { asc, eq, inArray, ne } from 'drizzle-orm';
 import {
   locationBillboardAdvertisers,
   locationBillboardCampaigns,
@@ -77,12 +77,17 @@ describeWithLocalDb('location billboard reservation concurrency', () => {
   it('lets exactly one of two concurrent overlapping quotes win', async () => {
     const db = await getDb();
     if (!db) throw new Error('Database not available');
-    // Avoid the Sandton place used by the journey test so parallel files never
-    // share (or delete) the same slot; fall back to any place.
-    const candidates = await db.select({ placeId: place.placeId }).from(place).limit(5);
-    const somePlace =
-      candidates.find(p => p.placeId !== 'pl-place-01-dee61758ef3bda7cd1a258ad') ?? candidates[0];
-    if (!somePlace) throw new Error('The disposable database has no canonical place row.');
+    // Deterministic pick: the lowest place id that is not Sandton. The journey
+    // test uses Sandton (or the highest other id), so the files never share a
+    // place, slot or user.
+    const [somePlace] = await db
+      .select({ placeId: place.placeId })
+      .from(place)
+      .where(ne(place.placeId, 'pl-place-01-dee61758ef3bda7cd1a258ad'))
+      .orderBy(asc(place.placeId))
+      .limit(1);
+    if (!somePlace) throw new Error('The disposable database needs a non-Sandton place row.');
+    console.info(`[billboard reservation] using place ${somePlace.placeId}`);
 
     const tag = randomUUID();
     const [actor] = await db

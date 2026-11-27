@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { eq, inArray, sql } from 'drizzle-orm';
+import { asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import {
   locationBillboardAdvertisers,
   locationBillboardCampaigns,
@@ -100,14 +100,47 @@ describeWithLocalDb('location billboard full journey (real DB)', () => {
   beforeAll(async () => {
     const db = await getDb();
     if (!db) throw new Error('Database not available');
-    const places = await db.select({ placeId: place.placeId }).from(place).limit(50);
-    const sandton = places.find(p => p.placeId === SANDTON_PLACE_ID);
-    placeId = sandton?.placeId ?? places[0]?.placeId ?? null;
-    otherPlaceId = places.find(p => p.placeId !== placeId)?.placeId ?? null;
+    // The reservation test takes the lowest non-Sandton place id. This test
+    // takes Sandton, else the highest place id that the reservation test does
+    // not use, so the two files never share a place or slot.
+    const [sandton] = await db
+      .select({ placeId: place.placeId })
+      .from(place)
+      .where(eq(place.placeId, SANDTON_PLACE_ID))
+      .limit(1);
+    const [reservationPick] = await db
+      .select({ placeId: place.placeId })
+      .from(place)
+      .where(ne(place.placeId, SANDTON_PLACE_ID))
+      .orderBy(asc(place.placeId))
+      .limit(1);
+    if (sandton) {
+      placeId = sandton.placeId;
+    } else {
+      const [pick] = await db
+        .select({ placeId: place.placeId })
+        .from(place)
+        .where(ne(place.placeId, reservationPick?.placeId ?? ''))
+        .orderBy(desc(place.placeId))
+        .limit(1);
+      placeId = pick?.placeId ?? null;
+    }
+    const [other] = placeId
+      ? await db
+          .select({ placeId: place.placeId })
+          .from(place)
+          .where(ne(place.placeId, placeId))
+          .orderBy(desc(place.placeId))
+          .limit(1)
+      : [];
+    otherPlaceId = other?.placeId ?? null;
     if (!placeId) {
-      console.warn('[billboard journey] SKIPPED: the disposable database has no place row.');
+      console.warn(
+        '[billboard journey] SKIPPED: no place row is available that the reservation test does not use.',
+      );
       return;
     }
+    console.info(`[billboard journey] using place ${placeId}`);
     operator = await makeUser('op', 'super_admin');
     advertiserUser = await makeUser('adv', 'visitor');
     const [existing] = await db

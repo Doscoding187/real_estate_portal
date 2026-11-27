@@ -345,6 +345,64 @@ describe('resumeCampaign readiness', () => {
   });
 });
 
+describe('lock conflict retry', () => {
+  const deadlock = () => Object.assign(new Error('Deadlock found'), { errno: 1213 });
+  const draftInput = {
+    actor: admin,
+    advertiserId: 3,
+    canonicalPlaceId: PLACE,
+    startsAt: new Date(Date.UTC(2099, 0, 1)),
+  };
+
+  it('retries the whole transaction once on a deadlock and then succeeds', async () => {
+    const real = fakeDb([[{ id: 3, status: 'approved' }], [{ canonicalPlaceId: PLACE }], [{ id: 77 }], []]).db;
+    let calls = 0;
+    harness.db = {
+      ...real,
+      transaction: async (fn: (tx: any) => Promise<unknown>) => {
+        calls += 1;
+        if (calls === 1) throw deadlock();
+        return real.transaction(fn);
+      },
+    };
+    await expect(createDraft(draftInput)).resolves.toMatchObject({ id: 77 });
+    expect(calls).toBe(2);
+  });
+
+  it('surfaces a CONFLICT after a second lock failure (also for a wrapped cause and 1205)', async () => {
+    for (const make of [
+      deadlock,
+      () => Object.assign(new Error('wrapped'), { cause: { code: 'ER_LOCK_WAIT_TIMEOUT' } }),
+      () => Object.assign(new Error('timeout'), { errno: 1205 }),
+    ]) {
+      let calls = 0;
+      harness.db = {
+        transaction: async () => {
+          calls += 1;
+          throw make();
+        },
+      };
+      await expect(createDraft(draftInput)).rejects.toMatchObject({
+        code: 'CONFLICT',
+        message: 'Another change to this billboard was in progress. Please try again.',
+      });
+      expect(calls).toBe(2);
+    }
+  });
+
+  it('does not retry other errors', async () => {
+    let calls = 0;
+    harness.db = {
+      transaction: async () => {
+        calls += 1;
+        throw new Error('boom');
+      },
+    };
+    await expect(createDraft(draftInput)).rejects.toThrow('boom');
+    expect(calls).toBe(1);
+  });
+});
+
 describe('createDraft', () => {
   it('ends the window exactly 30 days after the start (UTC, half-open)', async () => {
     const { db, ops } = fakeDb([

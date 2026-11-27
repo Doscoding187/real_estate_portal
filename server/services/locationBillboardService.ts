@@ -70,10 +70,57 @@ function assertOperator(actor: Actor) {
   }
 }
 
+const LOCK_CONFLICT_MESSAGE = 'Another change to this billboard was in progress. Please try again.';
+
+/** MySQL deadlock (1213) or lock wait timeout (1205), possibly wrapped as a cause. */
+export function isLockConflictError(error: unknown): boolean {
+  let current: any = error;
+  for (let depth = 0; current && depth < 4; depth += 1) {
+    if (
+      current.errno === 1213 ||
+      current.errno === 1205 ||
+      current.code === 'ER_LOCK_DEADLOCK' ||
+      current.code === 'ER_LOCK_WAIT_TIMEOUT'
+    ) {
+      return true;
+    }
+    current = current.cause;
+  }
+  return false;
+}
+
+/**
+ * Run a whole write transaction; on a deadlock or lock wait timeout retry the
+ * entire transaction once, then surface a retryable CONFLICT.
+ */
+export async function runWithLockRetry<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (!isLockConflictError(error)) throw error;
+  }
+  try {
+    return await run();
+  } catch (error) {
+    if (isLockConflictError(error)) fail('CONFLICT', LOCK_CONFLICT_MESSAGE);
+    throw error;
+  }
+}
+
 async function requireDb() {
   const db = await getDb();
   if (!db) fail('INTERNAL_SERVER_ERROR', 'Database not available');
-  return db;
+  // Every write transaction in this service retries once on a lock conflict.
+  return new Proxy(db, {
+    get(target, prop) {
+      const value = Reflect.get(target, prop, target);
+      if (prop === 'transaction' && typeof value === 'function') {
+        return (...args: unknown[]) =>
+          runWithLockRetry(() => (value as (...a: unknown[]) => Promise<unknown>).apply(target, args));
+      }
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  }) as typeof db;
 }
 
 async function audit(
