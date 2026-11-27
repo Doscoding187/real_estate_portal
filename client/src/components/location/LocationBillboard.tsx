@@ -1,0 +1,129 @@
+import { ArrowRight } from 'lucide-react';
+import {
+  BILLBOARD_CLICK_PATH_PREFIX,
+  BILLBOARD_DISCLOSURE_LABEL,
+} from '@shared/locationBillboardPolicy';
+import './LocationBillboard.css';
+
+/** The server-built public shape (locationBillboard.public.getForPlace). */
+export interface LocationBillboardCampaign {
+  id: number;
+  advertiserName: string;
+  disclosureLabel?: string | null;
+  creativeType: 'artwork' | 'structured';
+  headline: string | null;
+  body: string | null;
+  ctaLabel: string | null;
+  altText: string | null;
+  imageUrl: string | null;
+  /** Relative click-through path. The raw destination never reaches the browser. */
+  clickHref: string;
+}
+
+interface LocationBillboardProps {
+  campaign?: LocationBillboardCampaign | null;
+  placeName: string;
+  testId?: string;
+}
+
+/** Defensive only: the server owns the destination and builds this path. */
+export function isBillboardClickHref(value: string | null | undefined): value is string {
+  return (
+    typeof value === 'string' &&
+    value.startsWith(BILLBOARD_CLICK_PATH_PREFIX) &&
+    value.length > BILLBOARD_CLICK_PATH_PREFIX.length &&
+    !/[\s\\]/.test(value)
+  );
+}
+
+export function LocationBillboard({
+  campaign,
+  placeName,
+  testId = 'location-billboard',
+}: LocationBillboardProps) {
+  if (!campaign) return null;
+  const advertiser = campaign.advertiserName?.trim();
+  const imageUrl = campaign.imageUrl?.trim();
+  if (!advertiser || !imageUrl || !isBillboardClickHref(campaign.clickHref)) return null;
+
+  const href = campaign.clickHref;
+  const label = BILLBOARD_DISCLOSURE_LABEL;
+
+  const disclosure = (
+    <p className="location-billboard__disclosure" data-testid={`${testId}-disclosure`}>
+      <span className="location-billboard__sponsored">{label}</span>
+      <span className="location-billboard__by">by {advertiser}</span>
+    </p>
+  );
+
+  if (campaign.creativeType === 'artwork') {
+    return (
+      <section
+        className="location-billboard location-billboard--artwork"
+        aria-label={`${label} advertisement for ${placeName}`}
+        data-commercial-surface="sponsored"
+        data-testid={testId}
+      >
+        <a
+          className="location-billboard__artwork-link"
+          href={href}
+          target="_blank"
+          rel="sponsored noopener noreferrer"
+          aria-label={`${label}: ${advertiser}`}
+          data-testid={`${testId}-cta`}
+        >
+          <img
+            className="location-billboard__artwork"
+            src={imageUrl}
+            alt={campaign.altText?.trim() || `${label} advertisement for ${advertiser}`}
+            width={1600}
+            height={500}
+            loading="lazy"
+            decoding="async"
+          />
+        </a>
+        {disclosure}
+      </section>
+    );
+  }
+
+  const headline = campaign.headline?.trim();
+  if (!headline) return null;
+
+  return (
+    <section
+      className="location-billboard location-billboard--structured"
+      aria-label={`${label} advertisement for ${placeName}`}
+      data-commercial-surface="sponsored"
+      data-testid={testId}
+    >
+      <div className="location-billboard__image-wrap">
+        <img
+          className="location-billboard__image"
+          src={imageUrl}
+          alt={campaign.altText?.trim() || ''}
+          width={1600}
+          height={500}
+          loading="lazy"
+          decoding="async"
+        />
+      </div>
+      <div className="location-billboard__copy">
+        <p className="location-billboard__brand">{advertiser}</p>
+        <h2 className="location-billboard__headline">{headline}</h2>
+        {campaign.body ? <p className="location-billboard__body">{campaign.body}</p> : null}
+        <a
+          className="location-billboard__cta"
+          href={href}
+          target="_blank"
+          rel="sponsored noopener noreferrer"
+          data-testid={`${testId}-cta`}
+        >
+          {campaign.ctaLabel?.trim() || 'Discover more'}
+          <ArrowRight size={17} aria-hidden="true" />
+        </a>
+      </div>
+      {disclosure}
+    </section>
+  );
+}

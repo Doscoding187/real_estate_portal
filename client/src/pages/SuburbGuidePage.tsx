@@ -1,6 +1,7 @@
 import { useMemo, type ReactNode } from 'react';
 import { ListingNavbar } from '@/components/ListingNavbar';
 import { Footer } from '@/components/Footer';
+import { LocationBillboardSlot } from '@/components/location/LocationBillboardSlot';
 import { MetaControl } from '@/components/seo/MetaControl';
 import { SuburbLocationIntelligencePreview } from '@/components/location/SuburbLocationIntelligencePreview';
 import { trpc, type RouterOutputs } from '@/lib/trpc';
@@ -159,6 +160,11 @@ export default function SuburbGuidePage({ place, indexable, fallback }: SuburbGu
         buyEnabled={isHomepageHeroJourneyEnabled('buy')}
         rentEnabled={isHomepageHeroJourneyEnabled('rent')}
         developmentsEnabled={isHomepageHeroJourneyEnabled('developments')}
+      />
+      <LocationBillboardSlot
+        canonicalPlaceId={guide.place.id}
+        placeName={guide.place.name}
+        className="suburb-guide-rail pb-12"
       />
     </SuburbGuideShell>
   );
