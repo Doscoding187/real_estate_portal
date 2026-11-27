@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { protectedProcedure, publicProcedure, router, superAdminProcedure } from './_core/trpc';
 import { requireUser } from './_core/requireUser';
 import { PLACE_ID_REGEX } from '../shared/placeAuthority';
+import { isLocationBillboardEnabled } from './services/commercialActivationPolicy';
 import {
   LOCATION_BILLBOARD_ADVERTISER_CATEGORIES,
   activateCampaign,
@@ -68,6 +69,8 @@ const creativeSchema = z.discriminatedUnion('type', [
 ]);
 
 const admin = router({
+  /** Read-only: lets the operator checklist show whether the product key is on. */
+  status: superAdminProcedure.query(() => ({ productEnabled: isLocationBillboardEnabled() })),
   listAdvertisers: superAdminProcedure.query(({ ctx }) =>
     listAdvertisers({ actor: requireUser(ctx) }),
   ),
