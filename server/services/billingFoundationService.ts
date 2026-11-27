@@ -11,6 +11,8 @@ import {
   billingPayments,
   billableAccounts,
   coupons,
+  locationBillboardAdvertisers,
+  locationBillboardCampaigns,
   developerOrganisationMemberships,
   developerOrganisations,
   notifications,
@@ -42,6 +44,8 @@ import {
   requirePaidMvpSalesOpen,
   requirePaidMvpOwnerAdmission,
   requirePaidMvpOwnerAdmissionForSettlement,
+  isLocationBillboardEnabled,
+  requireLocationBillboardSalesOpen,
 } from './commercialActivationPolicy';
 import {
   getCommercialProductKey,
@@ -68,6 +72,18 @@ function toBillingOwnerType(value: string): BillingOwnerType {
     code: 'PRECONDITION_FAILED',
     message: `Unregistered billing owner type: ${value}`,
   });
+}
+
+/**
+ * Billing principals: the Launch Access owners plus advertisers (location
+ * billboard). billable_accounts enforces the advertiser owner with a typed FK,
+ * so this widening is database-backed. Launch Access flows keep using the
+ * closed BillingOwnerType above.
+ */
+export type BillingPrincipalType = BillingOwnerType | 'advertiser';
+
+function toBillingPrincipalType(value: string): BillingPrincipalType {
+  return value === 'advertiser' ? value : toBillingOwnerType(value);
 }
 /**
  * Resolve the bounded activation gate from the persisted commercial plan.
@@ -232,11 +248,12 @@ function isBillingFinanceAdmin(user: BillingUser) {
   return Boolean(user.role && BILLING_FINANCE_ROLES.has(user.role));
 }
 
-function ownerPrefix(ownerType: BillingOwnerType) {
+function ownerPrefix(ownerType: BillingPrincipalType) {
   const normalized = ownerType.toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (normalized === 'AGENCY') return 'AG';
   if (normalized === 'AGENT') return 'AN';
   if (normalized === 'DEVELOPER') return 'DV';
+  if (normalized === 'ADVERTISER') return 'AD';
   return normalized.slice(0, 2) || 'AC';
 }
 
@@ -248,11 +265,11 @@ function randomReferencePart(bytes = 3) {
   return randomBytes(bytes).toString('hex').toUpperCase();
 }
 
-function buildInvoiceNumber(ownerType: BillingOwnerType, ownerId: number) {
+function buildInvoiceNumber(ownerType: BillingPrincipalType, ownerId: number) {
   return `PLI-${referenceDatePart()}-${ownerPrefix(ownerType)}${ownerId}-${randomReferencePart(3)}`;
 }
 
-function buildPaymentReference(ownerType: BillingOwnerType, ownerId: number) {
+function buildPaymentReference(ownerType: BillingPrincipalType, ownerId: number) {
   return `PL${ownerPrefix(ownerType)}${ownerId}-${randomReferencePart(3)}`;
 }
 
@@ -428,13 +445,19 @@ async function getAgencyOrThrow(db: DbOrTx, agencyId: number) {
 }
 
 /** Resolve the typed billing principal; polymorphic owner keys are display-only during cutover. */
-async function resolveBillableAccountId(db: DbOrTx, ownerType: BillingOwnerType, ownerId: number) {
+async function resolveBillableAccountId(
+  db: DbOrTx,
+  ownerType: BillingPrincipalType,
+  ownerId: number,
+) {
   const predicate =
     ownerType === 'agent'
       ? eq(billableAccounts.userId, ownerId)
       : ownerType === 'agency'
         ? eq(billableAccounts.agencyId, ownerId)
-        : eq(billableAccounts.developerOrganisationId, ownerId);
+        : ownerType === 'advertiser'
+          ? eq(billableAccounts.advertiserId, ownerId)
+          : eq(billableAccounts.developerOrganisationId, ownerId);
   const [account] = await db
     .select({ id: billableAccounts.id })
     .from(billableAccounts)
@@ -453,7 +476,9 @@ async function resolveBillableAccountId(db: DbOrTx, ownerType: BillingOwnerType,
           ? { accountKind: ownerType, userId: ownerId }
           : ownerType === 'agency'
             ? { accountKind: ownerType, agencyId: ownerId }
-            : { accountKind: ownerType, developerOrganisationId: ownerId },
+            : ownerType === 'advertiser'
+              ? { accountKind: ownerType, advertiserId: ownerId }
+              : { accountKind: ownerType, developerOrganisationId: ownerId },
       )
       .onDuplicateKeyUpdate({ set: { accountKind: ownerType } });
   } catch {
@@ -566,7 +591,7 @@ async function getLatestInvoicePaymentTotal(db: DbOrTx, invoiceId: number) {
 async function logBillingEvent(
   db: DbOrTx,
   input: {
-    ownerType: BillingOwnerType;
+    ownerType: BillingPrincipalType;
     ownerId: number;
     subscriptionId?: number | null;
     invoiceId?: number | null;
@@ -1867,6 +1892,96 @@ export async function getAgentBillingWorkspace(user: BillingUser) {
   };
 }
 
+type ProofFileInput = {
+  filename: string;
+  mimeType: string;
+  sizeBytes: number;
+  contentBase64: string;
+};
+
+/**
+ * One validation for every manual-EFT proof upload: allowed type, size bounds
+ * and declared-vs-decoded size agreement. Returns the decoded bytes.
+ */
+function decodeProofFile(file: ProofFileInput): { mimeType: string; buffer: Buffer } {
+  const mimeType = file.mimeType.trim().toLowerCase();
+  if (!ALLOWED_PROOF_MIME_TYPES.has(mimeType)) {
+    throw new TRPCError({ code: 'BAD_REQUEST', message: 'Unsupported proof-of-payment file type.' });
+  }
+  if (file.sizeBytes <= 0 || file.sizeBytes > MAX_PROOF_BYTES) {
+    throw new TRPCError({ code: 'BAD_REQUEST', message: 'Proof-of-payment file is too large.' });
+  }
+  if (file.contentBase64.length > MAX_PROOF_BASE64_CHARS) {
+    throw new TRPCError({ code: 'BAD_REQUEST', message: 'Proof-of-payment file is too large.' });
+  }
+  const buffer = Buffer.from(file.contentBase64, 'base64');
+  if (buffer.length !== file.sizeBytes || buffer.length > MAX_PROOF_BYTES) {
+    throw new TRPCError({ code: 'BAD_REQUEST', message: 'Proof-of-payment file size mismatch.' });
+  }
+  return { mimeType, buffer };
+}
+
+/** Stores the proof object and records its billing_payment_documents row. */
+async function storeAndRecordProofDocument(
+  tx: BillingTx,
+  input: {
+    ownerType: BillingPrincipalType;
+    ownerId: number;
+    paymentId: number;
+    invoice: InvoiceRow;
+    file: ProofFileInput;
+    mimeType: string;
+    buffer: Buffer;
+    uploadedBy: number;
+  },
+): Promise<number> {
+  const sha256Hash = createHash('sha256').update(input.buffer).digest('hex');
+  const extension = safeFileExtension(input.file.filename, input.mimeType);
+  const storageKey = path.join(
+    input.ownerType,
+    String(input.ownerId),
+    `${input.paymentId}-${randomReferencePart(4)}${extension}`,
+  );
+  let storedDocument: Awaited<ReturnType<typeof storeBillingProofDocument>>;
+  try {
+    storedDocument = await storeBillingProofDocument({
+      storageKey,
+      buffer: input.buffer,
+      mimeType: input.mimeType,
+      originalFileName: input.file.filename,
+    });
+  } catch (error) {
+    if (error instanceof BillingProofStorageConfigurationError) {
+      throw new TRPCError({ code: 'PRECONDITION_FAILED', message: error.message });
+    }
+    throw error;
+  }
+  const [documentInsert] = await tx
+    .insert(billingPaymentDocuments)
+    .values({
+      paymentId: input.paymentId,
+      invoiceId: input.invoice.id,
+      ownerType: toBillingPrincipalType(input.invoice.ownerType),
+      ownerId: input.invoice.ownerId,
+      billableAccountId: input.invoice.billableAccountId,
+      storageKey: storedDocument.storageKey,
+      originalFileName: input.file.filename,
+      mimeType: input.mimeType,
+      fileSizeBytes: input.buffer.length,
+      sha256Hash,
+      visibility: 'private',
+      status: 'active',
+      uploadedBy: input.uploadedBy,
+      metadata: {
+        source: 'manual_eft_upload',
+        excluded_from_public_media: true,
+        ...storedDocument.metadata,
+      },
+    })
+    .$returningId();
+  return Number(documentInsert.id);
+}
+
 type LaunchPaymentProofInput = {
   user: BillingUser;
   invoiceId: number;
@@ -1938,27 +2053,9 @@ async function submitPaidLaunchAccessPayment(
     throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database not available' });
 
   const owner = await resolveLaunchBillingOwner(db, input.user);
-  const mimeType = file?.mimeType.trim().toLowerCase() || '';
-  let fileBuffer: Buffer | null = null;
-  if (file) {
-    if (!ALLOWED_PROOF_MIME_TYPES.has(mimeType)) {
-      throw new TRPCError({
-        code: 'BAD_REQUEST',
-        message: 'Unsupported proof-of-payment file type.',
-      });
-    }
-    if (file.sizeBytes <= 0 || file.sizeBytes > MAX_PROOF_BYTES) {
-      throw new TRPCError({ code: 'BAD_REQUEST', message: 'Proof-of-payment file is too large.' });
-    }
-    if (file.contentBase64.length > MAX_PROOF_BASE64_CHARS) {
-      throw new TRPCError({ code: 'BAD_REQUEST', message: 'Proof-of-payment file is too large.' });
-    }
-
-    fileBuffer = Buffer.from(file.contentBase64, 'base64');
-    if (fileBuffer.length !== file.sizeBytes || fileBuffer.length > MAX_PROOF_BYTES) {
-      throw new TRPCError({ code: 'BAD_REQUEST', message: 'Proof-of-payment file size mismatch.' });
-    }
-  }
+  const decodedFile = file ? decodeProofFile(file) : null;
+  const mimeType = decodedFile?.mimeType ?? '';
+  const fileBuffer: Buffer | null = decodedFile?.buffer ?? null;
   if ('amount' in input && (!Number.isSafeInteger(input.amount) || input.amount <= 0)) {
     throw new TRPCError({
       code: 'BAD_REQUEST',
@@ -2097,53 +2194,16 @@ async function submitPaidLaunchAccessPayment(
     const paymentId = Number(paymentInsert.id);
     let documentId: number | null = null;
     if (file && fileBuffer) {
-      const sha256Hash = createHash('sha256').update(fileBuffer).digest('hex');
-      const extension = safeFileExtension(file.filename, mimeType);
-      const storageKey = path.join(
-        owner.ownerType,
-        String(owner.ownerId),
-        `${paymentId}-${randomReferencePart(4)}${extension}`,
-      );
-      let storedDocument: Awaited<ReturnType<typeof storeBillingProofDocument>>;
-      try {
-        storedDocument = await storeBillingProofDocument({
-          storageKey,
-          buffer: fileBuffer,
-          mimeType,
-          originalFileName: file.filename,
-        });
-      } catch (error) {
-        if (error instanceof BillingProofStorageConfigurationError) {
-          throw new TRPCError({ code: 'PRECONDITION_FAILED', message: error.message });
-        }
-        throw error;
-      }
-
-      const [documentInsert] = await tx
-        .insert(billingPaymentDocuments)
-        .values({
-          paymentId,
-          invoiceId: invoice.id,
-          ownerType: toBillingOwnerType(invoice.ownerType),
-          ownerId: invoice.ownerId,
-          billableAccountId,
-          storageKey: storedDocument.storageKey,
-          originalFileName: file.filename,
-          mimeType,
-          fileSizeBytes: fileBuffer.length,
-          sha256Hash,
-          visibility: 'private',
-          status: 'active',
-          uploadedBy: input.user.id,
-          metadata: {
-            source: 'manual_eft_upload',
-            excluded_from_public_media: true,
-            ...storedDocument.metadata,
-          },
-        })
-        .$returningId();
-
-      documentId = Number(documentInsert.id);
+      documentId = await storeAndRecordProofDocument(tx, {
+        ownerType: owner.ownerType,
+        ownerId: owner.ownerId,
+        paymentId,
+        invoice,
+        file,
+        mimeType,
+        buffer: fileBuffer,
+        uploadedBy: input.user.id,
+      });
     }
 
     await tx
@@ -2473,6 +2533,283 @@ export async function submitAgencyPaymentProof(input: LaunchPaymentProofInput) {
   });
 }
 
+function requireLocationBillboardEnabled(operation: string) {
+  if (!isLocationBillboardEnabled()) {
+    throw new TRPCError({
+      code: 'PRECONDITION_FAILED',
+      message: `${operation} is unavailable: the location billboard product is not enabled.`,
+    });
+  }
+}
+
+export const LOCATION_BILLBOARD_COMMERCIAL_TERM_KIND = 'location_billboard';
+
+/**
+ * Issue (or return) the single EFT invoice for a quoted location billboard
+ * campaign. The amount is the operator's quote, never client input. Idempotent
+ * per campaign: locking the campaign row and the unique campaign.invoice_id
+ * mean a replay returns the existing invoice. Runs inside the caller's
+ * transaction when `tx` is given so the lifecycle change commits atomically.
+ */
+export async function createLocationBillboardInvoice(input: {
+  actorUser: BillingUser;
+  campaignId: number;
+  tx?: BillingTx;
+}): Promise<{ invoice: InvoiceRow; created: boolean }> {
+  if (!isBillingFinanceAdmin(input.actorUser)) {
+    throw new TRPCError({ code: 'FORBIDDEN', message: 'Finance admin privileges required.' });
+  }
+  requireLocationBillboardSalesOpen('Location billboard invoicing');
+
+  const run = async (tx: BillingTx) => {
+    await tx.execute(
+      sql`SELECT id FROM location_billboard_campaigns WHERE id = ${input.campaignId} FOR UPDATE`,
+    );
+    const [row] = await tx
+      .select({ campaign: locationBillboardCampaigns, advertiser: locationBillboardAdvertisers })
+      .from(locationBillboardCampaigns)
+      .innerJoin(
+        locationBillboardAdvertisers,
+        eq(locationBillboardAdvertisers.id, locationBillboardCampaigns.advertiserId),
+      )
+      .where(eq(locationBillboardCampaigns.id, input.campaignId))
+      .limit(1);
+    if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Campaign not found.' });
+    const { campaign, advertiser } = row;
+
+    if (campaign.invoiceId) {
+      const [existing] = await tx
+        .select()
+        .from(billingInvoices)
+        .where(eq(billingInvoices.id, campaign.invoiceId))
+        .limit(1);
+      if (!existing) {
+        throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Invoice link is broken.' });
+      }
+      return { invoice: existing as InvoiceRow, created: false };
+    }
+
+    if (campaign.status !== 'quoted') {
+      throw new TRPCError({
+        code: 'CONFLICT',
+        message: `Only a quoted campaign can be invoiced (status is ${campaign.status}).`,
+      });
+    }
+    const amountDue = Number(campaign.quoteAmountCents);
+    if (!Number.isSafeInteger(amountDue) || amountDue <= 0) {
+      throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'The campaign has no valid quote.' });
+    }
+    if (!campaign.startsAt || !campaign.endsAt || !campaign.quoteExpiresAt) {
+      throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'The campaign quote is incomplete.' });
+    }
+    if (advertiser.status !== 'approved' && advertiser.status !== 'pending_review') {
+      throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'The advertiser cannot be invoiced.' });
+    }
+    const [{ expired }] = (
+      await tx.execute(
+        sql`SELECT (quote_expires_at <= UTC_TIMESTAMP()) AS expired FROM location_billboard_campaigns WHERE id = ${campaign.id}`,
+      )
+    )[0] as Array<{ expired: number | string }>;
+    if (Number(expired) === 1) {
+      throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'The quote has expired.' });
+    }
+
+    const billableAccountId = await resolveBillableAccountId(tx, 'advertiser', advertiser.id);
+    const metadata = {
+      product: 'location_billboard',
+      commercial_product_key: 'location_billboard',
+      campaignId: campaign.id,
+      placeId: campaign.canonicalPlaceId,
+      startsAt: campaign.startsAt,
+      endsAt: campaign.endsAt,
+    };
+    const [insert] = await tx
+      .insert(billingInvoices)
+      .values({
+        ownerType: 'advertiser',
+        ownerId: advertiser.id,
+        billableAccountId,
+        subscriptionId: null,
+        planId: null,
+        invoiceNumber: buildInvoiceNumber('advertiser', advertiser.id),
+        paymentReference: buildPaymentReference('advertiser', advertiser.id),
+        status: 'issued',
+        billingCycle: 'monthly',
+        commercialTermKind: LOCATION_BILLBOARD_COMMERCIAL_TERM_KIND,
+        amountDue,
+        amountPaid: 0,
+        discountAmount: 0,
+        currency: campaign.quoteCurrency || 'ZAR',
+        issuedAt: nowDb(),
+        dueAt: toDbTimestamp(parseDbDate(`${campaign.quoteExpiresAt.replace(' ', 'T')}Z`)),
+        periodStart: null,
+        periodEnd: null,
+        lineItems: [
+          {
+            description: `Location billboard - ${campaign.canonicalPlaceId} - 30 days`,
+            commercialProductKey: 'location_billboard',
+            commercialTermKind: LOCATION_BILLBOARD_COMMERCIAL_TERM_KIND,
+            billingCycle: 'once_off',
+            currency: campaign.quoteCurrency || 'ZAR',
+            amount: amountDue,
+            discountAmount: 0,
+            taxAmount: 0,
+            total: amountDue,
+          },
+        ],
+        metadata,
+        createdBy: input.actorUser.id,
+        updatedBy: input.actorUser.id,
+      })
+      .$returningId();
+    const invoiceId = Number(insert.id);
+    await tx
+      .update(locationBillboardCampaigns)
+      .set({ invoiceId })
+      .where(eq(locationBillboardCampaigns.id, campaign.id));
+    const [invoice] = await tx
+      .select()
+      .from(billingInvoices)
+      .where(eq(billingInvoices.id, invoiceId))
+      .limit(1);
+
+    await logBillingEvent(tx, {
+      ownerType: 'advertiser',
+      ownerId: advertiser.id,
+      invoiceId,
+      actorUserId: input.actorUser.id,
+      eventType: 'location_billboard_invoice_issued',
+      message: `Invoice ${invoice.invoiceNumber} issued for billboard campaign ${campaign.id}.`,
+      afterData: { campaignId: campaign.id, amountDue, currency: invoice.currency },
+    });
+    return { invoice: invoice as InvoiceRow, created: true };
+  };
+
+  if (input.tx) return run(input.tx);
+  const db = await getDb();
+  if (!db) {
+    throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database not available' });
+  }
+  return db.transaction(run);
+}
+
+/**
+ * Advertiser manual-EFT proof. Ownership is resolved from the invoice's
+ * billable account to the advertiser's primary user, so a user can only
+ * submit proof for their own advertiser's invoice. The file validation and the
+ * storage/document write are the shared helpers used by Launch Access.
+ */
+export async function submitLocationBillboardPaymentProof(input: LaunchPaymentProofInput) {
+  requireLocationBillboardEnabled('Payment-proof submission');
+  const db = await getDb();
+  if (!db) {
+    throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Database not available' });
+  }
+  const { mimeType, buffer } = decodeProofFile(input.file);
+  if (!Number.isSafeInteger(input.amount) || input.amount <= 0) {
+    throw new TRPCError({
+      code: 'BAD_REQUEST',
+      message: 'Payment amount must be a positive integer minor-unit value.',
+    });
+  }
+
+  return db.transaction(async tx => {
+    await tx.execute(sql`
+      SELECT bi.id FROM billing_invoices bi
+      INNER JOIN billable_accounts ba ON ba.id = bi.billable_account_id
+      INNER JOIN location_billboard_advertisers adv ON adv.id = ba.advertiser_id
+      WHERE bi.id = ${input.invoiceId}
+        AND ba.account_kind = 'advertiser'
+        AND adv.primary_user_id = ${input.user.id}
+        AND adv.status IN ('pending_review', 'approved')
+      FOR UPDATE
+    `);
+    const [row] = await tx
+      .select({ invoice: billingInvoices, advertiserId: billableAccounts.advertiserId })
+      .from(billingInvoices)
+      .innerJoin(billableAccounts, eq(billableAccounts.id, billingInvoices.billableAccountId))
+      .innerJoin(
+        locationBillboardAdvertisers,
+        eq(locationBillboardAdvertisers.id, billableAccounts.advertiserId),
+      )
+      .where(
+        and(
+          eq(billingInvoices.id, input.invoiceId),
+          eq(billableAccounts.accountKind, 'advertiser'),
+          eq(locationBillboardAdvertisers.primaryUserId, input.user.id),
+          inArray(locationBillboardAdvertisers.status, ['pending_review', 'approved']),
+        ),
+      )
+      .limit(1);
+    // Same response for "not yours" and "does not exist".
+    if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Invoice not found.' });
+    const invoice = row.invoice as InvoiceRow;
+    const advertiserId = Number(row.advertiserId);
+    if (invoice.commercialTermKind !== LOCATION_BILLBOARD_COMMERCIAL_TERM_KIND) {
+      throw new TRPCError({ code: 'CONFLICT', message: 'Invoice is not a location billboard invoice.' });
+    }
+    if (!['issued', 'submitted', 'partially_paid', 'overdue'].includes(invoice.status)) {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: `Invoice cannot accept payment proof while ${invoice.status}.`,
+      });
+    }
+
+    const [paymentInsert] = await tx
+      .insert(billingPayments)
+      .values({
+        invoiceId: invoice.id,
+        subscriptionId: null,
+        ownerType: 'advertiser',
+        ownerId: advertiserId,
+        billableAccountId: invoice.billableAccountId,
+        paymentMethod: 'manual_eft',
+        state: 'under_review',
+        amount: Math.round(input.amount),
+        currency: invoice.currency,
+        paymentReference: invoice.paymentReference,
+        bankReference: input.bankReference || null,
+        payerName: input.payerName || null,
+        paymentDate: input.paymentDate ? toDbTimestamp(input.paymentDate) : nowDb(),
+        submittedBy: input.user.id,
+        idempotencyKey: `manual_eft:${invoice.id}:${randomUUID()}`,
+        metadata: {
+          notes: input.notes || null,
+          submission_kind: 'payment_proof',
+          upload_source: 'advertiser_billing_workspace',
+          commercial_product_key: 'location_billboard',
+        },
+      })
+      .$returningId();
+    const paymentId = Number(paymentInsert.id);
+    const documentId = await storeAndRecordProofDocument(tx, {
+      ownerType: 'advertiser',
+      ownerId: advertiserId,
+      paymentId,
+      invoice,
+      file: input.file,
+      mimeType,
+      buffer,
+      uploadedBy: input.user.id,
+    });
+    await tx
+      .update(billingInvoices)
+      .set({ status: 'submitted', updatedBy: input.user.id })
+      .where(eq(billingInvoices.id, invoice.id));
+    await logBillingEvent(tx, {
+      ownerType: 'advertiser',
+      ownerId: advertiserId,
+      invoiceId: invoice.id,
+      paymentId,
+      actorUserId: input.user.id,
+      eventType: 'payment_proof_received',
+      message: `Proof of payment received for ${invoice.invoiceNumber}.`,
+      afterData: { paymentId, documentId, amount: input.amount, state: 'under_review' },
+    });
+    return { success: true, paymentId, documentId };
+  });
+}
+
 export async function getDeveloperBillingWorkspace(user: BillingUser) {
   const db = await getDb();
   if (!db)
@@ -2569,6 +2906,10 @@ export async function getAdminFinanceQueue(input: {
       plan: plans,
       agency: agencies,
       developerOrganisation: developerOrganisations,
+      billboardAdvertiser: {
+        id: locationBillboardAdvertisers.id,
+        businessName: locationBillboardAdvertisers.businessName,
+      },
       agentUser: {
         name: users.name,
         email: users.email,
@@ -2604,6 +2945,13 @@ export async function getAdminFinanceQueue(input: {
         eq(developerOrganisations.id, billableAccounts.developerOrganisationId),
       ),
     )
+    .leftJoin(
+      locationBillboardAdvertisers,
+      and(
+        eq(billableAccounts.accountKind, 'advertiser'),
+        eq(locationBillboardAdvertisers.id, billableAccounts.advertiserId),
+      ),
+    )
     .where(conditions)
     .orderBy(desc(billingPayments.createdAt))
     .limit(limit)
@@ -2636,7 +2984,9 @@ export async function getAdminFinanceQueue(input: {
       ...row,
       noticeHistory: noticeHistory.filter(item => item.invoiceId === row.invoice.id),
       commercialProductKey:
-        row.plan && isLaunchBillingOwnerType(row.invoice.ownerType)
+        row.invoice.ownerType === 'advertiser'
+          ? LOCATION_BILLBOARD_COMMERCIAL_TERM_KIND
+          : row.plan && isLaunchBillingOwnerType(row.invoice.ownerType)
           ? getPaidMvpLaunchAccessProductKey(row.plan, row.invoice.ownerType)
           : null,
     })),
@@ -2778,7 +3128,9 @@ export async function reviewManualPayment(input: {
   bankPaymentReference?: string;
   overpaymentReconciled?: boolean;
 }) {
-  requireAnyPaidMvpLaunchAccessActivation('Payment review');
+  // Launch Access must be released, or the location billboard product must be
+  // enabled (its invoices are re-checked against the exact product below).
+  if (!isLocationBillboardEnabled()) requireAnyPaidMvpLaunchAccessActivation('Payment review');
   // D1: approving an already-issued invoice is allowed after the sales window closes or
   // a pause; only new invoice requests require sales to be open.
   const db = await getDb();
@@ -2797,6 +3149,9 @@ export async function reviewManualPayment(input: {
     .where(eq(billingPayments.id, input.paymentId))
     .limit(1);
   if (!paymentLookup) throw new TRPCError({ code: 'NOT_FOUND', message: 'Payment not found.' });
+  if (paymentLookup.ownerType !== 'advertiser') {
+    requireAnyPaidMvpLaunchAccessActivation('Payment review');
+  }
 
   let activatedAgencyId: number | null = null;
   const result = await db.transaction(async tx => {
@@ -2868,6 +3223,44 @@ export async function reviewManualPayment(input: {
           message: 'Invoice subscription no longer matches the billing owner.',
         });
       }
+    } else if (paymentLookup.ownerType === 'advertiser') {
+      // Advertiser principal: lock the advertiser, then the invoice, then the payment.
+      await tx.execute(
+        sql`SELECT id FROM location_billboard_advertisers WHERE id = ${paymentLookup.ownerId} FOR UPDATE`,
+      );
+      const billableAccountId = await resolveBillableAccountId(
+        tx,
+        'advertiser',
+        paymentLookup.ownerId,
+      );
+      const [lockedPaymentWithInvoice] = await tx
+        .select({ payment: billingPayments, invoice: billingInvoices })
+        .from(billingPayments)
+        .innerJoin(billingInvoices, eq(billingPayments.invoiceId, billingInvoices.id))
+        .where(
+          and(
+            eq(billingPayments.id, input.paymentId),
+            eq(billingInvoices.billableAccountId, billableAccountId),
+          ),
+        )
+        .limit(1);
+      if (!lockedPaymentWithInvoice) {
+        throw new TRPCError({ code: 'NOT_FOUND', message: 'Payment not found.' });
+      }
+      await tx.execute(
+        sql`SELECT id FROM billing_invoices WHERE id = ${lockedPaymentWithInvoice.invoice.id} FOR UPDATE`,
+      );
+      invoice = (
+        await tx
+          .select()
+          .from(billingInvoices)
+          .where(eq(billingInvoices.id, lockedPaymentWithInvoice.invoice.id))
+          .limit(1)
+      )[0];
+      beforePayment = await lockInvoicePayment(tx, {
+        paymentId: input.paymentId,
+        invoiceId: invoice.id,
+      });
     } else {
       const [row] = await tx
         .select({ payment: billingPayments, invoice: billingInvoices })
@@ -2878,6 +3271,18 @@ export async function reviewManualPayment(input: {
       if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: 'Payment not found.' });
       beforePayment = row.payment;
       invoice = row.invoice;
+    }
+    const isLocationBillboardInvoice =
+      invoice.ownerType === 'advertiser' &&
+      invoice.commercialTermKind === LOCATION_BILLBOARD_COMMERCIAL_TERM_KIND;
+    if (invoice.ownerType === 'advertiser' && !isLocationBillboardInvoice) {
+      throw new TRPCError({
+        code: 'PRECONDITION_FAILED',
+        message: 'Advertiser invoices are limited to the location billboard product.',
+      });
+    }
+    if (isLocationBillboardInvoice) {
+      requireLocationBillboardEnabled('Payment review');
     }
     if (input.decision === 'approve') {
       requirePaidMvpOwnerAdmissionForSettlement({
@@ -2891,7 +3296,9 @@ export async function reviewManualPayment(input: {
     const reviewProductKey = reviewPlan
       ? getPaidMvpLaunchAccessProductKey(reviewPlan, invoice.ownerType as LaunchBillingOwnerType)
       : null;
-    if (reviewProductKey) {
+    if (isLocationBillboardInvoice) {
+      // Gated above on the exact product; it carries no plan or subscription.
+    } else if (reviewProductKey) {
       requireCommercialActivation('Payment review', reviewProductKey);
     } else if (reviewPlan && resolveCommercialTerm(reviewPlan).kind === 'paid_launch_access') {
       // A fixed-term row that is not one of the three approved MVP products
@@ -3014,7 +3421,7 @@ export async function reviewManualPayment(input: {
       }
 
       await logBillingEvent(tx, {
-        ownerType: toBillingOwnerType(invoice.ownerType),
+        ownerType: toBillingPrincipalType(invoice.ownerType),
         ownerId: invoice.ownerId,
         subscriptionId: invoice.subscriptionId,
         invoiceId: invoice.id,
@@ -3209,7 +3616,7 @@ export async function reviewManualPayment(input: {
     }
 
     await logBillingEvent(tx, {
-      ownerType: toBillingOwnerType(invoice.ownerType),
+      ownerType: toBillingPrincipalType(invoice.ownerType),
       ownerId: invoice.ownerId,
       subscriptionId: invoice.subscriptionId,
       invoiceId: invoice.id,
@@ -3636,7 +4043,7 @@ export async function updateSubscriptionLifecycle(input: {
     requireSubscriptionCommercialActivation(
       'Subscription lifecycle changes',
       plan,
-      toBillingOwnerType(subscription.ownerType),
+      subscription.ownerType,
     );
 
     if (
