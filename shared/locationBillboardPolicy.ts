@@ -91,7 +91,9 @@ export function isInsideLocationBillboardWindow(input: {
   endsAt: Date;
   now: Date;
 }): boolean {
-  return input.startsAt.getTime() <= input.now.getTime() && input.now.getTime() < input.endsAt.getTime();
+  return (
+    input.startsAt.getTime() <= input.now.getTime() && input.now.getTime() < input.endsAt.getTime()
+  );
 }
 
 /** Expiry is time-derived: past endsAt a non-terminal campaign is reported as ended. */

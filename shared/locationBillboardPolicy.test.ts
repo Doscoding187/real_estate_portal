@@ -76,11 +76,19 @@ describe('location billboard window and time-derived expiry', () => {
 
   it('reports an active campaign as ended at or past endsAt', () => {
     const endsAt = new Date('2026-12-30T00:00:00Z');
-    expect(effectiveLocationBillboardStatus({ status: 'active', endsAt, now: endsAt })).toBe('ended');
+    expect(effectiveLocationBillboardStatus({ status: 'active', endsAt, now: endsAt })).toBe(
+      'ended',
+    );
     expect(
-      effectiveLocationBillboardStatus({ status: 'active', endsAt, now: new Date(endsAt.getTime() - 1) }),
+      effectiveLocationBillboardStatus({
+        status: 'active',
+        endsAt,
+        now: new Date(endsAt.getTime() - 1),
+      }),
     ).toBe('active');
-    expect(effectiveLocationBillboardStatus({ status: 'cancelled', endsAt, now: endsAt })).toBe('cancelled');
+    expect(effectiveLocationBillboardStatus({ status: 'cancelled', endsAt, now: endsAt })).toBe(
+      'cancelled',
+    );
   });
 });
 
@@ -90,24 +98,48 @@ describe('schedule readiness', () => {
   });
   it('blocks each missing prerequisite', () => {
     expect(locationBillboardScheduleBlock({ ...ready, status: 'quoted' })).toBe('not_invoiced');
-    expect(locationBillboardScheduleBlock({ ...ready, invoiceStatus: 'submitted' })).toBe('invoice_not_paid');
-    expect(locationBillboardScheduleBlock({ ...ready, verifiedPaymentCount: 0 })).toBe('payment_not_verified');
-    expect(locationBillboardScheduleBlock({ ...ready, creativeStatus: 'submitted' })).toBe('creative_not_approved');
-    expect(locationBillboardScheduleBlock({ ...ready, advertiserStatus: 'suspended' })).toBe('advertiser_not_approved');
+    expect(locationBillboardScheduleBlock({ ...ready, invoiceStatus: 'submitted' })).toBe(
+      'invoice_not_paid',
+    );
+    expect(locationBillboardScheduleBlock({ ...ready, verifiedPaymentCount: 0 })).toBe(
+      'payment_not_verified',
+    );
+    expect(locationBillboardScheduleBlock({ ...ready, creativeStatus: 'submitted' })).toBe(
+      'creative_not_approved',
+    );
+    expect(locationBillboardScheduleBlock({ ...ready, advertiserStatus: 'suspended' })).toBe(
+      'advertiser_not_approved',
+    );
     expect(locationBillboardScheduleBlock({ ...ready, endsAt: null })).toBe('window_missing');
   });
   it('allows a past start but not a finished window', () => {
-    expect(locationBillboardScheduleBlock({ ...ready, endsAt: new Date(now.getTime() + 1000) })).toBeNull();
+    expect(
+      locationBillboardScheduleBlock({ ...ready, endsAt: new Date(now.getTime() + 1000) }),
+    ).toBeNull();
     expect(locationBillboardScheduleBlock({ ...ready, endsAt: now })).toBe('window_already_ended');
   });
 });
 
 describe('advertiser read access', () => {
   it('requires the primary user and a pending or approved advertiser', () => {
-    expect(canUserReadLocationBillboardAdvertiser({ userId: 1, primaryUserId: 1, status: 'approved' })).toBe(true);
-    expect(canUserReadLocationBillboardAdvertiser({ userId: 1, primaryUserId: 1, status: 'pending_review' })).toBe(true);
-    expect(canUserReadLocationBillboardAdvertiser({ userId: 2, primaryUserId: 1, status: 'approved' })).toBe(false);
-    expect(canUserReadLocationBillboardAdvertiser({ userId: 1, primaryUserId: 1, status: 'suspended' })).toBe(false);
-    expect(canUserReadLocationBillboardAdvertiser({ userId: 1, primaryUserId: 1, status: 'rejected' })).toBe(false);
+    expect(
+      canUserReadLocationBillboardAdvertiser({ userId: 1, primaryUserId: 1, status: 'approved' }),
+    ).toBe(true);
+    expect(
+      canUserReadLocationBillboardAdvertiser({
+        userId: 1,
+        primaryUserId: 1,
+        status: 'pending_review',
+      }),
+    ).toBe(true);
+    expect(
+      canUserReadLocationBillboardAdvertiser({ userId: 2, primaryUserId: 1, status: 'approved' }),
+    ).toBe(false);
+    expect(
+      canUserReadLocationBillboardAdvertiser({ userId: 1, primaryUserId: 1, status: 'suspended' }),
+    ).toBe(false);
+    expect(
+      canUserReadLocationBillboardAdvertiser({ userId: 1, primaryUserId: 1, status: 'rejected' }),
+    ).toBe(false);
   });
 });

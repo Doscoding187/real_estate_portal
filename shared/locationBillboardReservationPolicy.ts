@@ -1,4 +1,7 @@
-import { fromLocationBillboardDbUtc, type LocationBillboardCampaignStatus } from './locationBillboardPolicy';
+import {
+  fromLocationBillboardDbUtc,
+  type LocationBillboardCampaignStatus,
+} from './locationBillboardPolicy';
 
 /** Statuses that hold a place for their window (B0 section 5). */
 export const LOCATION_BILLBOARD_HOLDING_STATUSES = [
@@ -63,7 +66,9 @@ export function locationBillboardReservationDecision(input: {
     { startsAt: reservation.startsAt, endsAt: reservation.endsAt },
     input.candidate,
   );
-  return overlap ? { reserves: true, reason: 'holding' } : { reserves: false, reason: 'non_overlapping' };
+  return overlap
+    ? { reserves: true, reason: 'holding' }
+    : { reserves: false, reason: 'non_overlapping' };
 }
 
 export function findLocationBillboardReservationConflicts(input: {
