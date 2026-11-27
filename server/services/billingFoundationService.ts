@@ -56,6 +56,7 @@ import {
   resolveCommercialTerm,
 } from './commercialTerm';
 import type { PaidMvpLaunchAccessProductKey } from '../../shared/commercialActivation';
+import { fromLocationBillboardDbUtc } from '../../shared/locationBillboardPolicy';
 
 /**
  * The only billing owner identities admitted by the current foundation.
@@ -844,8 +845,14 @@ async function upsertPendingSubscription(
   return { subscription, pendingPlanId: input.requestedPlanId, accessChangeDeferred: false };
 }
 
-export function getManualEftBankDetails(productKey?: PaidMvpLaunchAccessProductKey) {
-  if (!isCommercialActivationAvailable(process.env, productKey)) {
+export function getManualEftBankDetails(
+  productKey?: PaidMvpLaunchAccessProductKey | 'location_billboard',
+) {
+  const available =
+    productKey === 'location_billboard'
+      ? isLocationBillboardEnabled()
+      : isCommercialActivationAvailable(process.env, productKey);
+  if (!available) {
     return {
       configured: false,
       canIssueInvoices: false,
@@ -2605,12 +2612,8 @@ export async function createLocationBillboardInvoice(input: {
     if (advertiser.status !== 'approved' && advertiser.status !== 'pending_review') {
       throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'The advertiser cannot be invoiced.' });
     }
-    const [{ expired }] = (
-      await tx.execute(
-        sql`SELECT (quote_expires_at <= UTC_TIMESTAMP()) AS expired FROM location_billboard_campaigns WHERE id = ${campaign.id}`,
-      )
-    )[0] as Array<{ expired: number | string }>;
-    if (Number(expired) === 1) {
+    const quoteExpiresAt = fromLocationBillboardDbUtc(campaign.quoteExpiresAt);
+    if (!quoteExpiresAt || quoteExpiresAt.getTime() <= Date.now()) {
       throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'The quote has expired.' });
     }
 
@@ -2641,7 +2644,7 @@ export async function createLocationBillboardInvoice(input: {
         discountAmount: 0,
         currency: campaign.quoteCurrency || 'ZAR',
         issuedAt: nowDb(),
-        dueAt: toDbTimestamp(parseDbDate(`${campaign.quoteExpiresAt.replace(' ', 'T')}Z`)),
+        dueAt: toDbTimestamp(quoteExpiresAt),
         periodStart: null,
         periodEnd: null,
         lineItems: [

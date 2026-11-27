@@ -1,0 +1,140 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  getDeliverableCampaign: vi.fn(),
+  listMyCampaigns: vi.fn(async () => []),
+  getMyCampaign: vi.fn(),
+  listAdvertisers: vi.fn(async () => []),
+  quoteCampaign: vi.fn(async () => ({ id: 1, status: 'quoted' })),
+}));
+
+vi.mock('../services/locationBillboardService', async importOriginal => {
+  const original = await importOriginal<typeof import('../services/locationBillboardService')>();
+  return {
+    ...original,
+    getDeliverableCampaign: mocks.getDeliverableCampaign,
+    listMyCampaigns: mocks.listMyCampaigns,
+    getMyCampaign: mocks.getMyCampaign,
+    listAdvertisers: mocks.listAdvertisers,
+    quoteCampaign: mocks.quoteCampaign,
+  };
+});
+
+import { appRouter } from '../routers';
+
+const PLACE = 'pl-place-01-aaaaaaaaaaaaaaaaaaaaaaaa';
+const callerFor = (user: { id: number; role: string } | null) =>
+  appRouter.createCaller({
+    req: { headers: {} },
+    res: {},
+    user: user ? { email: 'u@example.test', name: 'u', ...user } : null,
+  } as any);
+
+beforeEach(() => vi.clearAllMocks());
+
+describe('locationBillboard.admin authorization', () => {
+  it.each(['visitor', 'agent', 'agency_admin'])('rejects %s', async role => {
+    const caller = callerFor({ id: 5, role }).locationBillboard.admin;
+    await expect(caller.listAdvertisers()).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(
+      caller.quote({ campaignId: 1, amountCents: 100, quoteExpiresAt: '2026-12-01T00:00:00Z' }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(caller.schedule({ campaignId: 1 })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(
+      caller.uploadImage({ mimeType: 'image/png', sizeBytes: 1, contentBase64: 'AA==' }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(mocks.listAdvertisers).not.toHaveBeenCalled();
+    expect(mocks.quoteCampaign).not.toHaveBeenCalled();
+  });
+
+  it('rejects an anonymous caller', async () => {
+    await expect(callerFor(null).locationBillboard.admin.listAdvertisers()).rejects.toMatchObject({
+      code: 'UNAUTHORIZED',
+    });
+  });
+
+  it('lets a super admin through and passes the session user as the actor', async () => {
+    await callerFor({ id: 1, role: 'super_admin' }).locationBillboard.admin.quote({
+      campaignId: 1,
+      amountCents: 100,
+      quoteExpiresAt: '2026-12-01T00:00:00Z',
+    });
+    expect(mocks.quoteCampaign).toHaveBeenCalledWith(
+      expect.objectContaining({ actor: expect.objectContaining({ id: 1, role: 'super_admin' }) }),
+    );
+  });
+
+  it('refuses a quote expiry without a timezone offset', async () => {
+    await expect(
+      callerFor({ id: 1, role: 'super_admin' }).locationBillboard.admin.quote({
+        campaignId: 1,
+        amountCents: 100,
+        quoteExpiresAt: '2026-12-01T00:00:00',
+      }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+  });
+});
+
+describe('locationBillboard.mine', () => {
+  it('requires a signed-in user', async () => {
+    await expect(callerFor(null).locationBillboard.mine.listCampaigns()).rejects.toMatchObject({
+      code: 'UNAUTHORIZED',
+    });
+  });
+
+  it('scopes to the session user, never to caller-supplied input', async () => {
+    mocks.getMyCampaign.mockResolvedValueOnce({ id: 10 });
+    await callerFor({ id: 7, role: 'agent' }).locationBillboard.mine.getCampaign({
+      campaignId: 10,
+    });
+    expect(mocks.getMyCampaign).toHaveBeenCalledWith({ userId: 7, campaignId: 10 });
+    await expect(
+      callerFor({ id: 7, role: 'agent' }).locationBillboard.mine.getCampaign({
+        campaignId: 10,
+        userId: 8,
+      } as any),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+  });
+});
+
+describe('locationBillboard.public.getForPlace', () => {
+  it('rejects anything that is not a canonical place id', async () => {
+    const caller = callerFor(null).locationBillboard.public;
+    await expect(caller.getForPlace({ canonicalPlaceId: 'sandton' })).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+    });
+    await expect(caller.getForPlace({ canonicalPlaceId: `${PLACE}; DROP` })).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+    });
+    expect(mocks.getDeliverableCampaign).not.toHaveBeenCalled();
+  });
+
+  it('returns null when nothing is deliverable', async () => {
+    mocks.getDeliverableCampaign.mockResolvedValueOnce(null);
+    expect(
+      await callerFor(null).locationBillboard.public.getForPlace({ canonicalPlaceId: PLACE }),
+    ).toBeNull();
+  });
+
+  it('returns render fields and a click href, never the raw destination', async () => {
+    mocks.getDeliverableCampaign.mockResolvedValueOnce({
+      campaignId: 10,
+      canonicalPlaceId: PLACE,
+      advertiserName: 'Acme',
+      disclosureLabel: 'Sponsored',
+      creativeType: 'structured',
+      headline: 'Hi',
+      body: 'Body',
+      ctaLabel: 'Go',
+      altText: null,
+      imageUrl: null,
+      ctaUrl: 'https://secret-destination.example/path',
+    });
+    const result = await callerFor(null).locationBillboard.public.getForPlace({
+      canonicalPlaceId: PLACE,
+    });
+    expect(result).toMatchObject({ id: 10, clickHref: '/api/billboard/click/10' });
+    expect(JSON.stringify(result)).not.toContain('secret-destination');
+    expect(result).not.toHaveProperty('ctaUrl');
+  });
+});
