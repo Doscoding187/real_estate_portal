@@ -24,7 +24,7 @@ export type LocalMediaObject = {
 };
 
 const DEFAULT_LOCAL_MEDIA_ROOT = join(homedir(), '.local', 'share', 'property-listify', 'media');
-const LOCAL_MEDIA_KEY_PATTERN = /^(?:properties\/(?:\d+|draft-\d+)|private\/land\/\d+|private\/services\/credentials\/\d+)\/[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const LOCAL_MEDIA_KEY_PATTERN = /^(?:properties\/(?:\d+|draft-\d+|billboard)|private\/land\/\d+|private\/services\/credentials\/\d+)\/[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const LOCAL_MEDIA_MAX_BYTES = {
   image: 15 * 1024 * 1024,
   video: 80 * 1024 * 1024,
@@ -186,6 +186,25 @@ export function createMediaStorageKey(filename: string, scope: string): string {
   const safeScope = assertSafeMediaScope(scope);
   const safeFilename = assertUploadFilename(filename);
   return `properties/${safeScope}/${Date.now()}-${randomUUID()}${safeFileExtension(safeFilename)}`;
+}
+
+const BILLBOARD_IMAGE_EXTENSIONS: Readonly<Record<string, string>> = {
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+};
+export const BILLBOARD_MEDIA_KEY_PATTERN =
+  /^properties\/billboard\/\d+-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:jpg|png|webp)$/;
+
+/** Server-generated key for an operator-uploaded billboard image. The extension comes from the validated MIME type, never the filename. */
+export function createBillboardMediaKey(mimeType: string): string {
+  const extension = BILLBOARD_IMAGE_EXTENSIONS[mimeType.trim().toLowerCase()];
+  if (!extension) throw new Error('Unsupported billboard image type.');
+  return `properties/billboard/${Date.now()}-${randomUUID()}${extension}`;
+}
+
+export function isBillboardMediaKey(value: unknown): value is string {
+  return typeof value === 'string' && BILLBOARD_MEDIA_KEY_PATTERN.test(value);
 }
 
 /** @deprecated Use createMediaStorageKey so local and S3 keys share a boundary. */
