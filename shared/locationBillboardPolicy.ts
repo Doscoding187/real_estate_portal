@@ -135,6 +135,18 @@ export function locationBillboardScheduleBlock(input: {
   now: Date;
 }): LocationBillboardScheduleBlock | null {
   if (input.status !== 'invoiced') return 'not_invoiced';
+  return locationBillboardReadinessBlock(input);
+}
+
+/** Readiness only (payment, creative, advertiser, window); the caller checks the status transition. */
+export function locationBillboardReadinessBlock(input: {
+  invoiceStatus: string | null;
+  verifiedPaymentCount: number;
+  creativeStatus: LocationBillboardCreativeStatus;
+  advertiserStatus: LocationBillboardAdvertiserStatus;
+  endsAt: Date | null;
+  now: Date;
+}): Exclude<LocationBillboardScheduleBlock, 'not_invoiced'> | null {
   if (input.invoiceStatus !== 'paid') return 'invoice_not_paid';
   if (input.verifiedPaymentCount < 1) return 'payment_not_verified';
   if (input.creativeStatus !== 'approved') return 'creative_not_approved';

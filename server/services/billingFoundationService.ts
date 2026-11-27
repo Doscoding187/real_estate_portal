@@ -2716,6 +2716,16 @@ export async function submitLocationBillboardPaymentProof(input: LaunchPaymentPr
     });
   }
 
+  if (input.paymentDate) {
+    const paidOn = new Date(input.paymentDate);
+    if (!Number.isFinite(paidOn.getTime()) || paidOn.getTime() > Date.now()) {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: 'Payment date must be a valid date that is not in the future.',
+      });
+    }
+  }
+
   return db.transaction(async tx => {
     await tx.execute(sql`
       SELECT bi.id FROM billing_invoices bi
@@ -2755,6 +2765,22 @@ export async function submitLocationBillboardPaymentProof(input: LaunchPaymentPr
       throw new TRPCError({
         code: 'BAD_REQUEST',
         message: `Invoice cannot accept payment proof while ${invoice.status}.`,
+      });
+    }
+    const [openProof] = await tx
+      .select({ id: billingPayments.id })
+      .from(billingPayments)
+      .where(
+        and(
+          eq(billingPayments.invoiceId, invoice.id),
+          inArray(billingPayments.state, ['submitted', 'under_review']),
+        ),
+      )
+      .limit(1);
+    if (openProof) {
+      throw new TRPCError({
+        code: 'CONFLICT',
+        message: 'A payment proof for this invoice is already awaiting review.',
       });
     }
 

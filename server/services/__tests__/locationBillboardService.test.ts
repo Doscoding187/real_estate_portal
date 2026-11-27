@@ -37,6 +37,7 @@ import {
   listMyCampaigns,
   pauseCampaign,
   quoteCampaign,
+  resumeCampaign,
   scheduleCampaign,
   setCreative,
 } from '../locationBillboardService';
@@ -312,6 +313,38 @@ describe('transition table is enforced', () => {
   });
 });
 
+describe('resumeCampaign readiness', () => {
+  const now = new Date('2026-12-02T00:00:00Z');
+  const paused = { ...baseCampaign, status: 'paused' };
+
+  it('resumes a paused campaign that is still paid, verified and approved', async () => {
+    const { db } = fakeDb([
+      [paused],
+      [{ status: 'approved' }],
+      [{ id: 501, status: 'paid' }],
+      [{ n: 1 }],
+      [],
+      [],
+    ]);
+    harness.db = db;
+    await expect(resumeCampaign({ actor: admin, campaignId: 10, now })).resolves.toMatchObject({
+      status: 'active',
+    });
+  });
+
+  it('refuses to resume when the real campaign is no longer ready', async () => {
+    harness.db = fakeDb([
+      [paused],
+      [{ status: 'approved' }],
+      [{ id: 501, status: 'submitted' }],
+      [{ n: 0 }],
+    ]).db;
+    await expect(resumeCampaign({ actor: admin, campaignId: 10, now })).rejects.toThrow(
+      /invoice_not_paid/,
+    );
+  });
+});
+
 describe('createDraft', () => {
   it('ends the window exactly 30 days after the start (UTC, half-open)', async () => {
     const { db, ops } = fakeDb([
@@ -334,6 +367,20 @@ describe('createDraft', () => {
       endsAt: '2026-12-31 00:00:00',
       status: 'draft',
     });
+  });
+
+  it('rejects a start earlier than the start of the current UTC day', async () => {
+    harness.db = fakeDb([]).db;
+    const now = new Date();
+    const startOfDay = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+    await expect(
+      createDraft({
+        actor: admin,
+        advertiserId: 3,
+        canonicalPlaceId: PLACE,
+        startsAt: new Date(startOfDay - 1000),
+      }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
   });
 
   it('rejects a suspended advertiser and a malformed place', async () => {

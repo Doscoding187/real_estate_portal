@@ -97,6 +97,44 @@ describe('locationBillboard.mine', () => {
   });
 });
 
+describe('locationBillboard.mine.getCampaign without an advertiser', () => {
+  it('is NOT_FOUND and returns no bank details', async () => {
+    const { TRPCError } = await import('@trpc/server');
+    mocks.getMyCampaign.mockRejectedValueOnce(
+      new TRPCError({ code: 'NOT_FOUND', message: 'Campaign not found.' }),
+    );
+    const result = await callerFor({ id: 9, role: 'agent' })
+      .locationBillboard.mine.getCampaign({ campaignId: 10 })
+      .catch(error => error);
+    expect(result).toMatchObject({ code: 'NOT_FOUND' });
+    expect(result).not.toHaveProperty('bankDetails');
+  });
+});
+
+describe('locationBillboard.mine.submitPaymentProof paymentDate', () => {
+  const base = {
+    invoiceId: 501,
+    amount: 1000,
+    file: {
+      filename: 'p.pdf',
+      mimeType: 'application/pdf',
+      sizeBytes: 4,
+      contentBase64: 'JVBERg==',
+    },
+  };
+  it.each(['not-a-date', '2999-01-01', '2999-01-01T00:00:00Z'])(
+    'rejects %s as a payment date',
+    async paymentDate => {
+      await expect(
+        callerFor({ id: 7, role: 'agent' }).locationBillboard.mine.submitPaymentProof({
+          ...base,
+          paymentDate,
+        }),
+      ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    },
+  );
+});
+
 describe('locationBillboard.public.getForPlace', () => {
   it('rejects anything that is not a canonical place id', async () => {
     const caller = callerFor(null).locationBillboard.public;

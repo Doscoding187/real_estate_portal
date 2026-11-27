@@ -206,7 +206,18 @@ const mine = router({
           amount: z.number().int().positive().safe(),
           bankReference: z.string().max(120).optional(),
           payerName: z.string().max(160).optional(),
-          paymentDate: z.string().optional(),
+          paymentDate: z
+            .string()
+            .refine(value => /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/.test(value), {
+              message: 'Payment date must be an ISO date.',
+            })
+            .refine(
+              value => Number.isFinite(Date.parse(value)) && Date.parse(value) <= Date.now(),
+              {
+                message: 'Payment date must be valid and not in the future.',
+              },
+            )
+            .optional(),
           notes: z.string().max(2000).optional(),
           file: z.object({
             filename: z.string().min(1).max(255),

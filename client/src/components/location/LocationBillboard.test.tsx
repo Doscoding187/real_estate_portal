@@ -78,8 +78,18 @@ describe('LocationBillboard', () => {
     expect(screen.queryByTestId('location-billboard')).not.toBeInTheDocument();
   });
 
-  it('renders nothing without an image', () => {
-    render(<LocationBillboard campaign={{ ...structured, imageUrl: null }} placeName="Sandton" />);
+  it('renders nothing for artwork without an image', () => {
+    render(<LocationBillboard campaign={{ ...artwork, imageUrl: null }} placeName="Sandton" />);
     expect(screen.queryByTestId('location-billboard')).not.toBeInTheDocument();
+  });
+
+  it('renders a structured billboard without an image (headline, CTA, disclosure)', () => {
+    render(<LocationBillboard campaign={{ ...structured, imageUrl: null }} placeName="Sandton" />);
+    expect(screen.getByText('Find your place in Sandton.')).toBeInTheDocument();
+    expect(screen.getByTestId('location-billboard-cta')).toBeInTheDocument();
+    expect(screen.getByTestId('location-billboard-disclosure')).toHaveTextContent(
+      'by Legacy Living',
+    );
+    expect(document.querySelector('img')).toBeNull();
   });
 });

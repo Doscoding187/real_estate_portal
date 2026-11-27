@@ -212,6 +212,34 @@ describe('submitLocationBillboardPaymentProof', () => {
     expect(ops).toHaveLength(0);
   });
 
+  it('rejects a future or malformed payment date', async () => {
+    harness.db = fakeDb([]).db;
+    await expect(
+      submitLocationBillboardPaymentProof({ ...proof, paymentDate: '2999-01-01' }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    await expect(
+      submitLocationBillboardPaymentProof({ ...proof, paymentDate: 'garbage' }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+  });
+
+  it('rejects a second proof while one is submitted or under review', async () => {
+    const { db, ops } = fakeDb([
+      [],
+      [
+        {
+          invoice: { id: 501, commercialTermKind: 'location_billboard', status: 'issued' },
+          advertiserId: 3,
+        },
+      ],
+      [{ id: 900 }],
+    ]);
+    harness.db = db;
+    await expect(submitLocationBillboardPaymentProof(proof)).rejects.toMatchObject({
+      code: 'CONFLICT',
+    });
+    expect(ops).toHaveLength(0);
+  });
+
   it('refuses an invoice that is not a billboard invoice, or that cannot take proof', async () => {
     harness.db = fakeDb([
       [],

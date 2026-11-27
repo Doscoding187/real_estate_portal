@@ -23,6 +23,7 @@ import {
   canUserReadLocationBillboardAdvertiser,
   effectiveLocationBillboardStatus,
   fromLocationBillboardDbUtc,
+  locationBillboardReadinessBlock,
   locationBillboardScheduleBlock,
   toLocationBillboardDbUtc,
   type LocationBillboardAdvertiserStatus,
@@ -374,6 +375,11 @@ export async function createDraft(input: {
   assertOperator(input.actor);
   if (!PLACE_ID_REGEX.test(input.canonicalPlaceId)) fail('BAD_REQUEST', 'Invalid place id.');
   if (!Number.isFinite(input.startsAt.getTime())) fail('BAD_REQUEST', 'Invalid start date.');
+  const now = new Date();
+  const startOfTodayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  if (input.startsAt.getTime() < startOfTodayUtc) {
+    fail('BAD_REQUEST', 'The start date cannot be in the past.');
+  }
   const window = buildLocationBillboardWindow(input.startsAt);
   const db = await requireDb();
   return db.transaction(async tx => {
@@ -821,8 +827,7 @@ async function runStateChange(input: {
     if (input.requireReady) {
       requireEnabled('Activation');
       const readiness = await readinessFor(tx, campaign, now);
-      const block = locationBillboardScheduleBlock({
-        status: 'invoiced', // readiness is the same set; the status was checked above
+      const block = locationBillboardReadinessBlock({
         creativeStatus: campaign.creativeStatus,
         ...readiness,
       });

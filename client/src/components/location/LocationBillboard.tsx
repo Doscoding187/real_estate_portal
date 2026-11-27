@@ -44,7 +44,8 @@ export function LocationBillboard({
   if (!campaign) return null;
   const advertiser = campaign.advertiserName?.trim();
   const imageUrl = campaign.imageUrl?.trim();
-  if (!advertiser || !imageUrl || !isBillboardClickHref(campaign.clickHref)) return null;
+  if (!advertiser || !isBillboardClickHref(campaign.clickHref)) return null;
+  if (campaign.creativeType === 'artwork' && !imageUrl) return null;
 
   const href = campaign.clickHref;
   const label = BILLBOARD_DISCLOSURE_LABEL;
@@ -97,17 +98,19 @@ export function LocationBillboard({
       data-commercial-surface="sponsored"
       data-testid={testId}
     >
-      <div className="location-billboard__image-wrap">
-        <img
-          className="location-billboard__image"
-          src={imageUrl}
-          alt={campaign.altText?.trim() || ''}
-          width={1600}
-          height={500}
-          loading="lazy"
-          decoding="async"
-        />
-      </div>
+      {imageUrl ? (
+        <div className="location-billboard__image-wrap">
+          <img
+            className="location-billboard__image"
+            src={imageUrl}
+            alt={campaign.altText?.trim() || ''}
+            width={1600}
+            height={500}
+            loading="lazy"
+            decoding="async"
+          />
+        </div>
+      ) : null}
       <div className="location-billboard__copy">
         <p className="location-billboard__brand">{advertiser}</p>
         <h2 className="location-billboard__headline">{headline}</h2>
