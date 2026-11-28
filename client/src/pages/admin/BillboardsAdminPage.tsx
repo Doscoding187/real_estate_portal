@@ -17,17 +17,6 @@ import {
 type Campaign = RouterOutputs['locationBillboard']['admin']['listCampaigns'][number];
 type Advertiser = RouterOutputs['locationBillboard']['admin']['listAdvertisers'][number];
 
-const CATEGORIES = [
-  'developer',
-  'agency',
-  'agent',
-  'property_services',
-  'finance',
-  'home_improvement',
-  'security',
-  'lifestyle_other',
-] as const;
-
 const REPORT_LABEL =
   'Server-counted clicks, deduplicated per visitor per day. Not unique people. Impressions not measured.';
 
@@ -141,17 +130,16 @@ const inputClass = 'border-border bg-background';
 
 function AdvertisersTab({ advertisers }: { advertisers: Advertiser[] }) {
   const done = useDone();
-  const [businessName, setBusinessName] = useState('');
-  const [category, setCategory] = useState<(typeof CATEGORIES)[number]>('developer');
-  const [email, setEmail] = useState('');
+  const [ownerKind, setOwnerKind] = useState<'agency' | 'agent' | 'developer'>('agency');
+  const [ownerId, setOwnerId] = useState('');
   const create = trpc.locationBillboard.admin.createAdvertiser.useMutation({
     ...done,
     onSuccess: async () => {
-      setBusinessName('');
-      setEmail('');
+      setOwnerId('');
       await done.onSuccess();
     },
   });
+  const ownerIdNumber = Number(ownerId);
   const approve = trpc.locationBillboard.admin.approveAdvertiser.useMutation(done);
   const suspend = trpc.locationBillboard.admin.suspendAdvertiser.useMutation(done);
   const reject = trpc.locationBillboard.admin.rejectAdvertiser.useMutation(done);
@@ -162,37 +150,32 @@ function AdvertisersTab({ advertisers }: { advertisers: Advertiser[] }) {
         className="grid gap-3 rounded-lg border p-4 md:grid-cols-4"
         onSubmit={event => {
           event.preventDefault();
-          create.mutate({ businessName: businessName.trim(), category, email: email.trim() });
+          create.mutate({ ownerKind, ownerId: ownerIdNumber });
         }}
       >
-        <Field label="Business name">
-          <Input
-            value={businessName}
-            onChange={e => setBusinessName(e.target.value)}
-            maxLength={255}
-            required
-          />
-        </Field>
-        <Field label="Category">
+        <Field label="Owner type">
           <select
             className={selectClass}
-            value={category}
-            onChange={e => setCategory(e.target.value as (typeof CATEGORIES)[number])}
+            value={ownerKind}
+            onChange={e => setOwnerKind(e.target.value as 'agency' | 'agent' | 'developer')}
           >
-            {CATEGORIES.map(value => (
-              <option key={value} value={value}>
-                {value.replace(/_/g, ' ')}
-              </option>
-            ))}
+            <option value="agency">Agency</option>
+            <option value="agent">Agent</option>
+            <option value="developer">Developer organisation</option>
           </select>
         </Field>
-        <Field label="Primary user email (must already exist)">
-          <Input type="email" value={email} onChange={e => setEmail(e.target.value)} required />
+        <Field label="Owner id (agency, agent or organisation id)">
+          <Input
+            inputMode="numeric"
+            value={ownerId}
+            onChange={e => setOwnerId(e.target.value)}
+            required
+          />
         </Field>
         <div className="flex items-end">
           <Button
             type="submit"
-            disabled={create.isPending || !businessName.trim() || !email.trim()}
+            disabled={create.isPending || !Number.isInteger(ownerIdNumber) || ownerIdNumber <= 0}
           >
             Create advertiser
           </Button>
@@ -255,6 +238,18 @@ function SlotsTab() {
   const [placeId, setPlaceId] = useState('');
   const toggle = trpc.locationBillboard.admin.setSlotEnabled.useMutation(done);
   const valid = PLACE_ID_REGEX.test(placeId.trim());
+  // Price in rand, prefilled from the place tier default (suburb/city/province); editable.
+  const tierDefault = trpc.locationBillboard.admin.slotPriceDefault.useQuery(
+    { canonicalPlaceId: placeId.trim() },
+    { enabled: valid },
+  );
+  const [priceRand, setPriceRand] = useState('');
+  const defaultMinor = tierDefault.data?.defaultPriceMinor ?? null;
+  useEffect(() => {
+    setPriceRand(defaultMinor ? String(defaultMinor / 100) : '');
+  }, [defaultMinor, placeId]);
+  const priceMinor = Math.round(Number(priceRand) * 100);
+  const priceValid = Number.isSafeInteger(priceMinor) && priceMinor > 0;
 
   return (
     <div className="space-y-6">
@@ -262,7 +257,7 @@ function SlotsTab() {
         className="flex flex-wrap items-end gap-3 rounded-lg border p-4"
         onSubmit={event => {
           event.preventDefault();
-          toggle.mutate({ canonicalPlaceId: placeId.trim(), enabled: true });
+          toggle.mutate({ canonicalPlaceId: placeId.trim(), enabled: true, priceMinor });
         }}
       >
         <Field label="Canonical place id">
@@ -275,7 +270,17 @@ function SlotsTab() {
         <p className="min-h-9 self-end text-sm">
           {valid ? <PlaceName placeId={placeId.trim()} /> : null}
         </p>
-        <Button type="submit" disabled={!valid || toggle.isPending}>
+        <Field
+          label={`30-day price (R)${tierDefault.data?.tier ? `, ${tierDefault.data.tier} tier` : ''}`}
+        >
+          <Input
+            inputMode="decimal"
+            value={priceRand}
+            onChange={e => setPriceRand(e.target.value)}
+            className={`w-32 ${inputClass}`}
+          />
+        </Field>
+        <Button type="submit" disabled={!valid || !priceValid || toggle.isPending}>
           Enable slot
         </Button>
       </form>
@@ -405,7 +410,7 @@ function QuoteForm({ campaignId }: { campaignId: number }) {
           quote.mutate({
             campaignId,
             amountCents: cents,
-            quoteExpiresAt: new Date(expires).toISOString(),
+            holdExpiresAt: new Date(expires).toISOString(),
           })
         }
       >
@@ -668,7 +673,7 @@ function CampaignCard({
       {campaign.quoteAmountCents ? (
         <p className="text-sm">
           Quote: {campaign.quoteCurrency} {(campaign.quoteAmountCents / 100).toFixed(2)}
-          {campaign.quoteExpiresAt ? ` (valid until ${String(campaign.quoteExpiresAt)} UTC)` : ''}
+          {campaign.holdExpiresAt ? ` (valid until ${String(campaign.holdExpiresAt)} UTC)` : ''}
         </p>
       ) : null}
       {campaign.invoice ? (

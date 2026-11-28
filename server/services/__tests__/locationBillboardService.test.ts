@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { drizzle } from 'drizzle-orm/mysql2';
-import { managerialAuditLogs } from '../../../drizzle/schema';
+import {
+  billingInvoices,
+  locationBillboardAdvertisers,
+  locationBillboardCampaigns,
+  managerialAuditLogs,
+} from '../../../drizzle/schema';
 
 type Op = { kind: 'insert' | 'update'; table: unknown; values: any };
 
@@ -8,6 +13,7 @@ const harness = vi.hoisted(() => ({
   db: null as any,
   enabled: true,
   getDbCalls: 0,
+  contexts: [] as any[],
 }));
 
 vi.mock('../../db', () => ({
@@ -32,13 +38,24 @@ vi.mock('../billingFoundationService', () => ({
     invoice: { id: 501, invoiceNumber: 'PLI-TEST' },
     created: true,
   })),
+  getManualEftBankDetails: () => ({ configured: true }),
+}));
+vi.mock('../advertisingOwnerAccess', async importOriginal => ({
+  ...(await importOriginal<typeof import('../advertisingOwnerAccess')>()),
+  resolveAdvertisingContexts: async () => harness.contexts,
 }));
 
+import { createLocationBillboardInvoice } from '../billingFoundationService';
 import {
   activateCampaign,
   approveCreative,
+  bookAdvertising,
+  cancelAdvertisingBooking,
   cancelCampaign,
   createDraft,
+  expireStaleHolds,
+  getAdvertisingAvailability,
+  submitAdvertisingCreative,
   getDeliverableCampaign,
   getMyCampaign,
   listMyCampaigns,
@@ -97,7 +114,8 @@ const baseCampaign = {
   endsAt: '2026-12-31 00:00:00',
   quoteAmountCents: 500000,
   quoteCurrency: 'ZAR',
-  quoteExpiresAt: '2026-11-30 00:00:00',
+  holdExpiresAt: '2026-11-30 00:00:00',
+  bookingSource: 'operator',
   invoiceId: 501,
   creativeType: 'artwork',
   creative: { imageKey: IMAGE_KEY, altText: 'x' },
@@ -471,14 +489,14 @@ describe('quoteCampaign (reserve)', () => {
     status: 'draft',
     invoiceId: null,
     quoteAmountCents: null,
-    quoteExpiresAt: null,
+    holdExpiresAt: null,
   };
   const slotEnabled = [{ canonicalPlaceId: PLACE, status: 'enabled' }];
   const input = {
     actor: admin,
     campaignId: 10,
     amountCents: 500000,
-    quoteExpiresAt: new Date('2026-12-05T00:00:00Z'),
+    holdExpiresAt: new Date('2026-12-05T00:00:00Z'),
     now,
   };
 
@@ -508,7 +526,7 @@ describe('quoteCampaign (reserve)', () => {
         status,
         startsAt: '2026-12-15 00:00:00',
         endsAt: '2027-01-14 00:00:00',
-        quoteExpiresAt: '2026-12-20 00:00:00',
+        holdExpiresAt: '2026-12-20 00:00:00',
       };
       harness.db = fakeDb([
         [{ placeId: PLACE }],
@@ -528,14 +546,14 @@ describe('quoteCampaign (reserve)', () => {
       status: 'quoted',
       startsAt: '2026-12-15 00:00:00',
       endsAt: '2027-01-14 00:00:00',
-      quoteExpiresAt: '2026-11-27 00:00:00',
+      holdExpiresAt: '2026-11-27 00:00:00',
     };
     harness.db = fakeDb([
       [{ placeId: PLACE }],
       slotEnabled,
       [draft],
       [{ status: 'approved' }],
-      [expired, { ...expired, id: 97, status: 'cancelled', quoteExpiresAt: null }],
+      [expired, { ...expired, id: 97, status: 'cancelled', holdExpiresAt: null }],
       [],
       [],
     ]).db;
@@ -555,7 +573,7 @@ describe('quoteCampaign (reserve)', () => {
         code: 'BAD_REQUEST',
       });
     }
-    await expect(quoteCampaign({ ...input, quoteExpiresAt: now })).rejects.toMatchObject({
+    await expect(quoteCampaign({ ...input, holdExpiresAt: now })).rejects.toMatchObject({
       code: 'BAD_REQUEST',
     });
   });
@@ -639,7 +657,23 @@ describe('creative', () => {
 });
 
 describe('advertiser access (IDOR)', () => {
-  const advertiserA = { id: 3, primaryUserId: 7, status: 'approved' };
+  const userA = { id: 7, role: 'agency_admin', agencyId: 5 };
+  const userB = { id: 8, role: 'agent' };
+  const advertiserA = {
+    id: 3,
+    ownerKind: 'agency',
+    agencyId: 5,
+    agentId: null,
+    developerOrganisationId: null,
+    primaryUserId: 7,
+    status: 'approved',
+  };
+  beforeEach(() => {
+    // Only user A (an admin of agency 5) holds an owner context.
+    harness.contexts = [
+      { kind: 'agency', ownerId: 5, userId: null, label: 'Acme', eligible: true },
+    ];
+  });
   const campaignRow = (campaignId: number, advertiserId: number) => ({
     campaign: { ...baseCampaign, id: campaignId, advertiserId },
     invoice: null,
@@ -647,18 +681,22 @@ describe('advertiser access (IDOR)', () => {
   });
 
   it("user B cannot read user A's campaign: a foreign or unknown id is NOT_FOUND", async () => {
-    // User B has no advertiser, so there is nothing to read.
-    harness.db = fakeDb([[]]).db;
-    await expect(getMyCampaign({ userId: 8, campaignId: 10 })).rejects.toMatchObject({
+    // User B holds no owner context, so there is nothing to read.
+    harness.contexts = [];
+    harness.db = fakeDb([]).db;
+    await expect(getMyCampaign({ user: userB, campaignId: 10 })).rejects.toMatchObject({
       code: 'NOT_FOUND',
     });
+    harness.contexts = [
+      { kind: 'agency', ownerId: 5, userId: null, label: 'Acme', eligible: true },
+    ];
     // User A asking for a campaign id that is not among A's own rows.
     harness.db = fakeDb([[advertiserA], [campaignRow(10, 3)]]).db;
-    await expect(getMyCampaign({ userId: 7, campaignId: 999 })).rejects.toMatchObject({
+    await expect(getMyCampaign({ user: userA, campaignId: 999 })).rejects.toMatchObject({
       code: 'NOT_FOUND',
     });
     harness.db = fakeDb([[advertiserA], [campaignRow(10, 3)]]).db;
-    await expect(getMyCampaign({ userId: 7, campaignId: 10 })).resolves.toMatchObject({ id: 10 });
+    await expect(getMyCampaign({ user: userA, campaignId: 10 })).resolves.toMatchObject({ id: 10 });
   });
 
   it('resolves the place name and flags a proof that is awaiting review', async () => {
@@ -668,25 +706,31 @@ describe('advertiser access (IDOR)', () => {
       invoice: { id: 501, invoiceNumber: 'PLI-1', amountDue: 1, amountPaid: 0, status: 'issued' },
     };
     harness.db = fakeDb([[advertiserA], [withInvoice], [{ invoiceId: 501 }]]).db;
-    const pending = await listMyCampaigns({ userId: 7 });
+    const pending = await listMyCampaigns({ user: userA });
     expect(pending[0]).toMatchObject({ placeName: 'Sandton', proofPending: true });
 
     placeProjection.labels = new Map();
     harness.db = fakeDb([[advertiserA], [withInvoice], []]).db;
-    const none = await listMyCampaigns({ userId: 7 });
+    const none = await listMyCampaigns({ user: userA });
     expect(none[0]).toMatchObject({ placeName: null, proofPending: false });
   });
 
   it('a suspended or rejected advertiser sees nothing', async () => {
     for (const status of ['suspended', 'rejected']) {
       harness.db = fakeDb([[{ ...advertiserA, status }]]).db;
-      expect(await listMyCampaigns({ userId: 7 })).toEqual([]);
+      expect(await listMyCampaigns({ user: userA })).toEqual([]);
     }
   });
 
-  it('a mismatched primary user is excluded even if the row is returned', async () => {
-    harness.db = fakeDb([[{ ...advertiserA, primaryUserId: 99 }]]).db;
-    expect(await listMyCampaigns({ userId: 7 })).toEqual([]);
+  it('an advertiser of a different owner is excluded even if the row is returned', async () => {
+    harness.db = fakeDb([[{ ...advertiserA, agencyId: 99 }]]).db;
+    expect(await listMyCampaigns({ user: userA })).toEqual([]);
+  });
+
+  it('another member of the same agency can read it (owner membership, not primary user)', async () => {
+    harness.db = fakeDb([[advertiserA], [campaignRow(10, 3)]]).db;
+    const rows = await listMyCampaigns({ user: { id: 99, role: 'agency_admin', agencyId: 5 } });
+    expect(rows).toHaveLength(1);
   });
 
   it('scopes the advertiser lookup to the caller in SQL', async () => {
@@ -701,20 +745,383 @@ describe('advertiser access (IDOR)', () => {
       },
     };
     harness.db = drizzle({ client } as any);
-    await listMyCampaigns({ userId: 7 });
-    expect(statements[0].sql).toContain('`primary_user_id` = ?');
-    expect(statements[0].params).toEqual([7]);
+    await listMyCampaigns({ user: userA });
+    expect(statements[0].sql).toContain('`agency_id` = ?');
+    expect(statements[0].params).toEqual([5]);
   });
 
   it('reports a time-expired active campaign as ended', async () => {
     harness.db = fakeDb([[advertiserA], [campaignRow(10, 3)]]).db;
-    const rows = await listMyCampaigns({ userId: 7, now: new Date('2027-03-01T00:00:00Z') });
+    const rows = await listMyCampaigns({ user: userA, now: new Date('2027-03-01T00:00:00Z') });
     expect(rows[0]).toMatchObject({ status: 'invoiced', effectiveStatus: 'invoiced' });
     harness.db = fakeDb([
       [advertiserA],
       [{ ...campaignRow(10, 3), campaign: { ...baseCampaign, status: 'active' } }],
     ]).db;
-    const later = await listMyCampaigns({ userId: 7, now: new Date('2027-03-01T00:00:00Z') });
+    const later = await listMyCampaigns({ user: userA, now: new Date('2027-03-01T00:00:00Z') });
     expect(later[0]).toMatchObject({ status: 'active', effectiveStatus: 'ended' });
+  });
+});
+
+describe('self-serve booking', () => {
+  // Wednesday 2026-12-02 10:00 SAST.
+  const now = new Date('2026-12-02T08:00:00Z');
+  const user = { id: 7, role: 'agency_admin', agencyId: 5 };
+  const ownerContext = { kind: 'agency' as const, ownerId: 5 };
+  const agencyContext = { kind: 'agency', ownerId: 5, userId: null, label: 'Acme', eligible: true };
+  const approvedAdvertiser = {
+    id: 3,
+    ownerKind: 'agency',
+    agencyId: 5,
+    agentId: null,
+    developerOrganisationId: null,
+    primaryUserId: 7,
+    status: 'approved',
+  };
+  const slot = { canonicalPlaceId: PLACE, status: 'enabled', priceMinor: 450000, currency: 'ZAR' };
+  const draftRow = {
+    ...baseCampaign,
+    status: 'draft',
+    invoiceId: null,
+    quoteAmountCents: null,
+    holdExpiresAt: null,
+    bookingSource: 'self_serve',
+  };
+  const quotedRow = { ...draftRow, status: 'quoted', quoteAmountCents: 450000 };
+  const booking = {
+    user,
+    ownerContext,
+    canonicalPlaceId: PLACE,
+    startsAt: new Date('2026-12-15T00:00:00Z'),
+    now,
+  };
+  /** Script from the stale sweep through to the invoice, parameterised by the holding rows. */
+  const happyScript = (holding: unknown[] = []) => [
+    [], // stale sweep
+    [approvedAdvertiser], // ensure advertiser
+    [slot], // slot lock
+    [{ id: 10 }], // campaign insert
+    [], // draft audit
+    [{ placeId: PLACE }], // quote pre-read
+    [slot],
+    [draftRow],
+    [{ status: 'approved' }],
+    holding,
+    [], // quote transition update
+    [], // quote audit
+    [quotedRow], // invoice: campaign lock
+    [], // invoice transition update
+    [], // invoice audit
+    [approvedAdvertiser], // getMyCampaign: advertisers
+    [
+      {
+        campaign: { ...quotedRow, status: 'invoiced', invoiceId: 501 },
+        invoice: null,
+        advertiserName: 'Acme',
+      },
+    ],
+  ];
+
+  beforeEach(() => {
+    harness.contexts = [agencyContext];
+    vi.mocked(createLocationBillboardInvoice).mockClear();
+  });
+
+  it('books: reserves, snapshots the slot price, holds 3 business days and invoices the owner', async () => {
+    const { db, ops } = fakeDb(happyScript());
+    harness.db = db;
+    const result = await bookAdvertising(booking);
+    expect(result.campaign).toMatchObject({ id: 10 });
+    const campaignInsert = ops.find(
+      o => o.kind === 'insert' && o.table === locationBillboardCampaigns,
+    );
+    expect(campaignInsert?.values).toMatchObject({
+      advertiserId: 3,
+      bookingSource: 'self_serve',
+      startsAt: '2026-12-15 00:00:00',
+      endsAt: '2027-01-14 00:00:00',
+    });
+    const quote = ops.find(o => o.kind === 'update' && o.values?.status === 'quoted');
+    // Price snapshot = slot price; hold = Wed 2 Dec + 3 business days = Mon 7 Dec (same time).
+    expect(quote?.values).toMatchObject({
+      quoteAmountCents: 450000,
+      holdExpiresAt: '2026-12-07 08:00:00',
+    });
+    expect(createLocationBillboardInvoice).toHaveBeenCalledWith(
+      expect.objectContaining({ campaignId: 10, ownerBooked: true }),
+    );
+  });
+
+  it('refuses an overlapping booking and rolls back', async () => {
+    const holder = {
+      id: 99,
+      canonicalPlaceId: PLACE,
+      status: 'active',
+      startsAt: '2026-12-20 00:00:00',
+      endsAt: '2027-01-19 00:00:00',
+      holdExpiresAt: null,
+      bookingSource: 'operator',
+    };
+    harness.db = fakeDb(happyScript([holder])).db;
+    await expect(bookAdvertising(booking)).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect(createLocationBillboardInvoice).not.toHaveBeenCalled();
+  });
+
+  it('an expired unpaid hold frees the slot', async () => {
+    const stale = {
+      id: 98,
+      canonicalPlaceId: PLACE,
+      status: 'invoiced',
+      startsAt: '2026-12-20 00:00:00',
+      endsAt: '2027-01-19 00:00:00',
+      holdExpiresAt: '2026-12-01 00:00:00',
+      bookingSource: 'self_serve',
+    };
+    harness.db = fakeDb(happyScript([stale])).db;
+    await expect(bookAdvertising(booking)).resolves.toMatchObject({ campaign: { id: 10 } });
+    // ...but an unexpired one blocks.
+    harness.db = fakeDb(happyScript([{ ...stale, holdExpiresAt: '2026-12-04 00:00:00' }])).db;
+    await expect(bookAdvertising(booking)).rejects.toMatchObject({ code: 'CONFLICT' });
+  });
+
+  it('is refused while the product is off', async () => {
+    harness.enabled = false;
+    harness.db = fakeDb([]).db;
+    await expect(bookAdvertising(booking)).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+      message: 'Advertising is not available yet',
+    });
+  });
+
+  it('is refused for a user who is not a member of the owner', async () => {
+    harness.contexts = [{ ...agencyContext, ownerId: 6 }];
+    harness.db = fakeDb([[]]).db;
+    await expect(bookAdvertising(booking)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    harness.contexts = [];
+    harness.db = fakeDb([[]]).db;
+    await expect(bookAdvertising(booking)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  });
+
+  it('keeps a pending_review advertiser for an unverified owner and refuses the booking', async () => {
+    harness.contexts = [{ ...agencyContext, eligible: false }];
+    const { db, ops } = fakeDb([
+      [], // stale sweep
+      [], // no advertiser yet
+      [{ id: 4 }], // advertiser insert
+      [], // audit
+      [{ ...approvedAdvertiser, id: 4, status: 'pending_review' }],
+    ]);
+    harness.db = db;
+    await expect(bookAdvertising(booking)).rejects.toMatchObject({
+      code: 'PRECONDITION_FAILED',
+      message: expect.stringMatching(/awaiting approval/),
+    });
+    const insert = ops.find(o => o.kind === 'insert' && o.table === locationBillboardAdvertisers);
+    expect(insert?.values).toMatchObject({
+      ownerKind: 'agency',
+      agencyId: 5,
+      status: 'pending_review',
+    });
+    expect(ops.some(o => o.kind === 'insert' && o.table === locationBillboardCampaigns)).toBe(
+      false,
+    );
+  });
+
+  it('auto-approves a verified owner on first booking', async () => {
+    const { db, ops } = fakeDb([
+      [], // stale sweep
+      [], // no advertiser yet
+      [{ id: 4 }], // advertiser insert
+      [], // audit
+      [{ ...approvedAdvertiser, id: 4 }],
+      [], // slot missing -> stops
+    ]);
+    harness.db = db;
+    await expect(bookAdvertising(booking)).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
+    const insert = ops.find(o => o.kind === 'insert' && o.table === locationBillboardAdvertisers);
+    expect(insert?.values).toMatchObject({ status: 'approved', primaryUserId: 7 });
+  });
+
+  it('rejects a start in the past or more than 12 months ahead', async () => {
+    harness.db = fakeDb([]).db;
+    await expect(
+      bookAdvertising({ ...booking, startsAt: new Date('2026-12-01T00:00:00Z') }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    await expect(
+      bookAdvertising({ ...booking, startsAt: new Date('2028-01-01T00:00:00Z') }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+  });
+});
+
+describe('expireStaleHolds', () => {
+  const now = new Date('2026-12-08T00:00:00Z');
+  const held = {
+    ...baseCampaign,
+    status: 'invoiced',
+    bookingSource: 'self_serve',
+    holdExpiresAt: '2026-12-07 08:00:00',
+    createdByUserId: 7,
+  };
+
+  it('cancels an expired unpaid self-serve hold with reason hold_expired and leaves the invoice', async () => {
+    const { db, ops } = fakeDb([[{ id: 10 }], [held], [], []]);
+    harness.db = db;
+    await expect(expireStaleHolds({ now })).resolves.toEqual({ expired: 1 });
+    expect(ops.find(o => o.kind === 'update')?.values).toMatchObject({ status: 'cancelled' });
+    expect(auditInserts(ops)[0].values).toMatchObject({
+      action: 'location_billboard.hold_expired',
+      metadata: { reason: 'hold_expired', invoiceId: 501 },
+    });
+    // No billing void/cancel function exists: the invoice row is never touched.
+    expect(ops.some(o => o.table === billingInvoices)).toBe(false);
+  });
+
+  it('is idempotent: a campaign whose hold was cleared or that already moved on is skipped', async () => {
+    harness.db = fakeDb([[{ id: 10 }], [{ ...held, holdExpiresAt: null }]]).db;
+    await expect(expireStaleHolds({ now })).resolves.toEqual({ expired: 0 });
+    harness.db = fakeDb([[{ id: 10 }], [{ ...held, status: 'cancelled' }]]).db;
+    await expect(expireStaleHolds({ now })).resolves.toEqual({ expired: 0 });
+    harness.db = fakeDb([[]]).db;
+    await expect(expireStaleHolds({ now })).resolves.toEqual({ expired: 0 });
+  });
+});
+
+describe('self-serve availability, cancel and creative', () => {
+  const now = new Date('2026-12-02T08:00:00Z');
+  const user = { id: 7, role: 'agency_admin', agencyId: 5 };
+  const advertiserA = {
+    id: 3,
+    ownerKind: 'agency',
+    agencyId: 5,
+    agentId: null,
+    developerOrganisationId: null,
+    status: 'approved',
+  };
+  beforeEach(() => {
+    harness.contexts = [
+      { kind: 'agency', ownerId: 5, userId: null, label: 'Acme', eligible: true },
+    ];
+  });
+
+  it('returns the slot, price, tier and booked/held ranges; expired holds are free', async () => {
+    placeProjection.labels = new Map([[PLACE, { label: 'Sandton' }]]);
+    const row = (patch: object) => ({
+      id: 1,
+      canonicalPlaceId: PLACE,
+      status: 'active',
+      startsAt: '2026-12-20 00:00:00',
+      endsAt: '2027-01-19 00:00:00',
+      holdExpiresAt: null,
+      bookingSource: 'operator',
+      ...patch,
+    });
+    harness.db = fakeDb([
+      [], // stale sweep
+      [{ status: 'enabled', priceMinor: 450000, currency: 'ZAR', searchScope: 'locality' }],
+      [
+        row({}),
+        row({
+          id: 2,
+          status: 'invoiced',
+          bookingSource: 'self_serve',
+          startsAt: '2027-02-01 00:00:00',
+          endsAt: '2027-03-03 00:00:00',
+          holdExpiresAt: '2026-12-05 00:00:00',
+        }),
+        row({
+          id: 3,
+          status: 'invoiced',
+          bookingSource: 'self_serve',
+          startsAt: '2027-04-01 00:00:00',
+          endsAt: '2027-05-01 00:00:00',
+          holdExpiresAt: '2026-12-01 00:00:00',
+        }),
+      ],
+    ]).db;
+    const result = await getAdvertisingAvailability({ canonicalPlaceId: PLACE, now });
+    expect(result).toMatchObject({
+      placeName: 'Sandton',
+      tier: 'suburb',
+      priceCents: 450000,
+      currency: 'ZAR',
+    });
+    expect(result.booked.map(b => b.kind)).toEqual(['booked', 'held']);
+  });
+
+  it('is not available for a place with no enabled priced slot, or when the product is off', async () => {
+    harness.db = fakeDb([[], []]).db;
+    await expect(
+      getAdvertisingAvailability({ canonicalPlaceId: PLACE, now }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    harness.enabled = false;
+    await expect(
+      getAdvertisingAvailability({ canonicalPlaceId: PLACE, now }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  });
+
+  it('cancels an unpaid booking for an owner member', async () => {
+    const { db, ops } = fakeDb([
+      [{ ...baseCampaign, status: 'invoiced', createdByUserId: 7 }], // campaign lock
+      [advertiserA],
+      [{ status: 'issued' }], // invoice
+      [{ n: 0 }], // payments in progress
+      [],
+      [],
+    ]);
+    harness.db = db;
+    await expect(cancelAdvertisingBooking({ user, campaignId: 10 })).resolves.toMatchObject({
+      status: 'cancelled',
+    });
+    expect(ops.find(o => o.kind === 'update')?.values).toMatchObject({ status: 'cancelled' });
+  });
+
+  it('refuses to cancel once a proof or payment exists, or for a non-member', async () => {
+    harness.db = fakeDb([
+      [{ ...baseCampaign, status: 'invoiced' }],
+      [advertiserA],
+      [{ status: 'submitted' }],
+      [{ n: 1 }],
+    ]).db;
+    await expect(cancelAdvertisingBooking({ user, campaignId: 10 })).rejects.toMatchObject({
+      code: 'CONFLICT',
+    });
+    harness.contexts = [];
+    harness.db = fakeDb([[{ ...baseCampaign, status: 'invoiced' }], [advertiserA]]).db;
+    await expect(cancelAdvertisingBooking({ user, campaignId: 10 })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+  });
+
+  it('owner creative submission goes to review; a non-member is refused', async () => {
+    const creative = { type: 'artwork' as const, imageKey: IMAGE_KEY, altText: 'x' };
+    const { db, ops } = fakeDb([
+      [{ ...baseCampaign, status: 'invoiced', creativeStatus: 'rejected' }],
+      [advertiserA],
+      [],
+      [],
+    ]);
+    harness.db = db;
+    await expect(
+      submitAdvertisingCreative({
+        user,
+        campaignId: 10,
+        creative,
+        ctaUrl: 'https://example.com/x',
+      }),
+    ).resolves.toMatchObject({ creativeStatus: 'submitted' });
+    expect(ops.find(o => o.kind === 'update')?.values).toMatchObject({
+      creativeStatus: 'submitted',
+      creativeRejectionReason: null,
+    });
+    harness.contexts = [];
+    harness.db = fakeDb([[{ ...baseCampaign, status: 'invoiced' }], [advertiserA]]).db;
+    await expect(
+      submitAdvertisingCreative({
+        user,
+        campaignId: 10,
+        creative,
+        ctaUrl: 'https://example.com/x',
+      }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 });

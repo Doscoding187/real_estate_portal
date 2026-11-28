@@ -1,11 +1,17 @@
 import { z } from 'zod';
+import { TRPCError } from '@trpc/server';
 import { protectedProcedure, publicProcedure, router, superAdminProcedure } from './_core/trpc';
 import { requireUser } from './_core/requireUser';
 import { PLACE_ID_REGEX } from '../shared/placeAuthority';
 import { isLocationBillboardEnabled } from './services/commercialActivationPolicy';
 import {
-  LOCATION_BILLBOARD_ADVERTISER_CATEGORIES,
   activateCampaign,
+  bookAdvertising,
+  cancelAdvertisingBooking,
+  getAdvertisingAvailability,
+  getAdvertisingCatalogue,
+  getAdvertisingWorkspaceContext,
+  submitAdvertisingCreative,
   approveAdvertiser,
   approveCreative,
   cancelCampaign,
@@ -16,6 +22,7 @@ import {
   getDeliverableCampaign,
   getMyCampaign,
   getMyCampaignReport,
+  getSlotPriceDefault,
   issueInvoice,
   listAdvertisers,
   listCampaignsForOperator,
@@ -42,6 +49,10 @@ import {
   submitLocationBillboardPaymentProof,
 } from './services/billingFoundationService';
 
+const OWNER_KINDS = ['agency', 'agent', 'developer'] as const;
+const ownerContextSchema = z
+  .object({ kind: z.enum(OWNER_KINDS), ownerId: z.number().int().positive() })
+  .strict();
 const placeId = z.string().trim().regex(PLACE_ID_REGEX);
 const id = z.number().int().positive();
 const isoDate = z
@@ -78,10 +89,8 @@ const admin = router({
     .input(
       z
         .object({
-          businessName: z.string().min(1).max(255),
-          category: z.enum(LOCATION_BILLBOARD_ADVERTISER_CATEGORIES),
-          userId: id.optional(),
-          email: z.string().email().max(320).optional(),
+          ownerKind: z.enum(OWNER_KINDS),
+          ownerId: id,
         })
         .strict(),
     )
@@ -97,8 +106,19 @@ const admin = router({
     .mutation(({ ctx, input }) => rejectAdvertiser({ actor: requireUser(ctx), ...input })),
 
   listSlots: superAdminProcedure.query(({ ctx }) => listSlots({ actor: requireUser(ctx) })),
+  slotPriceDefault: superAdminProcedure
+    .input(z.object({ canonicalPlaceId: placeId }).strict())
+    .query(({ ctx, input }) => getSlotPriceDefault({ actor: requireUser(ctx), ...input })),
   setSlotEnabled: superAdminProcedure
-    .input(z.object({ canonicalPlaceId: placeId, enabled: z.boolean() }).strict())
+    .input(
+      z
+        .object({
+          canonicalPlaceId: placeId,
+          enabled: z.boolean(),
+          priceMinor: z.number().int().positive().safe().optional(),
+        })
+        .strict(),
+    )
     .mutation(({ ctx, input }) => setSlotEnabled({ actor: requireUser(ctx), ...input })),
 
   listCampaigns: superAdminProcedure.query(({ ctx }) =>
@@ -120,7 +140,7 @@ const admin = router({
         .object({
           campaignId: id,
           amountCents: z.number().int().positive().safe(),
-          quoteExpiresAt: isoDate,
+          holdExpiresAt: isoDate,
         })
         .strict(),
     )
@@ -183,53 +203,118 @@ const admin = router({
     .query(({ input }) => getCampaignReport(input.campaignId)),
 });
 
+const submitPaymentProofProcedure = protectedProcedure
+  .input(
+    z
+      .object({
+        invoiceId: id,
+        amount: z.number().int().positive().safe(),
+        bankReference: z.string().max(120).optional(),
+        payerName: z.string().max(160).optional(),
+        paymentDate: z
+          .string()
+          .refine(value => /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/.test(value), {
+            message: 'Payment date must be an ISO date.',
+          })
+          .refine(value => Number.isFinite(Date.parse(value)) && Date.parse(value) <= Date.now(), {
+            message: 'Payment date must be valid and not in the future.',
+          })
+          .optional(),
+        notes: z.string().max(2000).optional(),
+        file: z.object({
+          filename: z.string().min(1).max(255),
+          mimeType: z.string().min(1).max(120),
+          sizeBytes: z.number().int().positive(),
+          contentBase64: z.string().min(1).max(MAX_PROOF_BASE64_CHARS),
+        }),
+      })
+      .strict(),
+  )
+  .mutation(({ ctx, input }) =>
+    submitLocationBillboardPaymentProof({ user: requireUser(ctx), ...input }),
+  );
+
 const mine = router({
-  listCampaigns: protectedProcedure.query(({ ctx }) =>
-    listMyCampaigns({ userId: requireUser(ctx).id }),
-  ),
+  listCampaigns: protectedProcedure.query(({ ctx }) => listMyCampaigns({ user: requireUser(ctx) })),
   getCampaign: protectedProcedure
     .input(z.object({ campaignId: id }).strict())
     .query(async ({ ctx, input }) => ({
-      campaign: await getMyCampaign({ userId: requireUser(ctx).id, campaignId: input.campaignId }),
+      campaign: await getMyCampaign({ user: requireUser(ctx), campaignId: input.campaignId }),
       bankDetails: getManualEftBankDetails('location_billboard'),
     })),
   report: protectedProcedure
     .input(z.object({ campaignId: id }).strict())
     .query(({ ctx, input }) =>
-      getMyCampaignReport({ userId: requireUser(ctx).id, campaignId: input.campaignId }),
+      getMyCampaignReport({ user: requireUser(ctx), campaignId: input.campaignId }),
     ),
-  submitPaymentProof: protectedProcedure
+  submitPaymentProof: submitPaymentProofProcedure,
+});
+
+/** Self-serve advertising workspace for agencies, agents and developers. */
+const workspace = router({
+  context: protectedProcedure.query(({ ctx }) =>
+    getAdvertisingWorkspaceContext({ user: requireUser(ctx) }),
+  ),
+  catalogue: protectedProcedure.query(() => getAdvertisingCatalogue()),
+  availability: protectedProcedure
+    .input(z.object({ canonicalPlaceId: placeId, from: isoDate.optional() }).strict())
+    .query(({ input }) => getAdvertisingAvailability(input)),
+  book: protectedProcedure
+    .input(
+      z
+        .object({ ownerContext: ownerContextSchema, canonicalPlaceId: placeId, startsAt: isoDate })
+        .strict(),
+    )
+    .mutation(({ ctx, input }) => bookAdvertising({ user: requireUser(ctx), ...input })),
+  myAdverts: protectedProcedure
+    .input(z.object({ ownerContext: ownerContextSchema }).strict())
+    .query(({ ctx, input }) =>
+      listMyCampaigns({ user: requireUser(ctx), ownerContext: input.ownerContext }),
+    ),
+  getAdvert: protectedProcedure.input(z.object({ id }).strict()).query(async ({ ctx, input }) => {
+    const user = requireUser(ctx);
+    const advert = await getMyCampaign({ user, campaignId: input.id });
+    return {
+      advert,
+      report: await getCampaignReport(input.id),
+      bankDetails: getManualEftBankDetails('location_billboard'),
+    };
+  }),
+  uploadImage: protectedProcedure
     .input(
       z
         .object({
-          invoiceId: id,
-          amount: z.number().int().positive().safe(),
-          bankReference: z.string().max(120).optional(),
-          payerName: z.string().max(160).optional(),
-          paymentDate: z
-            .string()
-            .refine(value => /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/.test(value), {
-              message: 'Payment date must be an ISO date.',
-            })
-            .refine(
-              value => Number.isFinite(Date.parse(value)) && Date.parse(value) <= Date.now(),
-              {
-                message: 'Payment date must be valid and not in the future.',
-              },
-            )
-            .optional(),
-          notes: z.string().max(2000).optional(),
-          file: z.object({
-            filename: z.string().min(1).max(255),
-            mimeType: z.string().min(1).max(120),
-            sizeBytes: z.number().int().positive(),
-            contentBase64: z.string().min(1).max(MAX_PROOF_BASE64_CHARS),
-          }),
+          mimeType: z.string().min(1).max(120),
+          sizeBytes: z.number().int().positive(),
+          contentBase64: z.string().min(1).max(BILLBOARD_IMAGE_MAX_BASE64_CHARS),
         })
         .strict(),
     )
+    .mutation(async ({ ctx, input }) => {
+      // Only users who can advertise for an owner may upload artwork.
+      const { contexts } = await getAdvertisingWorkspaceContext({ user: requireUser(ctx) });
+      if (contexts.length === 0) {
+        throw new TRPCError({ code: 'FORBIDDEN', message: 'You cannot advertise yet.' });
+      }
+      return uploadBillboardImage(input);
+    }),
+  submitPaymentProof: submitPaymentProofProcedure,
+  submitCreative: protectedProcedure
+    .input(
+      z.object({ campaignId: id, creative: creativeSchema, ctaUrl: z.string().max(2048) }).strict(),
+    )
     .mutation(({ ctx, input }) =>
-      submitLocationBillboardPaymentProof({ user: requireUser(ctx), ...input }),
+      submitAdvertisingCreative({
+        user: requireUser(ctx),
+        campaignId: input.campaignId,
+        creative: input.creative as Parameters<typeof submitAdvertisingCreative>[0]['creative'],
+        ctaUrl: input.ctaUrl,
+      }),
+    ),
+  cancelBooking: protectedProcedure
+    .input(z.object({ campaignId: id }).strict())
+    .mutation(({ ctx, input }) =>
+      cancelAdvertisingBooking({ user: requireUser(ctx), campaignId: input.campaignId }),
     ),
 });
 
@@ -245,5 +330,6 @@ const publicRouter = router({
 export const locationBillboardRouter = router({
   admin,
   mine,
+  workspace,
   public: publicRouter,
 });

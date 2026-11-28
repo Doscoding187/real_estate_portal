@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => ({
   getMyCampaign: vi.fn(),
   listAdvertisers: vi.fn(async () => []),
   quoteCampaign: vi.fn(async () => ({ id: 1, status: 'quoted' })),
+  bookAdvertising: vi.fn(),
+  getAdvertisingWorkspaceContext: vi.fn(),
 }));
 
 vi.mock('../services/locationBillboardService', async importOriginal => {
@@ -17,6 +19,8 @@ vi.mock('../services/locationBillboardService', async importOriginal => {
     getMyCampaign: mocks.getMyCampaign,
     listAdvertisers: mocks.listAdvertisers,
     quoteCampaign: mocks.quoteCampaign,
+    bookAdvertising: mocks.bookAdvertising,
+    getAdvertisingWorkspaceContext: mocks.getAdvertisingWorkspaceContext,
   };
 });
 
@@ -37,7 +41,7 @@ describe('locationBillboard.admin authorization', () => {
     const caller = callerFor({ id: 5, role }).locationBillboard.admin;
     await expect(caller.listAdvertisers()).rejects.toMatchObject({ code: 'FORBIDDEN' });
     await expect(
-      caller.quote({ campaignId: 1, amountCents: 100, quoteExpiresAt: '2026-12-01T00:00:00Z' }),
+      caller.quote({ campaignId: 1, amountCents: 100, holdExpiresAt: '2026-12-01T00:00:00Z' }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });
     await expect(caller.schedule({ campaignId: 1 })).rejects.toMatchObject({ code: 'FORBIDDEN' });
     await expect(
@@ -57,7 +61,7 @@ describe('locationBillboard.admin authorization', () => {
     await callerFor({ id: 1, role: 'super_admin' }).locationBillboard.admin.quote({
       campaignId: 1,
       amountCents: 100,
-      quoteExpiresAt: '2026-12-01T00:00:00Z',
+      holdExpiresAt: '2026-12-01T00:00:00Z',
     });
     expect(mocks.quoteCampaign).toHaveBeenCalledWith(
       expect.objectContaining({ actor: expect.objectContaining({ id: 1, role: 'super_admin' }) }),
@@ -69,7 +73,7 @@ describe('locationBillboard.admin authorization', () => {
       callerFor({ id: 1, role: 'super_admin' }).locationBillboard.admin.quote({
         campaignId: 1,
         amountCents: 100,
-        quoteExpiresAt: '2026-12-01T00:00:00',
+        holdExpiresAt: '2026-12-01T00:00:00',
       }),
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
   });
@@ -105,13 +109,75 @@ describe('locationBillboard.mine', () => {
     await callerFor({ id: 7, role: 'agent' }).locationBillboard.mine.getCampaign({
       campaignId: 10,
     });
-    expect(mocks.getMyCampaign).toHaveBeenCalledWith({ userId: 7, campaignId: 10 });
+    expect(mocks.getMyCampaign).toHaveBeenCalledWith({
+      user: expect.objectContaining({ id: 7, role: 'agent' }),
+      campaignId: 10,
+    });
     await expect(
       callerFor({ id: 7, role: 'agent' }).locationBillboard.mine.getCampaign({
         campaignId: 10,
         userId: 8,
       } as any),
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+  });
+});
+
+describe('locationBillboard.workspace', () => {
+  const agent = { id: 7, role: 'agent' };
+  const owner = { kind: 'agency' as const, ownerId: 5 };
+
+  it('requires a signed-in user on every procedure', async () => {
+    const ws = callerFor(null).locationBillboard.workspace;
+    await expect(ws.context()).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+    await expect(ws.catalogue()).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+    await expect(ws.availability({ canonicalPlaceId: PLACE })).rejects.toMatchObject({
+      code: 'UNAUTHORIZED',
+    });
+    await expect(
+      ws.book({ ownerContext: owner, canonicalPlaceId: PLACE, startsAt: '2026-12-15T00:00:00Z' }),
+    ).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+  });
+
+  it('book passes the session user, never a caller-supplied user, and validates input', async () => {
+    mocks.bookAdvertising.mockResolvedValueOnce({ campaign: { id: 1 } });
+    await callerFor(agent).locationBillboard.workspace.book({
+      ownerContext: owner,
+      canonicalPlaceId: PLACE,
+      startsAt: '2026-12-15T00:00:00Z',
+    });
+    expect(mocks.bookAdvertising).toHaveBeenCalledWith(
+      expect.objectContaining({
+        user: expect.objectContaining({ id: 7 }),
+        ownerContext: owner,
+        canonicalPlaceId: PLACE,
+      }),
+    );
+    await expect(
+      callerFor(agent).locationBillboard.workspace.book({
+        ownerContext: owner,
+        canonicalPlaceId: 'sandton',
+        startsAt: '2026-12-15T00:00:00Z',
+      }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    await expect(
+      callerFor(agent).locationBillboard.workspace.book({
+        ownerContext: owner,
+        canonicalPlaceId: PLACE,
+        startsAt: '2026-12-15T00:00:00Z',
+        userId: 8,
+      } as any),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+  });
+
+  it('artwork upload requires an owner context', async () => {
+    mocks.getAdvertisingWorkspaceContext.mockResolvedValueOnce({ contexts: [] });
+    await expect(
+      callerFor(agent).locationBillboard.workspace.uploadImage({
+        mimeType: 'image/png',
+        sizeBytes: 1,
+        contentBase64: 'AA==',
+      }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 });
 

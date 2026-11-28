@@ -75,6 +75,44 @@ export function fromLocationBillboardDbUtc(value: string | Date | null | undefin
   return Number.isFinite(parsed.getTime()) ? parsed : null;
 }
 
+/** Self-serve unpaid hold: 3 business days (Mon-Fri, South Africa Standard Time). */
+export const LOCATION_BILLBOARD_HOLD_BUSINESS_DAYS = 3;
+const SAST_OFFSET_MS = 2 * 60 * 60 * 1000;
+
+/**
+ * Adds whole business days (Mon-Fri) in SAST (UTC+2, no DST), keeping the time
+ * of day. Public holidays are not modelled. Booked on a weekend, the first
+ * business day counted is the following Monday.
+ */
+export function addBusinessDaysSast(from: Date, businessDays: number): Date {
+  if (!Number.isFinite(from.getTime())) throw new Error('Invalid date.');
+  const local = new Date(from.getTime() + SAST_OFFSET_MS);
+  let remaining = businessDays;
+  while (remaining > 0) {
+    local.setUTCDate(local.getUTCDate() + 1);
+    const day = local.getUTCDay();
+    if (day !== 0 && day !== 6) remaining -= 1;
+  }
+  return new Date(local.getTime() - SAST_OFFSET_MS);
+}
+
+/** Default 30-day price by place tier, in cents (admin can edit per slot). */
+export const LOCATION_BILLBOARD_DEFAULT_PRICE_MINOR = Object.freeze({
+  suburb: 450000,
+  city: 900000,
+  province: 1500000,
+} as const);
+
+export type LocationBillboardTier = keyof typeof LOCATION_BILLBOARD_DEFAULT_PRICE_MINOR;
+
+/** place.search_scope -> billboard tier (locality is the suburb tier). */
+export function locationBillboardTierForScope(scope: string | null | undefined) {
+  if (scope === 'province') return 'province' as const;
+  if (scope === 'metro_city') return 'city' as const;
+  if (scope === 'locality') return 'suburb' as const;
+  return null;
+}
+
 /** End of the half-open [start, end) window: exactly 30 days after start. */
 export function buildLocationBillboardWindow(startsAt: Date): { startsAt: Date; endsAt: Date } {
   if (!Number.isFinite(startsAt.getTime())) throw new Error('Invalid start date.');
@@ -157,18 +195,15 @@ export function locationBillboardReadinessBlock(input: {
 }
 
 /**
- * Advertiser access. Read: the advertiser's primary user while the advertiser
- * is pending_review or approved. Delivery additionally requires approved.
+ * Advertiser access. Read: a member of the advertiser's owner (checked by the
+ * caller) while the advertiser is pending_review or approved. Delivery
+ * additionally requires approved.
  */
 export function canUserReadLocationBillboardAdvertiser(input: {
-  userId: number;
-  primaryUserId: number;
+  isOwnerMember: boolean;
   status: LocationBillboardAdvertiserStatus;
 }): boolean {
-  return (
-    input.userId === input.primaryUserId &&
-    (input.status === 'pending_review' || input.status === 'approved')
-  );
+  return input.isOwnerMember && (input.status === 'pending_review' || input.status === 'approved');
 }
 
 export function canLocationBillboardAdvertiserDeliver(status: LocationBillboardAdvertiserStatus) {

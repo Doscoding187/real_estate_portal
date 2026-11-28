@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   LOCATION_BILLBOARD_CAMPAIGN_STATUSES,
   LOCATION_BILLBOARD_TERM_MS,
+  addBusinessDaysSast,
   buildLocationBillboardWindow,
   canTransitionLocationBillboardCampaign,
   canUserReadLocationBillboardAdvertiser,
@@ -121,25 +122,41 @@ describe('schedule readiness', () => {
 });
 
 describe('advertiser read access', () => {
-  it('requires the primary user and a pending or approved advertiser', () => {
-    expect(
-      canUserReadLocationBillboardAdvertiser({ userId: 1, primaryUserId: 1, status: 'approved' }),
-    ).toBe(true);
-    expect(
-      canUserReadLocationBillboardAdvertiser({
-        userId: 1,
-        primaryUserId: 1,
-        status: 'pending_review',
-      }),
-    ).toBe(true);
-    expect(
-      canUserReadLocationBillboardAdvertiser({ userId: 2, primaryUserId: 1, status: 'approved' }),
-    ).toBe(false);
-    expect(
-      canUserReadLocationBillboardAdvertiser({ userId: 1, primaryUserId: 1, status: 'suspended' }),
-    ).toBe(false);
-    expect(
-      canUserReadLocationBillboardAdvertiser({ userId: 1, primaryUserId: 1, status: 'rejected' }),
-    ).toBe(false);
+  it('requires an owner member and a pending or approved advertiser', () => {
+    const read = (isOwnerMember: boolean, status: any) =>
+      canUserReadLocationBillboardAdvertiser({ isOwnerMember, status });
+    expect(read(true, 'approved')).toBe(true);
+    expect(read(true, 'pending_review')).toBe(true);
+    expect(read(false, 'approved')).toBe(false);
+    expect(read(true, 'suspended')).toBe(false);
+    expect(read(true, 'rejected')).toBe(false);
+  });
+});
+
+describe('business-day hold maths (SAST, Mon-Fri)', () => {
+  const sast = (iso: string) => new Date(`${iso}+02:00`);
+  it('3 business days from a Wednesday lands on the next Monday', () => {
+    // 2026-12-02 is a Wednesday.
+    expect(addBusinessDaysSast(sast('2026-12-02T10:00:00'), 3)).toEqual(
+      sast('2026-12-07T10:00:00'),
+    );
+  });
+  it('skips the weekend when booked on a Friday', () => {
+    // 2026-12-04 is a Friday.
+    expect(addBusinessDaysSast(sast('2026-12-04T15:30:00'), 3)).toEqual(
+      sast('2026-12-09T15:30:00'),
+    );
+  });
+  it('counts from the following Monday when booked on a Saturday', () => {
+    // 2026-12-05 is a Saturday: Mon 7, Tue 8, Wed 9.
+    expect(addBusinessDaysSast(sast('2026-12-05T09:00:00'), 3)).toEqual(
+      sast('2026-12-09T09:00:00'),
+    );
+  });
+  it('uses the SAST calendar day, not UTC', () => {
+    // 23:30 UTC Friday is already Saturday 01:30 in SAST.
+    expect(addBusinessDaysSast(new Date('2026-12-04T23:30:00Z'), 1)).toEqual(
+      new Date('2026-12-06T23:30:00Z'),
+    );
   });
 });

@@ -18,14 +18,16 @@ export type LocationBillboardReservation = {
   status: LocationBillboardCampaignStatus;
   startsAt: Date | null;
   endsAt: Date | null;
-  quoteExpiresAt: Date | null;
+  holdExpiresAt: Date | null;
+  /** 'self_serve' unpaid holds expire; operator invoices hold until cancelled. */
+  bookingSource?: 'operator' | 'self_serve';
 };
 
 export type LocationBillboardReservationDecision = {
   reserves: boolean;
   reason:
     | 'not_a_holding_status'
-    | 'quote_expired'
+    | 'hold_expired'
     | 'non_overlapping'
     | 'holding'
     | 'invalid_fails_closed';
@@ -41,8 +43,10 @@ export function locationBillboardWindowsOverlap(
 
 /**
  * Whether an existing campaign blocks the candidate window. A quoted campaign
- * holds only until its quote expires; invoiced and later statuses hold until
- * they leave the holding set. Malformed rows fail closed (they hold).
+ * holds only until its hold expires. A self-serve invoiced campaign also holds
+ * only until its hold expires, unless the hold was cleared (proof submitted or
+ * payment verified). Other invoiced and later statuses hold until they leave
+ * the holding set. Malformed rows fail closed (they hold).
  */
 export function locationBillboardReservationDecision(input: {
   reservation: LocationBillboardReservation;
@@ -57,10 +61,18 @@ export function locationBillboardReservationDecision(input: {
     return { reserves: true, reason: 'invalid_fails_closed' };
   }
   if (reservation.status === 'quoted') {
-    if (!reservation.quoteExpiresAt) return { reserves: true, reason: 'invalid_fails_closed' };
-    if (input.now.getTime() >= reservation.quoteExpiresAt.getTime()) {
-      return { reserves: false, reason: 'quote_expired' };
+    if (!reservation.holdExpiresAt) return { reserves: true, reason: 'invalid_fails_closed' };
+    if (input.now.getTime() >= reservation.holdExpiresAt.getTime()) {
+      return { reserves: false, reason: 'hold_expired' };
     }
+  }
+  if (
+    reservation.status === 'invoiced' &&
+    reservation.bookingSource === 'self_serve' &&
+    reservation.holdExpiresAt &&
+    input.now.getTime() >= reservation.holdExpiresAt.getTime()
+  ) {
+    return { reserves: false, reason: 'hold_expired' };
   }
   const overlap = locationBillboardWindowsOverlap(
     { startsAt: reservation.startsAt, endsAt: reservation.endsAt },
@@ -97,7 +109,8 @@ export function toLocationBillboardReservation(row: {
   status: LocationBillboardCampaignStatus;
   startsAt: string | Date | null;
   endsAt: string | Date | null;
-  quoteExpiresAt: string | Date | null;
+  holdExpiresAt: string | Date | null;
+  bookingSource?: string | null;
 }): LocationBillboardReservation {
   return {
     campaignId: row.id,
@@ -105,6 +118,7 @@ export function toLocationBillboardReservation(row: {
     status: row.status,
     startsAt: fromLocationBillboardDbUtc(row.startsAt),
     endsAt: fromLocationBillboardDbUtc(row.endsAt),
-    quoteExpiresAt: fromLocationBillboardDbUtc(row.quoteExpiresAt),
+    holdExpiresAt: fromLocationBillboardDbUtc(row.holdExpiresAt),
+    bookingSource: row.bookingSource === 'self_serve' ? 'self_serve' : 'operator',
   };
 }

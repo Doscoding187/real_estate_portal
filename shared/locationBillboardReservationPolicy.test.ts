@@ -15,7 +15,7 @@ const base: LocationBillboardReservation = {
   status: 'invoiced',
   startsAt: d('2026-12-15T00:00:00Z'),
   endsAt: d('2027-01-14T00:00:00Z'),
-  quoteExpiresAt: null,
+  holdExpiresAt: null,
 };
 
 describe('window overlap', () => {
@@ -51,11 +51,43 @@ describe('reservation decision', () => {
         .reserves,
     ).toBe(false);
   });
-  it('quoted holds only until its quote expires', () => {
+  it('an unpaid self-serve invoiced hold frees the slot once expired', () => {
+    const held = {
+      ...base,
+      bookingSource: 'self_serve' as const,
+      holdExpiresAt: d('2026-12-05T00:00:00Z'),
+    };
+    expect(
+      locationBillboardReservationDecision({ reservation: held, candidate, now }).reserves,
+    ).toBe(true);
+    expect(
+      locationBillboardReservationDecision({
+        reservation: held,
+        candidate,
+        now: d('2026-12-05T00:00:00Z'),
+      }),
+    ).toEqual({ reserves: false, reason: 'hold_expired' });
+    // A cleared hold (proof submitted / paid) keeps holding; operator rows never expire.
+    expect(
+      locationBillboardReservationDecision({
+        reservation: { ...held, holdExpiresAt: null },
+        candidate,
+        now: d('2026-12-06T00:00:00Z'),
+      }).reserves,
+    ).toBe(true);
+    expect(
+      locationBillboardReservationDecision({
+        reservation: { ...held, bookingSource: 'operator' },
+        candidate,
+        now: d('2026-12-06T00:00:00Z'),
+      }).reserves,
+    ).toBe(true);
+  });
+  it('quoted holds only until its hold expires', () => {
     const quoted = {
       ...base,
       status: 'quoted' as const,
-      quoteExpiresAt: d('2026-12-05T00:00:00Z'),
+      holdExpiresAt: d('2026-12-05T00:00:00Z'),
     };
     expect(
       locationBillboardReservationDecision({ reservation: quoted, candidate, now }).reserves,
@@ -66,7 +98,7 @@ describe('reservation decision', () => {
         candidate,
         now: d('2026-12-05T00:00:00Z'),
       }),
-    ).toEqual({ reserves: false, reason: 'quote_expired' });
+    ).toEqual({ reserves: false, reason: 'hold_expired' });
   });
   it('fails closed on a malformed holding row', () => {
     expect(
@@ -78,7 +110,7 @@ describe('reservation decision', () => {
     ).toEqual({ reserves: true, reason: 'invalid_fails_closed' });
     expect(
       locationBillboardReservationDecision({
-        reservation: { ...base, status: 'quoted', quoteExpiresAt: null },
+        reservation: { ...base, status: 'quoted', holdExpiresAt: null },
         candidate,
         now,
       }).reserves,

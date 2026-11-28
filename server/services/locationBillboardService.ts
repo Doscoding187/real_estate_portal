@@ -1,8 +1,12 @@
 import { TRPCError } from '@trpc/server';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import {
+  agencies,
+  agents,
   billingInvoices,
   billingPayments,
+  developerOrganisationMemberships,
+  developerOrganisations,
   locationBillboardAdvertisers,
   locationBillboardCampaigns,
   locationBillboardClickEvents,
@@ -19,6 +23,10 @@ import {
   BILLBOARD_CLICK_PATH_PREFIX,
   BILLBOARD_CLICK_REPORT_LABEL,
   BILLBOARD_DISCLOSURE_LABEL,
+  LOCATION_BILLBOARD_DEFAULT_PRICE_MINOR,
+  LOCATION_BILLBOARD_HOLD_BUSINESS_DAYS,
+  addBusinessDaysSast,
+  locationBillboardTierForScope,
   buildLocationBillboardWindow,
   canTransitionLocationBillboardCampaign,
   canUserReadLocationBillboardAdvertiser,
@@ -35,11 +43,20 @@ import {
   findLocationBillboardReservationConflicts,
   toLocationBillboardReservation,
 } from '../../shared/locationBillboardReservationPolicy';
-import { createLocationBillboardInvoice } from './billingFoundationService';
+import {
+  createLocationBillboardInvoice,
+  getManualEftBankDetails,
+} from './billingFoundationService';
 import {
   isLocationBillboardEnabled,
   requireLocationBillboardSalesOpen,
 } from './commercialActivationPolicy';
+import {
+  advertiserMatchesContext,
+  resolveAdvertisingContexts,
+  type AdvertisingOwnerContext,
+  type AdvertisingUser,
+} from './advertisingOwnerAccess';
 import { isBillboardMediaKey } from '../_core/mediaStorage';
 import { resolveBillboardImageUrl } from './locationBillboardMedia';
 
@@ -156,7 +173,7 @@ function pickCampaignAudit(row: typeof locationBillboardCampaigns.$inferSelect) 
     startsAt: row.startsAt,
     endsAt: row.endsAt,
     quoteAmountCents: row.quoteAmountCents,
-    quoteExpiresAt: row.quoteExpiresAt,
+    holdExpiresAt: row.holdExpiresAt,
     invoiceId: row.invoiceId,
   };
 }
@@ -165,40 +182,114 @@ function pickCampaignAudit(row: typeof locationBillboardCampaigns.$inferSelect) 
 // Advertisers
 // ---------------------------------------------------------------------------
 
+type OwnerRef = { kind: 'agency' | 'agent' | 'developer'; ownerId: number };
+
+/** Name, category and primary user for an owner, read from the owner's own records. */
+async function deriveOwnerIdentity(tx: Tx, owner: OwnerRef) {
+  if (owner.kind === 'agency') {
+    const [agency] = await tx
+      .select({ name: agencies.name })
+      .from(agencies)
+      .where(eq(agencies.id, owner.ownerId))
+      .limit(1);
+    if (!agency) fail('NOT_FOUND', 'Agency not found.');
+    const [admin] = await tx
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.agencyId, owner.ownerId), eq(users.role, 'agency_admin')))
+      .orderBy(asc(users.id))
+      .limit(1);
+    if (!admin) fail('PRECONDITION_FAILED', 'The agency has no admin user.');
+    return {
+      businessName: String(agency.name),
+      category: 'agency' as const,
+      primaryUserId: Number(admin.id),
+    };
+  }
+  if (owner.kind === 'agent') {
+    const [agent] = await tx
+      .select({
+        userId: agents.userId,
+        firstName: agents.firstName,
+        lastName: agents.lastName,
+        displayName: agents.displayName,
+      })
+      .from(agents)
+      .where(eq(agents.id, owner.ownerId))
+      .limit(1);
+    if (!agent || !agent.userId) fail('NOT_FOUND', 'Agent not found.');
+    return {
+      businessName: agent.displayName || `${agent.firstName} ${agent.lastName}`.trim(),
+      category: 'agent' as const,
+      primaryUserId: Number(agent.userId),
+    };
+  }
+  const [organisation] = await tx
+    .select({ name: developerOrganisations.name })
+    .from(developerOrganisations)
+    .where(eq(developerOrganisations.id, owner.ownerId))
+    .limit(1);
+  if (!organisation) fail('NOT_FOUND', 'Developer organisation not found.');
+  const [member] = await tx
+    .select({ userId: developerOrganisationMemberships.userId })
+    .from(developerOrganisationMemberships)
+    .where(
+      and(
+        eq(developerOrganisationMemberships.organisationId, owner.ownerId),
+        eq(developerOrganisationMemberships.status, 'active'),
+      ),
+    )
+    .orderBy(asc(developerOrganisationMemberships.id))
+    .limit(1);
+  if (!member) fail('PRECONDITION_FAILED', 'The developer organisation has no active member.');
+  return {
+    businessName: String(organisation.name),
+    category: 'developer' as const,
+    primaryUserId: Number(member.userId),
+  };
+}
+
+function ownerColumns(owner: OwnerRef) {
+  return {
+    ownerKind: owner.kind,
+    agencyId: owner.kind === 'agency' ? owner.ownerId : null,
+    agentId: owner.kind === 'agent' ? owner.ownerId : null,
+    developerOrganisationId: owner.kind === 'developer' ? owner.ownerId : null,
+  };
+}
+
+function ownerPredicate(owner: OwnerRef) {
+  return owner.kind === 'agency'
+    ? eq(locationBillboardAdvertisers.agencyId, owner.ownerId)
+    : owner.kind === 'agent'
+      ? eq(locationBillboardAdvertisers.agentId, owner.ownerId)
+      : eq(locationBillboardAdvertisers.developerOrganisationId, owner.ownerId);
+}
+
+/** Operator create: the advertiser is the owner (agency, agent or developer org). */
 export async function createAdvertiser(input: {
   actor: Actor;
-  businessName: string;
-  category: LocationBillboardAdvertiserCategory;
-  userId?: number;
-  email?: string;
+  ownerKind: 'agency' | 'agent' | 'developer';
+  ownerId: number;
 }) {
   assertOperator(input.actor);
-  const businessName = input.businessName.trim();
-  if (!businessName || businessName.length > 255) fail('BAD_REQUEST', 'Business name is required.');
-  if (!(LOCATION_BILLBOARD_ADVERTISER_CATEGORIES as readonly string[]).includes(input.category)) {
-    fail('BAD_REQUEST', 'Unknown advertiser category.');
-  }
-  if (input.userId === undefined && !input.email?.trim()) {
-    fail('BAD_REQUEST', 'Provide an existing user id or email.');
-  }
+  const owner: OwnerRef = { kind: input.ownerKind, ownerId: input.ownerId };
   const db = await requireDb();
   return db.transaction(async tx => {
-    const [user] =
-      input.userId !== undefined
-        ? await tx.select({ id: users.id }).from(users).where(eq(users.id, input.userId)).limit(1)
-        : await tx
-            .select({ id: users.id })
-            .from(users)
-            .where(sql`LOWER(${users.email}) = ${input.email!.trim().toLowerCase()}`)
-            .limit(1);
-    if (!user)
-      fail('NOT_FOUND', 'No existing user matches. The advertiser user must already exist.');
+    const [existing] = await tx
+      .select({ id: locationBillboardAdvertisers.id })
+      .from(locationBillboardAdvertisers)
+      .where(ownerPredicate(owner))
+      .limit(1);
+    if (existing) return { id: Number(existing.id), created: false };
+    const identity = await deriveOwnerIdentity(tx, owner);
     const [insert] = await tx
       .insert(locationBillboardAdvertisers)
       .values({
-        businessName,
-        category: input.category,
-        primaryUserId: user.id,
+        ...ownerColumns(owner),
+        businessName: identity.businessName,
+        category: identity.category,
+        primaryUserId: identity.primaryUserId,
         status: 'pending_review',
         createdByUserId: input.actor.id,
       })
@@ -210,15 +301,71 @@ export async function createAdvertiser(input: {
       targetType: 'location_billboard_advertiser',
       targetId: advertiserId,
       before: null,
-      after: {
-        businessName,
-        category: input.category,
-        primaryUserId: user.id,
-        status: 'pending_review',
-      },
+      after: { ...owner, ...identity, status: 'pending_review' },
     });
-    return { id: advertiserId };
+    return { id: advertiserId, created: true };
   });
+}
+
+/**
+ * Self-serve: find or create the advertiser for the caller's owner context.
+ * Approved immediately for an active/verified owner; otherwise pending_review.
+ * An existing advertiser keeps its status (suspended or rejected stays so).
+ */
+async function ensureAdvertiserForContext(
+  tx: Tx,
+  user: { id: number },
+  context: AdvertisingOwnerContext,
+) {
+  const owner: OwnerRef = { kind: context.kind, ownerId: context.ownerId };
+  const [existing] = await tx
+    .select()
+    .from(locationBillboardAdvertisers)
+    .where(ownerPredicate(owner))
+    .limit(1)
+    .for('update');
+  if (existing) {
+    if (existing.status === 'pending_review' && context.eligible) {
+      await tx
+        .update(locationBillboardAdvertisers)
+        .set({
+          status: 'approved',
+          statusReason: null,
+          reviewedAt: toLocationBillboardDbUtc(new Date()),
+        })
+        .where(eq(locationBillboardAdvertisers.id, existing.id));
+      return { ...existing, status: 'approved' as const };
+    }
+    return existing;
+  }
+  const status = context.eligible ? ('approved' as const) : ('pending_review' as const);
+  const [insert] = await tx
+    .insert(locationBillboardAdvertisers)
+    .values({
+      ...ownerColumns(owner),
+      businessName: context.label.slice(0, 255),
+      category: context.kind,
+      primaryUserId: user.id,
+      status,
+      reviewedAt: context.eligible ? toLocationBillboardDbUtc(new Date()) : null,
+      createdByUserId: user.id,
+    })
+    .$returningId();
+  const advertiserId = Number(insert.id);
+  await audit(tx, {
+    actorUserId: user.id,
+    action: 'location_billboard.advertiser_created',
+    targetType: 'location_billboard_advertiser',
+    targetId: advertiserId,
+    before: null,
+    after: { ...owner, businessName: context.label, status, source: 'self_serve' },
+  });
+  const [row] = await tx
+    .select()
+    .from(locationBillboardAdvertisers)
+    .where(eq(locationBillboardAdvertisers.id, advertiserId))
+    .limit(1);
+  return row as typeof locationBillboardAdvertisers.$inferSelect;
 }
 
 async function setAdvertiserStatus(input: {
@@ -309,9 +456,19 @@ export async function setSlotEnabled(input: {
   actor: Actor;
   canonicalPlaceId: string;
   enabled: boolean;
+  /** 30-day price in cents. Required to enable unless the slot already has one. */
+  priceMinor?: number;
 }) {
   assertOperator(input.actor);
   if (!PLACE_ID_REGEX.test(input.canonicalPlaceId)) fail('BAD_REQUEST', 'Invalid place id.');
+  if (
+    input.priceMinor !== undefined &&
+    (!Number.isSafeInteger(input.priceMinor) ||
+      input.priceMinor <= 0 ||
+      input.priceMinor > MAX_QUOTE_AMOUNT_CENTS)
+  ) {
+    fail('BAD_REQUEST', 'The price must be a positive whole number of cents.');
+  }
   const db = await requireDb();
   const status = input.enabled ? 'enabled' : 'disabled';
   return db.transaction(async tx => {
@@ -327,16 +484,21 @@ export async function setSlotEnabled(input: {
       .where(eq(locationBillboardSlots.canonicalPlaceId, input.canonicalPlaceId))
       .limit(1)
       .for('update');
+    const priceMinor = input.priceMinor ?? slot?.priceMinor ?? null;
+    if (input.enabled && !(Number(priceMinor) > 0)) {
+      fail('BAD_REQUEST', 'A price is required to enable a billboard slot.');
+    }
     if (!slot) {
       await tx.insert(locationBillboardSlots).values({
         canonicalPlaceId: input.canonicalPlaceId,
         status,
+        priceMinor,
         createdByUserId: input.actor.id,
       });
-    } else if (slot.status !== status) {
+    } else if (slot.status !== status || slot.priceMinor !== priceMinor) {
       await tx
         .update(locationBillboardSlots)
-        .set({ status })
+        .set({ status, priceMinor })
         .where(eq(locationBillboardSlots.canonicalPlaceId, input.canonicalPlaceId));
     }
     // managerial_audit_logs.target_id is an integer; a slot is keyed by a
@@ -348,12 +510,30 @@ export async function setSlotEnabled(input: {
         : 'location_billboard.slot_disabled',
       targetType: 'location_billboard_slot',
       targetId: 0,
-      before: { status: slot?.status ?? null },
-      after: { status },
+      before: { status: slot?.status ?? null, priceMinor: slot?.priceMinor ?? null },
+      after: { status, priceMinor },
       metadata: { canonicalPlaceId: input.canonicalPlaceId },
     });
-    return { canonicalPlaceId: input.canonicalPlaceId, status };
+    return { canonicalPlaceId: input.canonicalPlaceId, status, priceMinor };
   });
+}
+
+/** Tier and default 30-day price (cents) for a place, to prefill the admin price field. */
+export async function getSlotPriceDefault(input: { actor: Actor; canonicalPlaceId: string }) {
+  assertOperator(input.actor);
+  if (!PLACE_ID_REGEX.test(input.canonicalPlaceId)) fail('BAD_REQUEST', 'Invalid place id.');
+  const db = await requireDb();
+  const [row] = await db
+    .select({ searchScope: place.searchScope })
+    .from(place)
+    .where(eq(place.placeId, input.canonicalPlaceId))
+    .limit(1);
+  if (!row) fail('NOT_FOUND', 'That place does not exist in the canonical place table.');
+  const tier = locationBillboardTierForScope(row.searchScope);
+  return {
+    tier,
+    defaultPriceMinor: tier ? LOCATION_BILLBOARD_DEFAULT_PRICE_MINOR[tier] : null,
+  };
 }
 
 export async function listSlots(input: { actor: Actor }) {
@@ -490,10 +670,16 @@ export async function quoteCampaign(input: {
   actor: Actor;
   campaignId: number;
   amountCents: number;
-  quoteExpiresAt: Date;
+  holdExpiresAt: Date;
   now?: Date;
+  /**
+   * Internal: set by the self-serve booking, which has already authorised the
+   * caller, to run the same reservation inside its own transaction.
+   */
+  tx?: Tx;
+  selfServe?: boolean;
 }) {
-  assertOperator(input.actor);
+  if (!input.selfServe) assertOperator(input.actor);
   requireLocationBillboardSalesOpen('Location billboard quoting');
   const now = input.now ?? new Date();
   if (
@@ -503,10 +689,10 @@ export async function quoteCampaign(input: {
   ) {
     fail('BAD_REQUEST', 'The quote amount must be a positive whole number of cents.');
   }
-  if (!Number.isFinite(input.quoteExpiresAt.getTime()) || input.quoteExpiresAt <= now) {
+  if (!Number.isFinite(input.holdExpiresAt.getTime()) || input.holdExpiresAt <= now) {
     fail('BAD_REQUEST', 'The quote expiry must be in the future.');
   }
-  const db = await requireDb();
+  const db = input.tx ?? (await requireDb());
 
   // Unlocked pre-read, only to learn which slot to lock. Everything that
   // decides the outcome is re-read under the locks below.
@@ -517,7 +703,7 @@ export async function quoteCampaign(input: {
     .limit(1);
   if (!pre) fail('NOT_FOUND', 'Campaign not found.');
 
-  return db.transaction(async tx => {
+  const run = async (tx: Tx) => {
     const [slot] = await tx
       .select()
       .from(locationBillboardSlots)
@@ -557,7 +743,8 @@ export async function quoteCampaign(input: {
         status: locationBillboardCampaigns.status,
         startsAt: locationBillboardCampaigns.startsAt,
         endsAt: locationBillboardCampaigns.endsAt,
-        quoteExpiresAt: locationBillboardCampaigns.quoteExpiresAt,
+        holdExpiresAt: locationBillboardCampaigns.holdExpiresAt,
+        bookingSource: locationBillboardCampaigns.bookingSource,
       })
       .from(locationBillboardCampaigns)
       .where(
@@ -586,17 +773,24 @@ export async function quoteCampaign(input: {
       set: {
         quoteAmountCents: input.amountCents,
         quoteCurrency: 'ZAR',
-        quoteExpiresAt: toLocationBillboardDbUtc(input.quoteExpiresAt),
+        holdExpiresAt: toLocationBillboardDbUtc(input.holdExpiresAt),
       },
     });
     return { id: campaign.id, status: 'quoted' as const };
-  });
+  };
+  return input.tx ? run(input.tx) : db.transaction(run);
 }
 
-export async function issueInvoice(input: { actor: Actor; campaignId: number }) {
-  assertOperator(input.actor);
-  const db = await requireDb();
-  return db.transaction(async tx => {
+export async function issueInvoice(input: {
+  actor: Actor;
+  campaignId: number;
+  /** Internal: the self-serve booking runs this inside its own transaction. */
+  tx?: Tx;
+  ownerBooked?: boolean;
+}) {
+  if (!input.ownerBooked) assertOperator(input.actor);
+  const db = input.tx ?? (await requireDb());
+  const run = async (tx: Tx) => {
     const campaign = await lockCampaign(tx, input.campaignId);
     if (campaign.invoiceId && campaign.status !== 'quoted') {
       // Replay after the campaign already moved on: return the existing invoice.
@@ -609,6 +803,7 @@ export async function issueInvoice(input: { actor: Actor; campaignId: number }) 
       actorUser: input.actor,
       campaignId: campaign.id,
       tx,
+      ownerBooked: input.ownerBooked,
     });
     await transition(tx, {
       actor: input.actor,
@@ -618,7 +813,8 @@ export async function issueInvoice(input: { actor: Actor; campaignId: number }) 
       metadata: { invoiceId: invoice.id, invoiceNumber: invoice.invoiceNumber },
     });
     return { campaignId: campaign.id, invoiceId: invoice.id, created };
-  });
+  };
+  return input.tx ? run(input.tx) : db.transaction(run);
 }
 
 // ---------------------------------------------------------------------------
@@ -671,14 +867,17 @@ export async function setCreative(input: {
   campaignId: number;
   creative: BillboardCreativeInput;
   ctaUrl: string;
+  /** Owner (self-serve) submission: replaces the operator check. */
+  authorise?: (tx: Tx, campaign: typeof locationBillboardCampaigns.$inferSelect) => Promise<void>;
 }) {
-  assertOperator(input.actor);
+  if (!input.authorise) assertOperator(input.actor);
   const creative = normaliseCreative(input.creative);
   const cta = validateBillboardCtaUrl(input.ctaUrl);
   if (!cta.ok) fail('BAD_REQUEST', `The destination link is not allowed (${cta.reason}).`);
   const db = await requireDb();
   return db.transaction(async tx => {
     const campaign = await lockCampaign(tx, input.campaignId);
+    if (input.authorise) await input.authorise(tx, campaign);
     if (campaign.status === 'ended' || campaign.status === 'cancelled') {
       fail('CONFLICT', `A ${campaign.status} campaign cannot be edited.`);
     }
@@ -1148,9 +1347,13 @@ function projectCampaignRow(
     endsAt: c.endsAt,
     quoteAmountCents: c.quoteAmountCents,
     quoteCurrency: c.quoteCurrency,
-    quoteExpiresAt: c.quoteExpiresAt,
+    holdExpiresAt: c.holdExpiresAt,
+    bookingSource: c.bookingSource,
     creativeStatus: c.creativeStatus,
     creativeRejectionReason: c.creativeRejectionReason,
+    creativeType: c.creativeType,
+    creative: c.creative,
+    ctaUrl: c.ctaUrl,
     invoice: row.invoice
       ? {
           id: row.invoice.id,
@@ -1192,20 +1395,33 @@ export async function listCampaignsForOperator(input: { actor: Actor; now?: Date
  * advertiser's rows; an unknown or foreign campaign id is NOT_FOUND.
  */
 export async function listMyCampaigns(input: {
-  userId: number;
+  user: AdvertisingUser;
   now?: Date;
-  /** Narrow to one campaign (still scoped to this user's advertisers in SQL). */
+  /** Narrow to one campaign (still scoped to this user's owners in SQL). */
   campaignId?: number;
+  /** Narrow to one owner context the user holds. */
+  ownerContext?: { kind: 'agency' | 'agent' | 'developer'; ownerId: number };
 }) {
   const db = await requireDb();
-  const advertisers = await db
-    .select()
-    .from(locationBillboardAdvertisers)
-    .where(eq(locationBillboardAdvertisers.primaryUserId, input.userId));
+  const contexts = (await resolveAdvertisingContexts(db, input.user)).filter(
+    context =>
+      !input.ownerContext ||
+      (context.kind === input.ownerContext.kind && context.ownerId === input.ownerContext.ownerId),
+  );
+  if (contexts.length === 0) return [];
+  const advertisers = (
+    await Promise.all(
+      contexts.map(context =>
+        db
+          .select()
+          .from(locationBillboardAdvertisers)
+          .where(ownerPredicate({ kind: context.kind, ownerId: context.ownerId })),
+      ),
+    )
+  ).flat();
   const readable = advertisers.filter(a =>
     canUserReadLocationBillboardAdvertiser({
-      userId: input.userId,
-      primaryUserId: a.primaryUserId,
+      isOwnerMember: contexts.some(context => advertiserMatchesContext(a, context)),
       status: a.status,
     }),
   );
@@ -1279,10 +1495,14 @@ export async function listMyCampaigns(input: {
   }));
 }
 
-export async function getMyCampaign(input: { userId: number; campaignId: number; now?: Date }) {
+export async function getMyCampaign(input: {
+  user: AdvertisingUser;
+  campaignId: number;
+  now?: Date;
+}) {
   // Fetch only this campaign (and resolve its place name and proof state only).
   const mine = await listMyCampaigns({
-    userId: input.userId,
+    user: input.user,
     now: input.now,
     campaignId: input.campaignId,
   });
@@ -1291,7 +1511,400 @@ export async function getMyCampaign(input: { userId: number; campaignId: number;
   return found;
 }
 
-export async function getMyCampaignReport(input: { userId: number; campaignId: number }) {
+export async function getMyCampaignReport(input: { user: AdvertisingUser; campaignId: number }) {
   await getMyCampaign(input);
   return getCampaignReport(input.campaignId);
+}
+
+// ---------------------------------------------------------------------------
+// Self-serve advertising (workspace)
+// ---------------------------------------------------------------------------
+
+const ADVERTISING_UNAVAILABLE = 'Advertising is not available yet';
+const AVAILABILITY_MONTHS = 12;
+
+function requireAdvertisingOn() {
+  if (!isLocationBillboardEnabled()) fail('FORBIDDEN', ADVERTISING_UNAVAILABLE);
+}
+
+/** Owner contexts the user may advertise for, with the advertiser status if one exists. */
+export async function getAdvertisingWorkspaceContext(input: { user: AdvertisingUser }) {
+  const db = await requireDb();
+  const contexts = await resolveAdvertisingContexts(db, input.user);
+  const out: Array<{
+    kind: AdvertisingOwnerContext['kind'];
+    ownerId: number;
+    label: string;
+    eligible: boolean;
+    advertiserStatus: LocationBillboardAdvertiserStatus | null;
+  }> = [];
+  for (const context of contexts) {
+    const [advertiser] = await db
+      .select({ id: locationBillboardAdvertisers.id, status: locationBillboardAdvertisers.status })
+      .from(locationBillboardAdvertisers)
+      .where(ownerPredicate({ kind: context.kind, ownerId: context.ownerId }))
+      .limit(1);
+    out.push({
+      kind: context.kind,
+      ownerId: context.ownerId,
+      label: context.label,
+      eligible: context.eligible,
+      advertiserStatus: advertiser?.status ?? null,
+    });
+  }
+  return { contexts: out };
+}
+
+export async function getAdvertisingCatalogue() {
+  const db = await requireDb();
+  const [row] = await db
+    .select({ minPrice: sql<number | null>`MIN(${locationBillboardSlots.priceMinor})` })
+    .from(locationBillboardSlots)
+    .where(
+      and(
+        eq(locationBillboardSlots.status, 'enabled'),
+        sql`${locationBillboardSlots.priceMinor} > 0`,
+      ),
+    );
+  return [
+    {
+      key: 'location_billboard' as const,
+      title: 'Location billboard',
+      description:
+        'One sponsored placement on a suburb, city or province guide for 30 days. One advertiser per place.',
+      fromPriceCents: row?.minPrice == null ? null : Number(row.minPrice),
+      enabled: isLocationBillboardEnabled(),
+    },
+  ];
+}
+
+/**
+ * Releases unpaid self-serve holds whose hold_expires_at has passed: the
+ * campaign becomes cancelled (audit reason 'hold_expired'). Idempotent. The
+ * invoice is left as issued: billing has no void/cancel function yet. A hold
+ * with a proof under review has its hold cleared at submission, so it is
+ * never swept here.
+ */
+export async function expireStaleHolds(input: { now?: Date } = {}) {
+  const now = input.now ?? new Date();
+  const db = await requireDb();
+  const stale = await db
+    .select({ id: locationBillboardCampaigns.id })
+    .from(locationBillboardCampaigns)
+    .where(
+      and(
+        eq(locationBillboardCampaigns.bookingSource, 'self_serve'),
+        inArray(locationBillboardCampaigns.status, ['quoted', 'invoiced']),
+        sql`${locationBillboardCampaigns.holdExpiresAt} IS NOT NULL`,
+        sql`${locationBillboardCampaigns.holdExpiresAt} <= ${toLocationBillboardDbUtc(now)}`,
+      ),
+    )
+    .limit(200);
+  let expired = 0;
+  for (const { id } of stale) {
+    await db.transaction(async tx => {
+      const campaign = await lockCampaign(tx, id);
+      const hold = fromLocationBillboardDbUtc(campaign.holdExpiresAt);
+      if (
+        campaign.bookingSource !== 'self_serve' ||
+        (campaign.status !== 'quoted' && campaign.status !== 'invoiced') ||
+        !hold ||
+        hold.getTime() > now.getTime()
+      ) {
+        return;
+      }
+      await transition(tx, {
+        actor: { id: campaign.createdByUserId },
+        campaign,
+        to: 'cancelled',
+        action: 'location_billboard.hold_expired',
+        metadata: { reason: 'hold_expired', system: true, invoiceId: campaign.invoiceId },
+      });
+      expired += 1;
+    });
+  }
+  return { expired };
+}
+
+export async function getAdvertisingAvailability(input: {
+  canonicalPlaceId: string;
+  from?: Date;
+  now?: Date;
+}) {
+  requireAdvertisingOn();
+  if (!PLACE_ID_REGEX.test(input.canonicalPlaceId)) fail('BAD_REQUEST', 'Invalid place id.');
+  const now = input.now ?? new Date();
+  await expireStaleHolds({ now });
+  const db = await requireDb();
+  const [slot] = await db
+    .select({
+      status: locationBillboardSlots.status,
+      priceMinor: locationBillboardSlots.priceMinor,
+      currency: locationBillboardSlots.currency,
+      searchScope: place.searchScope,
+    })
+    .from(locationBillboardSlots)
+    .innerJoin(place, eq(place.placeId, locationBillboardSlots.canonicalPlaceId))
+    .where(eq(locationBillboardSlots.canonicalPlaceId, input.canonicalPlaceId))
+    .limit(1);
+  if (!slot || slot.status !== 'enabled' || !(Number(slot.priceMinor) > 0)) {
+    fail('NOT_FOUND', 'Advertising is not available for this place.');
+  }
+  const from = input.from && Number.isFinite(input.from.getTime()) ? input.from : now;
+  const to = new Date(from.getTime());
+  to.setUTCMonth(to.getUTCMonth() + AVAILABILITY_MONTHS);
+  const rows = await db
+    .select({
+      id: locationBillboardCampaigns.id,
+      canonicalPlaceId: locationBillboardCampaigns.canonicalPlaceId,
+      status: locationBillboardCampaigns.status,
+      startsAt: locationBillboardCampaigns.startsAt,
+      endsAt: locationBillboardCampaigns.endsAt,
+      holdExpiresAt: locationBillboardCampaigns.holdExpiresAt,
+      bookingSource: locationBillboardCampaigns.bookingSource,
+    })
+    .from(locationBillboardCampaigns)
+    .where(
+      and(
+        eq(locationBillboardCampaigns.canonicalPlaceId, input.canonicalPlaceId),
+        inArray(locationBillboardCampaigns.status, [...LOCATION_BILLBOARD_HOLDING_STATUSES]),
+      ),
+    );
+  const window = { startsAt: from, endsAt: to };
+  const booked: { startsAt: string; endsAt: string; kind: 'booked' | 'held' }[] = [];
+  for (const row of rows) {
+    const reservation = toLocationBillboardReservation(row);
+    // An expired unpaid hold is already free (checked lazily, no cron needed).
+    if (
+      !findLocationBillboardReservationConflicts({
+        candidatePlaceId: input.canonicalPlaceId,
+        candidate: window,
+        now,
+        reservations: [reservation],
+      }).length
+    ) {
+      continue;
+    }
+    const unpaidHold =
+      row.status === 'quoted' ||
+      (row.status === 'invoiced' && row.bookingSource === 'self_serve' && !!row.holdExpiresAt);
+    booked.push({
+      startsAt: String(row.startsAt),
+      endsAt: String(row.endsAt),
+      kind: unpaidHold ? 'held' : 'booked',
+    });
+  }
+  let placeName: string | null = null;
+  try {
+    const projection = await loadCanonicalPlaceSearchProjection(undefined, {
+      placeIds: [input.canonicalPlaceId],
+    });
+    placeName = projection.labels.get(input.canonicalPlaceId)?.label ?? null;
+  } catch {
+    placeName = null;
+  }
+  return {
+    canonicalPlaceId: input.canonicalPlaceId,
+    placeName,
+    tier: locationBillboardTierForScope(slot.searchScope),
+    priceCents: Number(slot.priceMinor),
+    currency: slot.currency,
+    termDays: 30,
+    from: from.toISOString(),
+    to: to.toISOString(),
+    booked,
+  };
+}
+
+async function assertUserOwnsCampaign(
+  tx: Tx,
+  user: AdvertisingUser,
+  campaign: typeof locationBillboardCampaigns.$inferSelect,
+) {
+  const [advertiser] = await tx
+    .select()
+    .from(locationBillboardAdvertisers)
+    .where(eq(locationBillboardAdvertisers.id, campaign.advertiserId))
+    .limit(1);
+  const contexts = await resolveAdvertisingContexts(tx, user);
+  if (
+    !advertiser ||
+    !contexts.some(context => advertiserMatchesContext(advertiser, context)) ||
+    (advertiser.status !== 'approved' && advertiser.status !== 'pending_review')
+  ) {
+    // Same response for "not yours" and "does not exist".
+    fail('NOT_FOUND', 'Campaign not found.');
+  }
+  return advertiser;
+}
+
+/**
+ * Book = find or create the advertiser for the owner, reserve the exact place
+ * (slot row lock + overlap check), snapshot the slot price, set a 3 business
+ * day unpaid hold, and issue the invoice, all in one transaction.
+ */
+export async function bookAdvertising(input: {
+  user: AdvertisingUser;
+  ownerContext: { kind: 'agency' | 'agent' | 'developer'; ownerId: number };
+  canonicalPlaceId: string;
+  startsAt: Date;
+  now?: Date;
+}) {
+  requireAdvertisingOn();
+  if (!PLACE_ID_REGEX.test(input.canonicalPlaceId)) fail('BAD_REQUEST', 'Invalid place id.');
+  if (!Number.isFinite(input.startsAt.getTime())) fail('BAD_REQUEST', 'Invalid start date.');
+  const now = input.now ?? new Date();
+  const startOfTodayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  if (input.startsAt.getTime() < startOfTodayUtc) {
+    fail('BAD_REQUEST', 'The start date cannot be in the past.');
+  }
+  const latestStart = new Date(now.getTime());
+  latestStart.setUTCMonth(latestStart.getUTCMonth() + AVAILABILITY_MONTHS);
+  if (input.startsAt.getTime() > latestStart.getTime()) {
+    fail('BAD_REQUEST', `Bookings open up to ${AVAILABILITY_MONTHS} months ahead.`);
+  }
+  const window = buildLocationBillboardWindow(input.startsAt);
+  await expireStaleHolds({ now });
+  const db = await requireDb();
+
+  // Step 1 (own transaction so a pending_review advertiser is kept even when
+  // the booking is refused): authorise by owner membership, find or create.
+  const advertiser = await db.transaction(async tx => {
+    const contexts = await resolveAdvertisingContexts(tx, input.user);
+    const context = contexts.find(
+      c => c.kind === input.ownerContext.kind && c.ownerId === input.ownerContext.ownerId,
+    );
+    if (!context) fail('FORBIDDEN', 'You cannot advertise for that account.');
+    return ensureAdvertiserForContext(tx, input.user, context);
+  });
+  if (advertiser.status === 'pending_review') {
+    fail(
+      'PRECONDITION_FAILED',
+      'Your account is awaiting approval before you can book advertising. We will review it shortly.',
+    );
+  }
+  if (advertiser.status !== 'approved') {
+    fail('FORBIDDEN', 'Advertising is not available for this account.');
+  }
+
+  // Step 2: reserve + price snapshot + invoice, atomically.
+  const campaignId = await db.transaction(async tx => {
+    // Slot lock first, matching the operator quote's lock order.
+    const [slot] = await tx
+      .select()
+      .from(locationBillboardSlots)
+      .where(eq(locationBillboardSlots.canonicalPlaceId, input.canonicalPlaceId))
+      .limit(1)
+      .for('update');
+    if (!slot || slot.status !== 'enabled' || !(Number(slot.priceMinor) > 0)) {
+      fail('PRECONDITION_FAILED', 'Advertising is not available for this place.');
+    }
+    const [insert] = await tx
+      .insert(locationBillboardCampaigns)
+      .values({
+        advertiserId: advertiser.id,
+        canonicalPlaceId: input.canonicalPlaceId,
+        status: 'draft',
+        bookingSource: 'self_serve',
+        startsAt: toLocationBillboardDbUtc(window.startsAt),
+        endsAt: toLocationBillboardDbUtc(window.endsAt),
+        createdByUserId: input.user.id,
+        statusChangedByUserId: input.user.id,
+        statusChangedAt: toLocationBillboardDbUtc(now),
+      })
+      .$returningId();
+    const id = Number(insert.id);
+    await audit(tx, {
+      actorUserId: input.user.id,
+      action: 'location_billboard.campaign_drafted',
+      targetType: 'location_billboard_campaign',
+      targetId: id,
+      before: null,
+      after: {
+        status: 'draft',
+        bookingSource: 'self_serve',
+        advertiserId: advertiser.id,
+        canonicalPlaceId: input.canonicalPlaceId,
+      },
+    });
+    await quoteCampaign({
+      actor: { id: input.user.id },
+      campaignId: id,
+      amountCents: Number(slot.priceMinor),
+      holdExpiresAt: addBusinessDaysSast(now, LOCATION_BILLBOARD_HOLD_BUSINESS_DAYS),
+      now,
+      tx,
+      selfServe: true,
+    });
+    await issueInvoice({ actor: { id: input.user.id }, campaignId: id, tx, ownerBooked: true });
+    return id;
+  });
+
+  const campaign = await getMyCampaign({ user: input.user, campaignId, now });
+  return { campaign, bankDetails: getManualEftBankDetails('location_billboard') };
+}
+
+/** Cancel an unpaid booking and release the slot. Refused once a proof or payment exists. */
+export async function cancelAdvertisingBooking(input: {
+  user: AdvertisingUser;
+  campaignId: number;
+}) {
+  const db = await requireDb();
+  return db.transaction(async tx => {
+    const campaign = await lockCampaign(tx, input.campaignId);
+    await assertUserOwnsCampaign(tx, input.user, campaign);
+    if (campaign.status !== 'quoted' && campaign.status !== 'invoiced') {
+      fail('CONFLICT', 'Only an unpaid booking can be cancelled.');
+    }
+    if (campaign.invoiceId) {
+      const [invoice] = await tx
+        .select({ status: billingInvoices.status })
+        .from(billingInvoices)
+        .where(eq(billingInvoices.id, campaign.invoiceId))
+        .limit(1);
+      const [payments] = await tx
+        .select({ n: sql<number>`COUNT(*)` })
+        .from(billingPayments)
+        .where(
+          and(
+            eq(billingPayments.invoiceId, campaign.invoiceId),
+            inArray(billingPayments.state, ['submitted', 'under_review', 'verified']),
+          ),
+        );
+      if (
+        Number(payments?.n ?? 0) > 0 ||
+        !invoice ||
+        (invoice.status !== 'issued' && invoice.status !== 'overdue')
+      ) {
+        fail('CONFLICT', 'This booking has a payment in progress and cannot be cancelled here.');
+      }
+    }
+    await transition(tx, {
+      actor: { id: input.user.id },
+      campaign,
+      to: 'cancelled',
+      action: 'location_billboard.booking_cancelled_by_owner',
+      metadata: { invoiceId: campaign.invoiceId },
+    });
+    return { id: campaign.id, status: 'cancelled' as const };
+  });
+}
+
+/** Owner submit or update of the creative; always returns to review. */
+export async function submitAdvertisingCreative(input: {
+  user: AdvertisingUser;
+  campaignId: number;
+  creative: BillboardCreativeInput;
+  ctaUrl: string;
+}) {
+  return setCreative({
+    actor: { id: input.user.id },
+    campaignId: input.campaignId,
+    creative: input.creative,
+    ctaUrl: input.ctaUrl,
+    authorise: async (tx, campaign) => {
+      await assertUserOwnsCampaign(tx, input.user, campaign);
+      if (campaign.status === 'draft') fail('CONFLICT', 'Book this placement first.');
+    },
+  });
 }
