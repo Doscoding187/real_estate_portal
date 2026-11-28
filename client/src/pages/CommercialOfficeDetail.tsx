@@ -13,6 +13,10 @@ const money = (minor?: number | null) =>
     ? 'To confirm'
     : `R ${(minor / 100).toLocaleString('en-ZA', { maximumFractionDigits: 0 })}`;
 
+/** One figure when the minimum equals the maximum. */
+const moneyRange = (min?: number | null, max?: number | null) =>
+  min != null && min === max ? money(min) : `${money(min)}–${money(max)}`;
+
 const label = (text: string) =>
   text.replace(/_/g, ' ').replace(/^./, character => character.toUpperCase());
 
@@ -226,8 +230,9 @@ export default function CommercialOfficeDetail() {
           · VAT {label(space.pricing.vatTreatment)}
         </p>
         <p className="mt-3 text-lg font-semibold">
-          Known recurring occupancy: {money(space.costPassport.monthlyMinimumMinor)}–
-          {money(space.costPassport.monthlyMaximumMinor)} / month
+          Known recurring occupancy:{' '}
+          {moneyRange(space.costPassport.monthlyMinimumMinor, space.costPassport.monthlyMaximumMinor)} /
+          month
         </p>
         <div className="mt-4 grid gap-2 md:grid-cols-2">
           {space.economics.map((item: any) => (
@@ -305,7 +310,7 @@ export default function CommercialOfficeDetail() {
                 No additional operational context has been supplied yet.
               </p>
             )}
-            <Fact title="Zoning / permitted use" value="Confirm with the verified advertiser" />
+            <Fact title="Zoning / permitted use" value="Confirm with the advertiser" />
           </div>
         </div>
       </section>
@@ -360,8 +365,8 @@ export default function CommercialOfficeDetail() {
       <section className="rounded border p-5">
         <h2 className="text-xl font-semibold">Enquire about this space</h2>
         <p className="mt-1 text-sm text-slate-600">
-          Property Listify only sends this enquiry directly when the responsible advertiser is still
-          a verified, deliverable recipient.
+          Property Listify sends this enquiry directly to the listing agent when they can still
+          receive it.
         </p>
         <input
           className="mt-3 w-full max-w-md border p-2"
@@ -435,7 +440,7 @@ export default function CommercialOfficeDetail() {
                   setAcknowledgement(
                     publicLeadCaptureAcknowledgement(
                       result,
-                      'Your enquiry was sent to the responsible verified advertiser.',
+                      'Your enquiry was sent to the listing agent.',
                     ),
                   );
                   setName('');

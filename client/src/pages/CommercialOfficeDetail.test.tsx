@@ -169,7 +169,7 @@ describe('CommercialOfficeDetail', () => {
     expect(screen.getByText('Minimum term')).toBeInTheDocument();
     expect(screen.getByText('36 months')).toBeInTheDocument();
     expect(screen.getByText('Eaves height m')).toBeInTheDocument();
-    expect(screen.getByText('Confirm with the verified advertiser')).toBeInTheDocument();
+    expect(screen.getByText('Confirm with the advertiser')).toBeInTheDocument();
     expect(screen.getByText(/Not included as R0: utilities/i)).toBeInTheDocument();
   });
 
@@ -211,7 +211,7 @@ describe('CommercialOfficeDetail', () => {
       expect.any(Object),
     );
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Your enquiry was sent to the responsible verified advertiser.',
+      'Your enquiry was sent to the listing agent.',
     );
   });
 

@@ -17,7 +17,14 @@ API_PORT="${PARITY_API_PORT:-5070}"
 WEB_PORT="${PARITY_WEB_PORT:-3020}"
 # Never inside /var/tmp/property-listify-<uid>/: that directory is owned by the
 # Database Authority service, which refuses to start on unexpected entries.
-STATE_DIR="/var/tmp/property-listify-parity-$(id -u)"
+# A non-default web port gets its own state dir so two previews can run side by side.
+# The API port must be one the client env allowlist accepts (3000/5000/5070),
+# e.g. PARITY_WEB_PORT=3021 PARITY_API_PORT=5000 scripts/preview/local-parity.sh start
+if [ "$WEB_PORT" = "3020" ]; then
+  STATE_DIR="/var/tmp/property-listify-parity-$(id -u)"
+else
+  STATE_DIR="/var/tmp/property-listify-parity-$(id -u)-${WEB_PORT}"
+fi
 API_PID_FILE="$STATE_DIR/api.pid"
 WEB_PID_FILE="$STATE_DIR/web.pid"
 API_URL="http://127.0.0.1:${API_PORT}"

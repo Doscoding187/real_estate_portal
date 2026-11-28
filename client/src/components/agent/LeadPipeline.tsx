@@ -252,7 +252,7 @@ function getLeadNextMove(lead: Lead) {
     return {
       eyebrow: 'Commercial handoff',
       title: 'Keep the enquiry moving',
-      description: 'Capture the next conversation and coordinate with the verified advertiser.',
+      description: 'Capture the next conversation and coordinate with the advertiser.',
       action: 'note',
       actionLabel: 'Add CRM note',
     };

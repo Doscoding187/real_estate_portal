@@ -19,6 +19,10 @@ const money = (minor?: number | null) =>
     ? 'To confirm'
     : `R ${(minor / 100).toLocaleString('en-ZA', { maximumFractionDigits: 0 })}`;
 
+/** One figure when the minimum equals the maximum. */
+const moneyRange = (min?: number | null, max?: number | null) =>
+  min != null && min === max ? money(min) : `${money(min)}–${money(max)}`;
+
 
 function parseUseTypes(value: string | null): CommercialUseType[] {
   const known = new Set(COMMERCIAL_USE_TYPES.map(type => type.value));
@@ -515,7 +519,8 @@ export default function CommercialOffice() {
                 />
               ) : null}
               <div className="p-5">
-                <p className="font-semibold">
+                <p className="font-semibold">{space.title || space.space.identifier}</p>
+                <p className="text-sm text-slate-600">
                   {space.asset.name} — {space.canonicalPlace?.label || 'Location not assigned to an admitted Place'}
                 </p>
                 <p>
@@ -530,8 +535,11 @@ export default function CommercialOffice() {
                     : 'Quoted rent to confirm'}
                 </p>
                 <p className="font-medium">
-                  Estimated occupancy: {money(space.costPassport.monthlyMinimumMinor)}–
-                  {money(space.costPassport.monthlyMaximumMinor)} / month
+                  Estimated occupancy: {moneyRange(
+                    space.costPassport.monthlyMinimumMinor,
+                    space.costPassport.monthlyMaximumMinor,
+                  )}{' '}
+                  / month
                 </p>
                 {space.costPassport.unknownComponentCodes.length ? (
                   <p className="text-sm text-amber-700">
