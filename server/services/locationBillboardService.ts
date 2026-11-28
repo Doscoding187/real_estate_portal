@@ -57,6 +57,7 @@ import {
   type AdvertisingOwnerContext,
   type AdvertisingUser,
 } from './advertisingOwnerAccess';
+import { resolveCurrentAgencyMembershipForAgent } from './agencyMembershipService';
 import { isBillboardMediaKey } from '../_core/mediaStorage';
 import { resolveBillboardImageUrl } from './locationBillboardMedia';
 
@@ -1558,7 +1559,45 @@ export async function getAdvertisingWorkspaceContext(input: { user: AdvertisingU
       advertiserStatus: advertiser?.status ?? null,
     });
   }
-  return { contexts: out };
+  const reason = await explainAdvertisingUnavailable(db, input.user, out);
+  return { contexts: out, ...reason };
+}
+
+export type AdvertisingUnavailableReason =
+  | 'agency_managed'
+  | 'no_business_profile'
+  | 'not_eligible';
+
+/** Why the caller cannot advertise, or null when at least one eligible context exists. */
+async function explainAdvertisingUnavailable(
+  db: any,
+  user: AdvertisingUser,
+  contexts: Array<{ eligible: boolean }>,
+): Promise<{ reason: AdvertisingUnavailableReason | null; agencyName: string | null }> {
+  if (contexts.length > 0) {
+    return contexts.some(c => c.eligible)
+      ? { reason: null, agencyName: null }
+      : { reason: 'not_eligible', agencyName: null };
+  }
+  if (user.role === 'agent') {
+    const [agent] = await db
+      .select({ id: agents.id })
+      .from(agents)
+      .where(eq(agents.userId, user.id))
+      .limit(1);
+    if (agent) {
+      const membership = await resolveCurrentAgencyMembershipForAgent(db, Number(agent.id));
+      if (membership) {
+        const [agency] = await db
+          .select({ name: agencies.name })
+          .from(agencies)
+          .where(eq(agencies.id, Number(membership.agencyId)))
+          .limit(1);
+        return { reason: 'agency_managed', agencyName: agency?.name ?? null };
+      }
+    }
+  }
+  return { reason: 'no_business_profile', agencyName: null };
 }
 
 export async function getAdvertisingCatalogue() {

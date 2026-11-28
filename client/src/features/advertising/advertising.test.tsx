@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const state = vi.hoisted(() => ({
   catalogue: [] as unknown[],
   contexts: [] as unknown[],
+  reason: null as string | null,
+  agencyName: null as string | null,
   adverts: [] as unknown[],
   availability: { data: undefined as unknown, isError: false, isLoading: false },
   bookable: [] as unknown[],
@@ -26,7 +28,16 @@ vi.mock('@/lib/trpc', () => ({
         submitPaymentProof: { useMutation: () => ({ mutateAsync: vi.fn(), isPending: false }) },
       },
       workspace: {
-        context: { useQuery: () => ({ data: { contexts: state.contexts }, isLoading: false }) },
+        context: {
+          useQuery: () => ({
+            data: {
+              contexts: state.contexts,
+              reason: state.reason,
+              agencyName: state.agencyName,
+            },
+            isLoading: false,
+          }),
+        },
         catalogue: { useQuery: () => ({ data: state.catalogue, isLoading: false }) },
         availability: { useQuery: () => state.availability },
         bookablePlaces: { useQuery: () => ({ data: state.bookable, isLoading: false }) },
@@ -188,6 +199,25 @@ describe('catalogue', () => {
     expect(list.getByText('Sandton')).toBeInTheDocument();
     expect(list.getByText('Pay and upload proof')).toBeInTheDocument();
     expect(list.getByText(/1 Mar 2030/)).toBeInTheDocument();
+  });
+});
+
+describe('unavailable reasons', () => {
+  it.each([
+    [
+      'agency_managed',
+      "Advertising for Acme Realty is booked by your agency's admin. Ask them to book a billboard for your area.",
+    ],
+    ['no_business_profile', 'Finish your profile to start advertising.'],
+    ['not_eligible', 'Your account must be approved before you can advertise.'],
+  ])('shows the %s copy', (reason, copy) => {
+    state.contexts = [];
+    state.reason = reason;
+    state.agencyName = 'Acme Realty';
+    render(<AdvertisingWorkspace kind="agent" />);
+    expect(screen.getByTestId('advertising-unavailable-reason')).toHaveTextContent(copy);
+    state.reason = null;
+    state.agencyName = null;
   });
 });
 

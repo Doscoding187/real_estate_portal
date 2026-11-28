@@ -20,6 +20,20 @@ const PILL: Record<string, string> = {
   cancelled: 'bg-rose-100 text-rose-900',
 };
 
+/** Why this account cannot advertise, with the next step. */
+export function unavailableCopy(
+  reason: 'agency_managed' | 'no_business_profile' | 'not_eligible' | null | undefined,
+  agencyName?: string | null,
+): string {
+  if (reason === 'agency_managed') {
+    return `Advertising for ${agencyName || 'your agency'} is booked by your agency's admin. Ask them to book a billboard for your area.`;
+  }
+  if (reason === 'not_eligible') {
+    return 'Your account must be approved before you can advertise.';
+  }
+  return 'Finish your profile to start advertising.';
+}
+
 export function CatalogueCard({
   base,
   advertiserName,
@@ -172,8 +186,8 @@ export function AdvertisingWorkspace({ kind }: { kind: AdvertisingOwnerKind }) {
     return (
       <div className="space-y-2" data-testid="advertising-unavailable">
         <h1 className="text-2xl font-semibold">Advertising</h1>
-        <p className="text-sm text-muted-foreground">
-          Advertising is not available for this account yet.
+        <p className="text-sm text-muted-foreground" data-testid="advertising-unavailable-reason">
+          {unavailableCopy(context.data?.reason, context.data?.agencyName)}
         </p>
       </div>
     );
@@ -186,7 +200,7 @@ export function AdvertisingWorkspace({ kind }: { kind: AdvertisingOwnerKind }) {
       : current.advertiserStatus === 'suspended' || current.advertiserStatus === 'rejected'
         ? 'Advertising is not available for this account.'
         : !current.eligible
-          ? 'Advertising is not available for this account yet.'
+          ? unavailableCopy('not_eligible')
           : null;
 
   return (

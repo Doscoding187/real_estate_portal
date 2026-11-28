@@ -209,7 +209,7 @@ const DistributionReferralApplyPage = lazy(
 // Import SearchResults page for SEO-friendly URLs
 const SearchResults = lazy(() => import('./pages/SearchResults'));
 
-function Router() {
+export function Router() {
   // Auto-migrate guest data on login
   useGuestDataMigration();
 
