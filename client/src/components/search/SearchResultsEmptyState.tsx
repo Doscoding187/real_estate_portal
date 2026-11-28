@@ -51,6 +51,14 @@ interface SearchResultsEmptyStateProps {
   onBroadenToParent?: () => void;
   parentRecoveryLabel?: string;
   onStartOver?: () => void;
+  /** Opt-in (Commercial): replaces "No matching homes for sale / rentals". */
+  title?: string;
+  /** Opt-in: label for the clear-everything button, default "Clear all filters". */
+  clearAllLabel?: string;
+  /** Opt-in: render the clear-everything button only while a filter is active. */
+  showClearAll?: boolean;
+  /** Opt-in: further recovery actions (e.g. "See all of Johannesburg"), after the location ones. */
+  extraActions?: ReadonlyArray<{ key: string; label: string; onClick: () => void }>;
 }
 
 function getJourneyLabel(transactionType: SearchResultsEmptyStateProps['transactionType']) {
@@ -68,6 +76,10 @@ export function SearchResultsEmptyState({
   onBroadenToParent,
   parentRecoveryLabel,
   onStartOver,
+  title,
+  clearAllLabel = 'Clear all filters',
+  showClearAll = true,
+  extraActions = [],
 }: SearchResultsEmptyStateProps) {
   const filterRecoveryActions = getZeroResultFilterActions(filters);
   const journeyLabel = getJourneyLabel(transactionType);
@@ -82,7 +94,7 @@ export function SearchResultsEmptyState({
         <EmptyMedia variant="icon" className="bg-slate-100 text-slate-500">
           <Search className="h-6 w-6" />
         </EmptyMedia>
-        <EmptyTitle className="text-slate-900">No matching {journeyLabel}</EmptyTitle>
+        <EmptyTitle className="text-slate-900">{title ?? `No matching ${journeyLabel}`}</EmptyTitle>
         <EmptyDescription className="max-w-lg text-slate-600">{searchDescription}</EmptyDescription>
       </EmptyHeader>
 
@@ -111,10 +123,12 @@ export function SearchResultsEmptyState({
             </Button>
           )}
 
-          <Button className="w-full gap-2 sm:w-auto" onClick={onClearAllFilters}>
-            <SlidersHorizontal className="h-4 w-4" />
-            Clear all filters
-          </Button>
+          {showClearAll ? (
+            <Button className="w-full gap-2 sm:w-auto" onClick={onClearAllFilters}>
+              <SlidersHorizontal className="h-4 w-4" />
+              {clearAllLabel}
+            </Button>
+          ) : null}
         </div>
 
         <div className="flex w-full flex-col gap-3 border-t border-slate-200 pt-4 sm:flex-row sm:flex-wrap sm:justify-center">
@@ -128,6 +142,18 @@ export function SearchResultsEmptyState({
               Change locations
             </Button>
           )}
+
+          {extraActions.map(action => (
+            <Button
+              key={action.key}
+              variant="secondary"
+              className="w-full gap-2 sm:w-auto"
+              onClick={action.onClick}
+            >
+              <MapPin className="h-4 w-4" />
+              {action.label}
+            </Button>
+          ))}
 
           {onBroadenToParent && parentRecoveryLabel && (
             <Button

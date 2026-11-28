@@ -34,7 +34,28 @@ interface ResultsHeaderProps {
   onSortChange: (sort: SortOption) => void;
   onSaveSearch?: () => void;
   hideDesktopActions?: boolean;
+  /** Opt-in (Commercial): the whole status line in every state. Residential omits it. */
+  countLabel?: string;
+  /** Opt-in: hide the List/Map toggle when the results carry no map coordinates. */
+  showViewToggle?: boolean;
+  /** Opt-in: offer only these sorts; default is every sort. */
+  sortOptions?: readonly SortOption[];
 }
+
+const SORT_OPTION_LABELS: Record<SortOption, string> = {
+  relevance: 'Recommended',
+  price_asc: 'Lowest price',
+  price_desc: 'Highest price',
+  date_desc: 'Newest listed',
+  date_asc: 'Oldest listed',
+};
+const ALL_SORT_OPTIONS: readonly SortOption[] = [
+  'relevance',
+  'price_asc',
+  'price_desc',
+  'date_desc',
+  'date_asc',
+];
 function formatResultCountLabel(total: number, newDevelopmentHomes: number): string {
   const homes = Math.min(Math.max(0, Math.floor(newDevelopmentHomes)), total);
   const listings = total - homes;
@@ -58,15 +79,20 @@ export function ResultsHeader({
   onSortChange,
   onSaveSearch,
   hideDesktopActions = false,
+  countLabel: countLabelOverride,
+  showViewToggle = true,
+  sortOptions,
 }: ResultsHeaderProps) {
   const hasSettledCount = !isLoading && !hasError && typeof resultCount === 'number';
-  const countLabel = isLoading
-    ? 'Finding properties that match your search'
-    : hasError
-      ? 'Property results are temporarily unavailable'
-      : hasSettledCount
-        ? formatResultCountLabel(resultCount, newDevelopmentHomeCount)
-        : 'Preparing property results';
+  const countLabel =
+    countLabelOverride ??
+    (isLoading
+      ? 'Finding properties that match your search'
+      : hasError
+        ? 'Property results are temporarily unavailable'
+        : hasSettledCount
+          ? formatResultCountLabel(resultCount, newDevelopmentHomeCount)
+          : 'Preparing property results');
 
   return (
     <header className="border-b border-slate-200 pb-4">
@@ -105,6 +131,8 @@ export function ResultsHeader({
             onViewModeChange={onViewModeChange}
             onSortChange={onSortChange}
             onSaveSearch={onSaveSearch}
+            showViewToggle={showViewToggle}
+            sortOptions={sortOptions}
             className={hideDesktopActions ? 'lg:hidden' : undefined}
           />
         ) : null}
@@ -119,10 +147,18 @@ export function ResultsHeaderActions({
   onViewModeChange,
   onSortChange,
   onSaveSearch,
+  showViewToggle = true,
+  sortOptions = ALL_SORT_OPTIONS,
   className = '',
 }: Pick<
   ResultsHeaderProps,
-  'viewMode' | 'sortBy' | 'onViewModeChange' | 'onSortChange' | 'onSaveSearch'
+  | 'viewMode'
+  | 'sortBy'
+  | 'onViewModeChange'
+  | 'onSortChange'
+  | 'onSaveSearch'
+  | 'showViewToggle'
+  | 'sortOptions'
 > & {
   className?: string;
 }) {
@@ -140,20 +176,22 @@ export function ResultsHeaderActions({
         </Button>
       ) : null}
 
-      <div className="hidden h-10 items-center rounded-lg border border-slate-200 bg-white p-1 sm:flex">
-        <ViewButton
-          label="List"
-          icon={List}
-          selected={viewMode === 'list'}
-          onClick={() => onViewModeChange('list')}
-        />
-        <ViewButton
-          label="Map"
-          icon={MapIcon}
-          selected={viewMode === 'map'}
-          onClick={() => onViewModeChange('map')}
-        />
-      </div>
+      {showViewToggle ? (
+        <div className="hidden h-10 items-center rounded-lg border border-slate-200 bg-white p-1 sm:flex">
+          <ViewButton
+            label="List"
+            icon={List}
+            selected={viewMode === 'list'}
+            onClick={() => onViewModeChange('list')}
+          />
+          <ViewButton
+            label="Map"
+            icon={MapIcon}
+            selected={viewMode === 'map'}
+            onClick={() => onViewModeChange('map')}
+          />
+        </div>
+      ) : null}
 
       <Select value={sortBy} onValueChange={value => onSortChange(value as SortOption)}>
         <SelectTrigger
@@ -164,11 +202,11 @@ export function ResultsHeaderActions({
           <SelectValue placeholder="Recommended" />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="relevance">Recommended</SelectItem>
-          <SelectItem value="price_asc">Lowest price</SelectItem>
-          <SelectItem value="price_desc">Highest price</SelectItem>
-          <SelectItem value="date_desc">Newest listed</SelectItem>
-          <SelectItem value="date_asc">Oldest listed</SelectItem>
+          {sortOptions.map(option => (
+            <SelectItem key={option} value={option}>
+              {SORT_OPTION_LABELS[option]}
+            </SelectItem>
+          ))}
         </SelectContent>
       </Select>
     </div>

@@ -16,22 +16,44 @@ const MAX_VISIBLE_NEARBY_AREAS = 5;
  * canonicalPlaceId, up to MULTI_LOCATION_MAX), so a reload keeps the selection and filters.
  * It renders nothing when the server has no nearby suburbs for the selection.
  */
-export function NearbyAreaRefinement({ intent }: { intent: SearchIntent }) {
+export function NearbyAreaRefinement({
+  intent,
+  commercial,
+}: {
+  intent?: SearchIntent;
+  /**
+   * Opt-in (Commercial): the same panel for the single-place Commercial search. Choosing an
+   * area replaces the searched place through onSelect instead of editing a residential intent.
+   */
+  commercial?: { placeId?: string; enabled: boolean; onSelect: (placeId: string) => void };
+}) {
   const [, setLocation] = useLocation();
   const [isExpanded, setIsExpanded] = useState(false);
   const [areaQuery, setAreaQuery] = useState('');
-  const selectedIds = useMemo(() => selectedPlaceIds(intent), [intent]);
-  const isTransactional = intent.transactionType === 'for-sale' || intent.transactionType === 'to-rent';
+  const selectedIds = useMemo(
+    () =>
+      commercial
+        ? commercial.placeId
+          ? [commercial.placeId]
+          : []
+        : intent
+          ? selectedPlaceIds(intent)
+          : [],
+    [commercial, intent],
+  );
+  const isTransactional = commercial
+    ? commercial.enabled
+    : intent?.transactionType === 'for-sale' || intent?.transactionType === 'to-rent';
   const nearbyQuery = trpc.placeAuthority.getNearbyPlaces.useQuery(
     { canonicalPlaceIds: selectedIds },
     {
-      enabled: isTransactional && selectedIds.length > 0 && !intent.validation,
+      enabled: Boolean(isTransactional) && selectedIds.length > 0 && !intent?.validation,
       retry: false,
       staleTime: 300_000,
     },
   );
-  const areas = nearbyQuery.data ?? [];
-  const atLimit = selectedIds.length >= MULTI_LOCATION_MAX;
+  const areas = commercial && !commercial.enabled ? [] : (nearbyQuery.data ?? []);
+  const atLimit = commercial ? false : selectedIds.length >= MULTI_LOCATION_MAX;
 
   if (!areas.length) return null;
 
@@ -43,6 +65,11 @@ export function NearbyAreaRefinement({ intent }: { intent: SearchIntent }) {
     : areas.slice(0, MAX_VISIBLE_NEARBY_AREAS);
 
   const addAreaToSearch = (placeId: string) => {
+    if (commercial) {
+      commercial.onSelect(placeId);
+      return;
+    }
+    if (!intent) return;
     const next = addAreaToIntent(intent, placeId);
     if (next === intent) return;
     setLocation(generateIntentUrl(next));
@@ -59,7 +86,9 @@ export function NearbyAreaRefinement({ intent }: { intent: SearchIntent }) {
             Nearby areas
           </h2>
           <p className="mt-1 text-xs text-slate-500">
-            Add a nearby suburb to include its listings in these results.
+            {commercial
+              ? 'Switch to a nearby suburb to see its commercial space.'
+              : 'Add a nearby suburb to include its listings in these results.'}
           </p>
         </div>
         {!atLimit ? (
@@ -104,7 +133,11 @@ export function NearbyAreaRefinement({ intent }: { intent: SearchIntent }) {
               type="button"
               onClick={() => addAreaToSearch(area.placeId)}
               className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-800 lg:justify-start lg:rounded-lg"
-              aria-label={`Add ${area.name} to this search, ${area.distanceKm.toFixed(1)} kilometres away`}
+              aria-label={
+                commercial
+                  ? `Search ${area.name}, ${area.distanceKm.toFixed(1)} kilometres away`
+                  : `Add ${area.name} to this search, ${area.distanceKm.toFixed(1)} kilometres away`
+              }
             >
               <MapPin className="h-3.5 w-3.5 text-blue-600" aria-hidden="true" />
               {area.name}

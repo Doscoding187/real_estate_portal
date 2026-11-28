@@ -13,6 +13,14 @@ interface MobileFilterDrawerProps {
   allowedPropertyTypes?: readonly string[];
   listingType?: 'sale' | 'rent';
   showAmenities?: boolean;
+  /**
+   * Opt-in (Commercial): the vertical's own live filter sections, rendered in the same sheet.
+   * Changes apply as they are made, so Apply only closes the sheet and Reset calls onReset.
+   */
+  sections?: React.ReactNode;
+  onReset?: () => void;
+  title?: string;
+  ariaLabel?: string;
 }
 
 export function MobileFilterDrawer({
@@ -24,6 +32,10 @@ export function MobileFilterDrawer({
   allowedPropertyTypes,
   listingType,
   showAmenities = true,
+  sections,
+  onReset,
+  title = 'Filter property results',
+  ariaLabel,
 }: MobileFilterDrawerProps) {
   const [localFilters, setLocalFilters] = useState(filters);
   const drawerRef = useRef<HTMLDivElement>(null);
@@ -81,12 +93,13 @@ export function MobileFilterDrawer({
   }, [isOpen, onClose]);
 
   const handleApply = () => {
-    onFilterChange(localFilters);
+    if (sections === undefined) onFilterChange(localFilters);
     onClose();
   };
 
   const handleReset = () => {
-    setLocalFilters({});
+    if (onReset) onReset();
+    else setLocalFilters({});
   };
 
   const handleSaveSearch = () => {
@@ -117,7 +130,7 @@ export function MobileFilterDrawer({
           {/* Header */}
           <div className="flex items-center justify-between border-b border-gray-200 px-4 py-3">
             <h2 id="mobile-property-filter-title" className="text-lg font-semibold text-slate-800">
-              Filter property results
+              {title}
             </h2>
             <div className="flex items-center gap-1">
               {onSaveSearch && (
@@ -147,6 +160,8 @@ export function MobileFilterDrawer({
               listingType={listingType}
               showAmenities={showAmenities}
               showHeader={false}
+              sections={sections}
+              ariaLabel={ariaLabel}
             />
           </div>
 

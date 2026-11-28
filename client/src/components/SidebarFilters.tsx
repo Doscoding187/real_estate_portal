@@ -22,6 +22,14 @@ interface SidebarFiltersProps {
   showAmenities?: boolean;
   showHeader?: boolean;
   variant?: 'sidebar' | 'toolbar';
+  /**
+   * Opt-in: another vertical (Commercial) supplies its own filter sections, built from the
+   * exported FilterSection primitive, and they render in this same toolbar/sidebar shell in
+   * place of the residential sections. Residential callers never pass it.
+   */
+  sections?: React.ReactNode;
+  onReset?: () => void;
+  ariaLabel?: string;
 }
 export const FALLBACK_PROPERTY_TYPES = [
   { value: 'house', label: 'Houses' },
@@ -70,7 +78,12 @@ export function SidebarFilters({
   listingType,
   showHeader = true,
   variant = 'sidebar',
+  sections,
+  onReset,
+  ariaLabel = 'Property filters',
 }: SidebarFiltersProps) {
+  const customSections = sections !== undefined;
+  const resetAll = onReset ?? (() => onFilterChange({}));
   const priceCeiling = listingType === 'rent' ? RENT_FILTER_PRICE_CEILING : BUY_FILTER_PRICE_CEILING;
   const priceStep = listingType === 'rent' ? RENT_FILTER_PRICE_STEP : PRICE_STEP;
   const [priceRange, setPriceRange] = useState<[number, number]>([
@@ -134,14 +147,30 @@ export function SidebarFilters({
 
   return (
     <aside
-      aria-label="Property filters"
+      aria-label={ariaLabel}
       className={
         variant === 'toolbar'
           ? 'w-full bg-[#2864c8] px-4 py-3 text-white sm:px-6 lg:px-8'
           : 'w-full rounded-xl border border-slate-200 bg-white px-5 py-5 shadow-[0_18px_45px_-38px_rgba(15,23,42,0.45)]'
       }
     >
-      {variant === 'toolbar' ? (
+      {variant === 'toolbar' && customSections ? (
+        <div className="mx-auto flex max-w-[1240px] flex-wrap items-center gap-2.5">
+          <span className="mr-1 hidden text-sm font-semibold text-white/90 sm:inline">Filter by</span>
+          {sections}
+          <button
+            type="button"
+            onClick={resetAll}
+            className="ml-auto rounded-md px-3 py-2 text-sm font-semibold text-white/90 transition hover:bg-white/10 hover:text-white"
+          >
+            Reset all
+          </button>
+        </div>
+      ) : null}
+
+      {variant === 'sidebar' && customSections ? sections : null}
+
+      {variant === 'toolbar' && !customSections ? (
         <div className="mx-auto flex max-w-[1240px] flex-wrap items-center gap-2.5">
           <span className="mr-1 hidden text-sm font-semibold text-white/90 sm:inline">Filter by</span>
           <FilterSection title="Property type" variant="toolbar">
@@ -254,7 +283,7 @@ export function SidebarFilters({
         </div>
       ) : null}
 
-      {variant === 'sidebar' ? (
+      {variant === 'sidebar' && !customSections ? (
         <>
       {showHeader ? (
         <div className="flex items-center justify-between border-b border-slate-100 pb-4">
@@ -394,7 +423,7 @@ export function SidebarFilters({
   );
 }
 
-function FilterSection({
+export function FilterSection({
   title,
   children,
   variant = 'sidebar',
@@ -428,7 +457,7 @@ function FilterSection({
   );
 }
 
-function SelectionMark({ selected }: { selected: boolean }) {
+export function SelectionMark({ selected }: { selected: boolean }) {
   return (
     <span
       className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${

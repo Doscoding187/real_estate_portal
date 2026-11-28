@@ -15,7 +15,21 @@ interface MobileStickyControlsProps {
   onSortChange?: (sort: SortOption) => void;
   currentSort?: SortOption;
   resultCount?: number;
+  /** Opt-in (Commercial): hide the List/Map toggle when results carry no coordinates. */
+  showViewToggle?: boolean;
+  /** Opt-in: offer only these sorts; default is every sort. */
+  sortOptions?: readonly SortOption[];
+  /** Opt-in: noun for the count pill, default "found". */
+  countSuffix?: string;
 }
+
+const ALL_SORT_OPTIONS: readonly SortOption[] = [
+  'relevance',
+  'price_asc',
+  'price_desc',
+  'date_desc',
+  'date_asc',
+];
 
 const SORT_LABELS: Record<SortOption, string> = {
   relevance: 'Relevance',
@@ -39,6 +53,9 @@ export function MobileStickyControls({
   onSortChange,
   currentSort = 'relevance',
   resultCount,
+  showViewToggle = true,
+  sortOptions = ALL_SORT_OPTIONS,
+  countSuffix = 'found',
 }: MobileStickyControlsProps) {
   const toggleView = () => {
     onViewChange(currentView === 'map' ? 'list' : 'map');
@@ -62,12 +79,13 @@ export function MobileStickyControls({
 
         {typeof resultCount === 'number' && (
           <div className="hidden whitespace-nowrap rounded-full bg-slate-100 px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-600 min-[390px]:inline-flex">
-            {resultCount.toLocaleString()} found
+            {resultCount.toLocaleString()} {countSuffix}
           </div>
         )}
       </div>
 
       <div className="ml-3 flex shrink-0 items-center gap-2">
+        {showViewToggle ? (
         <Button
           variant="ghost"
           size="sm"
@@ -87,6 +105,7 @@ export function MobileStickyControls({
             </>
           )}
         </Button>
+        ) : null}
 
         {onSortChange && (
           <DropdownMenu>
@@ -105,17 +124,11 @@ export function MobileStickyControls({
               align="end"
               className="w-48 rounded-2xl border-slate-200 bg-white p-1.5"
             >
-              <DropdownMenuItem onClick={() => onSortChange('relevance')}>
-                Relevance
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onSortChange('price_asc')}>
-                Lowest Price
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onSortChange('price_desc')}>
-                Highest Price
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onSortChange('date_desc')}>Newest</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => onSortChange('date_asc')}>Oldest</DropdownMenuItem>
+              {sortOptions.map(option => (
+                <DropdownMenuItem key={option} onClick={() => onSortChange(option)}>
+                  {SORT_LABELS[option]}
+                </DropdownMenuItem>
+              ))}
             </DropdownMenuContent>
           </DropdownMenu>
         )}

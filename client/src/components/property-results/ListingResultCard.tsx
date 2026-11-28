@@ -2,7 +2,15 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { PROPERTY_FACT_ICONS } from '@/components/icons/propertyFactIcons';
 
-import { ArrowRight, Building2, Camera, GitCompareArrows, Heart, MapPin } from 'lucide-react';
+import {
+  ArrowRight,
+  Building2,
+  CalendarClock,
+  Camera,
+  GitCompareArrows,
+  Heart,
+  MapPin,
+} from 'lucide-react';
 import { Link } from 'wouter';
 import { PROPERTY_IMAGE_FALLBACK, withApiBase } from '@/lib/mediaUtils';
 import { isExplicitRentListing, withRentalPeriod } from '@/lib/rentPresentation';
@@ -58,7 +66,25 @@ export interface ListingResultCardData {
   onCompare?: () => void;
   compareDisabled?: boolean;
   onOpen?: () => void;
+  /**
+   * Optional Commercial variant fields. Residential cards never set them, so they render
+   * exactly as before.
+   */
+  /** Replaces the formatted price line (e.g. "R 45 000 / month quoted" or "Quoted rent to confirm"). */
+  priceLabel?: string;
+  /** Extra key facts shown after the area, in the same facts row. */
+  facts?: ReadonlyArray<{ key: string; icon: 'use' | 'availability' | 'parking'; label: string }>;
+  /** Replaces the advertiser name and role line in the card footer. */
+  advertiser?: { name: string; role: string };
+  /** Replaces "View property". */
+  ctaLabel?: string;
 }
+
+const COMMERCIAL_FACT_ICONS = {
+  use: Building2,
+  availability: CalendarClock,
+  parking: ParkingIcon,
+} as const;
 
 function formatPrice(
   price: number,
@@ -97,6 +123,7 @@ export function ListingResultCard({ data }: { data: ListingResultCardData }) {
   const isRentalListing = isExplicitRentListing(data.listingType);
   const compareHandler = isRentalListing ? undefined : data.onCompare;
   const identityDisplayName =
+    data.advertiser?.name?.trim() ||
     canonicalIdentity?.name?.trim() ||
     data.postedBy?.trim() ||
     (contactRole === 'private'
@@ -134,6 +161,7 @@ export function ListingResultCard({ data }: { data: ListingResultCardData }) {
   const resolvedAvatar = withApiBase(
     canonicalIdentity?.organizationLogoUrl || canonicalIdentity?.avatarUrl || data.agentAvatarUrl,
   );
+  const roleLabel = data.advertiser?.role ?? identityRoleLabel(contactRole);
   const agentProfileHref =
     canonicalIdentity?.agentSlug && contactRole === 'agent'
       ? `/agents/${canonicalIdentity.agentSlug}`
@@ -200,10 +228,11 @@ export function ListingResultCard({ data }: { data: ListingResultCardData }) {
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden px-4 py-4 sm:h-[328px] sm:px-5 sm:py-5 lg:px-6">
           <div className="flex min-w-0 items-center justify-between gap-4">
             <p className="min-w-0 text-[22px] font-bold tracking-tight text-blue-900 sm:text-[26px]">
-              {formatPrice(data.price, {
-                from: isDevelopmentListing,
-                listingType: data.listingType,
-              })}
+              {data.priceLabel ??
+                formatPrice(data.price, {
+                  from: isDevelopmentListing,
+                  listingType: data.listingType,
+                })}
             </p>
             {(data.onSave || (compareHandler && data.propertyId)) && (
               <div className="relative z-20 flex shrink-0 items-center gap-1 sm:gap-2">
@@ -295,6 +324,18 @@ export function ListingResultCard({ data }: { data: ListingResultCardData }) {
                 {data.area}m²
               </span>
             )}
+            {(data.facts ?? []).map(fact => {
+              const FactIcon = COMMERCIAL_FACT_ICONS[fact.icon];
+              return (
+                <span
+                  key={fact.key}
+                  className="flex items-center gap-1.5 text-[13px] font-medium text-slate-600"
+                >
+                  <FactIcon className="h-[18px] w-[18px] text-blue-600" aria-hidden="true" />
+                  {fact.label}
+                </span>
+              );
+            })}
             {typeof data.bedrooms === 'number' && data.bedrooms > 0 && (
               <span className="flex items-center gap-1.5 text-[13px] font-medium text-slate-600">
                 <BedroomIcon className="h-[18px] w-[18px] text-blue-600" aria-hidden="true" />
@@ -413,7 +454,7 @@ export function ListingResultCard({ data }: { data: ListingResultCardData }) {
                     name={identityDisplayName}
                     contain={isDevelopmentListing}
                   />
-                  <IdentityCopy name={identityDisplayName} role={identityRoleLabel(contactRole)} />
+                  <IdentityCopy name={identityDisplayName} role={roleLabel} />
                 </Link>
               ) : (
                 <div className="flex min-w-0 items-center gap-2.5">
@@ -423,7 +464,7 @@ export function ListingResultCard({ data }: { data: ListingResultCardData }) {
                     name={identityDisplayName}
                     contain={isDevelopmentListing}
                   />
-                  <IdentityCopy name={identityDisplayName} role={identityRoleLabel(contactRole)} />
+                  <IdentityCopy name={identityDisplayName} role={roleLabel} />
                 </div>
               )}
             </div>
@@ -432,9 +473,9 @@ export function ListingResultCard({ data }: { data: ListingResultCardData }) {
               href={listingHref}
               onClick={data.onOpen}
               className="relative z-20 inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-blue-600 px-4 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50 focus-visible:ring-offset-2"
-              aria-label={`View property: ${data.title}`}
+              aria-label={`${data.ctaLabel ?? 'View property'}: ${data.title}`}
             >
-              View property
+              {data.ctaLabel ?? 'View property'}
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
           </div>
