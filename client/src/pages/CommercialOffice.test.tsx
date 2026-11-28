@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { resolveSearchPlace, discoverPlaces, commercialSearch, nearbyPlaces, resolveCanonicalUrl } =
@@ -21,13 +21,16 @@ vi.mock('@/lib/trpc', () => ({
     },
   },
 }));
-vi.mock('wouter', () => ({ Link: ({ children, href }: any) => <a href={href}>{children}</a> }));
-vi.mock('@/components/ListingNavbar', () => ({
-  ListingNavbar: () => <header data-testid="site-header">Site header</header>,
+vi.mock('wouter', () => ({
+  Link: ({ children, href, ...rest }: any) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
+  useLocation: () => ['/commercial', vi.fn()],
 }));
-vi.mock('@/components/Footer', () => ({
-  Footer: () => <footer data-testid="site-footer">Site footer</footer>,
-}));
+vi.mock('@/_core/hooks/useAuth', () => ({ useAuth: () => ({ isAuthenticated: false }) }));
+vi.mock('@/components/seo/MetaControl', () => ({ MetaControl: () => null }));
 
 import CommercialOffice from './CommercialOffice';
 
@@ -54,7 +57,44 @@ const johannesburg = {
   canonicalPath: '/gauteng/johannesburg',
 };
 
-describe('Commercial leasing results page', () => {
+const baseSpace = {
+  href: '/commercial/space-a',
+  title: 'Open-plan office floor',
+  asset: { name: 'Sandton Gate' },
+  canonicalPlace: { label: 'Sandton, Gauteng' },
+  media: [],
+  specifications: [{ specificationCode: 'parking_bays', numericValue: 6 }],
+  costPassport: {
+    monthlyMinimumMinor: 5_000_000,
+    monthlyMaximumMinor: 6_000_000,
+    unknownComponentCodes: ['utilities'],
+  },
+};
+const spaceWithRent = {
+  ...baseSpace,
+  availability: { id: 1, label: 'Available now' },
+  space: { identifier: 'Floor 3', rentableAreaM2: '500.00', useType: 'office' },
+  pricing: { quotedRent: { amountMinor: 15_000, chargeBasis: 'per_m2_month' } },
+};
+const spaceWithoutRent = {
+  ...baseSpace,
+  href: '/commercial/space-b',
+  title: 'Warehouse bay',
+  availability: { id: 2, label: 'Available soon' },
+  space: { identifier: 'Bay 9', rentableAreaM2: '1200', useType: 'industrial_logistics' },
+  specifications: [],
+  costPassport: {
+    monthlyMinimumMinor: null,
+    monthlyMaximumMinor: null,
+    unknownComponentCodes: [],
+  },
+  pricing: { quotedRent: null },
+};
+
+const pressed = (name: string, value = true) =>
+  screen.getByRole('button', { name, pressed: value });
+
+describe('Commercial leasing results page (residential results layout)', () => {
   beforeEach(() => {
     window.history.replaceState({}, '', '/commercial');
     resolveSearchPlace.mockReset();
@@ -82,12 +122,12 @@ describe('Commercial leasing results page', () => {
     window.history.replaceState(
       {},
       '',
-      `/commercial?canonicalPlaceId=${sandtonId}&useTypes=retail&minAreaM2=80`,
+      `/commercial?canonicalPlaceId=${sandtonId}&useTypes=retail&minAreaM2=100`,
     );
     render(<CommercialOffice />);
 
     expect(commercialSearch).toHaveBeenCalledWith(
-      expect.objectContaining({ canonicalPlaceId: sandtonId, minAreaM2: 80 }),
+      expect.objectContaining({ canonicalPlaceId: sandtonId, minAreaM2: 100 }),
       expect.objectContaining({ enabled: true }),
     );
     await waitFor(() => {
@@ -99,53 +139,126 @@ describe('Commercial leasing results page', () => {
     await waitFor(() => {
       expect(new URLSearchParams(window.location.search).get('canonicalPlaceId')).toBe(sandtonId);
     });
-    expect(screen.getByLabelText('Location')).toBeInTheDocument();
-    expect(screen.getByLabelText('Space size')).toHaveValue('80');
-    expect(screen.getByLabelText('Retail')).toBeChecked();
+    expect(pressed('100 m² or more')).toBeInTheDocument();
+    expect(pressed('Retail')).toBeInTheDocument();
   });
 
-  it('renders inside the site shell with a breadcrumb, heading and result count', async () => {
+  it('renders the shared residential header, toolbar, breadcrumbs, results header and card', async () => {
+    commercialSearch.mockReturnValue({
+      data: [spaceWithRent, spaceWithoutRent],
+      isLoading: false,
+      isError: false,
+    });
     window.history.replaceState({}, '', `/commercial?canonicalPlaceId=${sandtonId}`);
     render(<CommercialOffice />);
 
-    expect(screen.getByTestId('site-header')).toBeInTheDocument();
-    expect(screen.getByTestId('site-footer')).toBeInTheDocument();
+    // Top search header (CanonicalPlaceSearchBar), keeping the Commercial intent.
+    expect(screen.getByRole('link', { name: 'Property Listify' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Search journey')).toHaveValue('commercial');
+    expect(screen.getByLabelText('City, town, suburb or locality')).toBeInTheDocument();
+    // Sticky toolbar (SidebarFilters toolbar variant) with the sort control and no map toggle.
+    expect(screen.getByRole('complementary', { name: 'Commercial filters' })).toBeInTheDocument();
+    expect(screen.getAllByLabelText('Sort properties').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'Show map view' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Save search/ })).not.toBeInTheDocument();
+    // Breadcrumbs and ResultsHeader.
     const breadcrumb = screen.getByRole('navigation', { name: 'Breadcrumb' });
-    await waitFor(() => expect(breadcrumb).toHaveTextContent('Home›Commercial›Sandton'));
+    await waitFor(() => expect(breadcrumb).toHaveTextContent('HomeCommercialSandton'));
     expect(
       screen.getByRole('heading', { level: 1, name: 'Commercial space to let in Sandton' }),
     ).toBeInTheDocument();
-    expect(screen.getByText('0 spaces available')).toBeInTheDocument();
+    expect(screen.getByText('2 spaces available')).toBeInTheDocument();
+    // ListingResultCard layout: price line, title, location, facts, building block and CTA.
+    expect(screen.getByRole('link', { name: 'View space: Open-plan office floor' })).toHaveAttribute(
+      'href',
+      '/commercial/space-a',
+    );
+    expect(screen.getByText(/R\s?150 \/ m² quoted/)).toBeInTheDocument();
+    expect(screen.getByText('Quoted rent to confirm')).toBeInTheDocument();
+    expect(screen.getByText('500m²')).toBeInTheDocument();
+    expect(screen.getByText('6 bays')).toBeInTheDocument();
+    expect(screen.getByText('Parking to confirm')).toBeInTheDocument();
+    const warehouseCard = screen
+      .getByRole('link', { name: 'View space: Warehouse bay' })
+      .closest('article') as HTMLElement;
+    expect(within(warehouseCard).getByText('Available soon')).toBeInTheDocument();
+    expect(screen.getAllByText('Sandton Gate')).toHaveLength(2);
+    expect(screen.getAllByText('Building')).toHaveLength(2);
+    expect(screen.getByText(/Still unresolved: utilities/)).toBeInTheDocument();
+    // Unknown costs are never shown as R0.
+    expect(screen.queryByText(/R\s0(\s|$)/)).not.toBeInTheDocument();
+    expect(within(warehouseCard).getByText(/Estimated occupancy: To confirm/)).toBeInTheDocument();
   });
 
-  it('shows the four hero filters, use type chips and a More filters drawer', () => {
+  it('shows the commercial filter set in the toolbar and a More filters section', () => {
     render(<CommercialOffice />);
 
     for (const name of ['Space size', 'Monthly budget', 'Availability', 'Parking']) {
-      expect(screen.getByLabelText(name)).toBeInTheDocument();
+      expect(screen.getByRole('group', { name })).toBeInTheDocument();
     }
     for (const name of ['Office', 'Industrial & logistics', 'Retail']) {
-      expect(screen.getByLabelText(name)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name })).toBeInTheDocument();
     }
+    expect(screen.getByText('More filters')).toBeInTheDocument();
     expect(screen.queryByText('Canonical Place')).not.toBeInTheDocument();
     expect(screen.queryByText(/Cost Passport/)).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Minimum eaves height')).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /More filters/ }));
-    for (const name of [
+    for (const label of [
       'Minimum eaves height',
       'Minimum power capacity',
       'Minimum loading docks',
-      'Yard or hardstand',
+      'Fit-out condition',
+    ]) {
+      expect(screen.getByLabelText(label)).toBeInTheDocument();
+    }
+    for (const name of [
+      'Yard / hardstand',
       'Extraction capability',
       'Backup power',
       'Backup water',
-      'Fibre',
-      'Fit-out condition',
-      'Rental basis',
+      'Fibre connectivity',
     ]) {
-      expect(screen.getByLabelText(name)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name })).toBeInTheDocument();
     }
+    expect(screen.getByRole('group', { name: 'Rental basis' })).toBeInTheDocument();
+  });
+
+  it('sends a changed filter to the commercial query and the URL', async () => {
+    window.history.replaceState({}, '', `/commercial?canonicalPlaceId=${sandtonId}`);
+    render(<CommercialOffice />);
+
+    fireEvent.click(screen.getByRole('button', { name: '250 m² or more' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Office' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Available now' }));
+
+    await waitFor(() => {
+      const last = commercialSearch.mock.calls.at(-1)![0];
+      expect(last).toEqual(
+        expect.objectContaining({
+          canonicalPlaceId: sandtonId,
+          minAreaM2: 250,
+          useTypes: ['office'],
+          availability: 'now',
+        }),
+      );
+    });
+    const params = new URLSearchParams(window.location.search);
+    expect(params.get('minAreaM2')).toBe('250');
+    expect(params.get('useTypes')).toBe('office');
+  });
+
+  it('opens the residential mobile filter sheet with the commercial filters', () => {
+    window.history.replaceState({}, '', `/commercial?canonicalPlaceId=${sandtonId}`);
+    render(<CommercialOffice />);
+
+    fireEvent.click(screen.getByRole('button', { name: /^Filters$/ }));
+    const sheet = screen.getByRole('dialog', { name: 'Filter commercial space' });
+    expect(within(sheet).getByRole('group', { name: 'Space size' })).toBeInTheDocument();
+    fireEvent.click(within(sheet).getByRole('button', { name: '500 m² or more' }));
+    expect(commercialSearch.mock.calls.at(-1)![0]).toEqual(
+      expect.objectContaining({ minAreaM2: 500 }),
+    );
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Apply Filters' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('offers city-wide search, nearby suburbs and clear filters when a suburb is empty', async () => {
@@ -159,7 +272,10 @@ describe('Commercial leasing results page', () => {
     expect(await screen.findByText(/No commercial space to let matches this search/)).toBeVisible();
     expect(screen.getByText(/You searched: Office · in Sandton · 500 m² or more/)).toBeVisible();
     expect(screen.getByRole('button', { name: 'See all of Johannesburg' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Rosebank/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Change locations' })).toBeInTheDocument();
+    expect(
+      screen.getAllByRole('button', { name: /Search Rosebank, 4\.2 kilometres away/ }).length,
+    ).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByRole('button', { name: 'See all of Johannesburg' }));
     await waitFor(() =>
@@ -168,9 +284,21 @@ describe('Commercial leasing results page', () => {
       ),
     );
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Clear filters' })[0]);
-    await waitFor(() => expect(screen.getByLabelText('Office')).not.toBeChecked());
-    expect(screen.getByLabelText('Space size')).toHaveValue('');
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    await waitFor(() => expect(pressed('Office', false)).toBeInTheDocument());
+    expect(pressed('Any size')).toBeInTheDocument();
+  });
+
+  it('switches to a nearby suburb from the nearby areas panel', async () => {
+    window.history.replaceState({}, '', `/commercial?canonicalPlaceId=${sandtonId}`);
+    render(<CommercialOffice />);
+
+    fireEvent.click(
+      screen.getAllByRole('button', { name: /Search Rosebank, 4\.2 kilometres away/ })[0],
+    );
+    await waitFor(() =>
+      expect(new URLSearchParams(window.location.search).get('canonicalPlaceId')).toBe(rosebankId),
+    );
   });
 
   it('finds the city from the suburb page path when the resolved Place has no city id', async () => {
@@ -235,7 +363,7 @@ describe('Commercial leasing results page', () => {
     const input = commercialSearch.mock.calls[0][0];
     expect(input.maxMonthlyBudgetMinor).toBeUndefined();
     expect(input.minAreaM2).toBeUndefined();
-    expect(screen.getByLabelText('Monthly budget')).toHaveValue('');
+    expect(pressed('Any budget')).toBeInTheDocument();
   });
 
   it('does not offer clear filters when no filter is active', () => {
@@ -244,6 +372,28 @@ describe('Commercial leasing results page', () => {
 
     expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /See all of/ })).not.toBeInTheDocument();
+  });
+
+  it('asks for a place before searching when none is chosen', () => {
+    render(<CommercialOffice />);
+
+    expect(screen.getByText('Choose a city or suburb to see commercial spaces to let.')).toBeVisible();
+    expect(commercialSearch).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ enabled: false }),
+    );
+  });
+
+  it('shows the loading spinner state and the unavailable alert', () => {
+    window.history.replaceState({}, '', `/commercial?canonicalPlaceId=${sandtonId}`);
+    commercialSearch.mockReturnValue({ data: undefined, isLoading: true, isError: false });
+    const { unmount } = render(<CommercialOffice />);
+    expect(screen.getByText(/Finding commercial space/)).toBeInTheDocument();
+    unmount();
+
+    commercialSearch.mockReturnValue({ data: undefined, isLoading: false, isError: true });
+    render(<CommercialOffice />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Commercial search is temporarily unavailable');
   });
 
   it.each(['location=Sandton', 'locationIds=city%3A12', 'city=johannesburg'])(

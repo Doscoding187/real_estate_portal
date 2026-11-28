@@ -1,14 +1,34 @@
-import { Link } from 'wouter';
 import { useEffect, useMemo, useState } from 'react';
+import { Loader2, Search } from 'lucide-react';
 import { trpc } from '@/lib/trpc';
-import {
-  CanonicalPlaceSelector,
-  type CanonicalPlaceSelection,
-} from '@/components/location/CanonicalPlaceSelector';
+import { type CanonicalPlaceSelection } from '@/components/location/CanonicalPlaceSelector';
 import { isCanonicalPlaceId } from '@shared/placeAuthority';
 import { finiteNumber, money, moneyRange } from '@/lib/commercialMoney';
-import { ListingNavbar } from '@/components/ListingNavbar';
-import { Footer } from '@/components/Footer';
+import { Button } from '@/components/ui/button';
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { Input } from '@/components/ui/input';
+import { MetaControl } from '@/components/seo/MetaControl';
+import { FilterSection, SelectionMark, SidebarFilters } from '@/components/SidebarFilters';
+import { CanonicalPlaceSearchBar } from '@/components/search/CanonicalPlaceSearchBar';
+import { NearbyAreaRefinement } from '@/components/search/NearbyAreaRefinement';
+import { SearchResultsSponsorSlot } from '@/components/search/SearchResultsSponsorSlot';
+import {
+  SearchResultsEmptyState,
+  SearchResultsUnavailableState,
+} from '@/components/search/SearchResultsEmptyState';
+import {
+  Breadcrumbs,
+  MobileFilterDrawer,
+  MobileStickyControls,
+  ResultsHeader,
+  ResultsHeaderActions,
+  type SortOption,
+} from '@/components/search';
+import {
+  ListingResultCard,
+  type ListingResultCardData,
+} from '@/components/property-results/ListingResultCard';
+import type { BreadcrumbItem } from '@/lib/urlUtils';
 import {
   COMMERCIAL_AVAILABILITY_OPTIONS,
   COMMERCIAL_BUDGET_OPTIONS,
@@ -26,6 +46,13 @@ const COMMERCIAL_USE_TYPES = [
 
 type CommercialUseType = (typeof COMMERCIAL_USE_TYPES)[number]['value'];
 
+// The commercial query has no server-side sort or coordinates. These sorts are computed from
+// the returned rent figures only, and there is no map view.
+type CommercialSort = Extract<SortOption, 'relevance' | 'price_asc' | 'price_desc'>;
+const COMMERCIAL_SORT_OPTIONS: readonly CommercialSort[] = ['relevance', 'price_asc', 'price_desc'];
+const NO_FILTERS = {};
+const noop = () => {};
+
 function parseUseTypes(value: string | null): CommercialUseType[] {
   const known = new Set(COMMERCIAL_USE_TYPES.map(type => type.value));
   return (value || '')
@@ -38,13 +65,90 @@ function commercialUseTypeLabel(value: string) {
   return COMMERCIAL_USE_TYPES.find(type => type.value === value)?.label || value.replace(/_/g, ' ');
 }
 
-function primaryCommercialImage(space: any): string | null {
+function primaryCommercialImage(space: any): string {
   const images = (Array.isArray(space?.media) ? space.media : []).filter(
     (item: any) =>
       item?.mediaType === 'image' && typeof item.url === 'string' && item.url.trim().length > 0,
   );
   const primary = images.find((item: any) => Number(item.isPrimary) === 1) || images[0];
-  return primary?.url || null;
+  return primary?.url || '';
+}
+
+/** Monthly rent implied by the quoted rent, or undefined when it is not known. Never R0. */
+function monthlyRentMinor(space: any): number | undefined {
+  const quoted = space?.pricing?.quotedRent;
+  if (!quoted || quoted.amountMinor == null) return undefined;
+  const amount = Number(quoted.amountMinor);
+  if (!Number.isFinite(amount)) return undefined;
+  if (quoted.chargeBasis === 'per_m2_month') {
+    const area = Number(space?.space?.rentableAreaM2);
+    return Number.isFinite(area) ? amount * area : undefined;
+  }
+  return amount;
+}
+
+function sortSpaces(spaces: any[], sortBy: CommercialSort): any[] {
+  if (sortBy === 'relevance') return spaces;
+  const direction = sortBy === 'price_asc' ? 1 : -1;
+  return [...spaces].sort((a, b) => {
+    const left = monthlyRentMinor(a);
+    const right = monthlyRentMinor(b);
+    if (left === undefined && right === undefined) return 0;
+    if (left === undefined) return 1; // unknown rent always last
+    if (right === undefined) return -1;
+    return (left - right) * direction;
+  });
+}
+
+function commercialCardData(space: any): ListingResultCardData {
+  const quoted = space.pricing?.quotedRent;
+  const parkingSpec = (Array.isArray(space.specifications) ? space.specifications : []).find(
+    (item: any) => item?.specificationCode === 'parking_bays',
+  );
+  const bays = parkingSpec?.numericValue != null ? Number(parkingSpec.numericValue) : undefined;
+  const unresolved = space.costPassport?.unknownComponentCodes?.length
+    ? ` Still unresolved: ${space.costPassport.unknownComponentCodes.join(', ').replace(/_/g, ' ')}.`
+    : '';
+  const confirmed = space.availability?.confirmedAt
+    ? ` Availability confirmed ${String(space.availability.confirmedAt).slice(0, 10)}${
+        space.availability.source ? ` by ${space.availability.source}` : ''
+      }.`
+    : '';
+  return {
+    id: String(space.availability.id),
+    href: space.href,
+    title: space.title || space.space.identifier,
+    location: space.canonicalPlace?.label || 'Location not assigned to an admitted Place',
+    price: 0,
+    priceLabel:
+      quoted && quoted.amountMinor != null
+        ? `${money(quoted.amountMinor)} / ${
+            quoted.chargeBasis === 'per_m2_month' ? 'm²' : 'month'
+          } quoted`
+        : 'Quoted rent to confirm',
+    image: primaryCommercialImage(space),
+    area: Number(space.space.rentableAreaM2) || undefined,
+    facts: [
+      { key: 'use', icon: 'use', label: commercialUseTypeLabel(space.space.useType) },
+      { key: 'availability', icon: 'availability', label: String(space.availability.label) },
+      {
+        key: 'parking',
+        icon: 'parking',
+        label:
+          bays !== undefined && Number.isFinite(bays)
+            ? `${bays} ${bays === 1 ? 'bay' : 'bays'}`
+            : 'Parking to confirm',
+      },
+    ],
+    description: `Estimated occupancy: ${moneyRange(
+      space.costPassport?.monthlyMinimumMinor,
+      space.costPassport?.monthlyMaximumMinor,
+    )} / month.${unresolved}${confirmed}`,
+    // The public record carries the building, not a named advertiser, so the footer names the
+    // building honestly rather than inventing a lister.
+    advertiser: { name: space.asset?.name || 'Commercial space', role: 'Building' },
+    ctaLabel: 'View space',
+  };
 }
 
 export default function CommercialOffice() {
@@ -122,6 +226,8 @@ export default function CommercialOffice() {
     handoffParams.get('fibreConnectivity') === '1',
   );
   const [page, setPage] = useState(Number(handoffParams.get('page')) || 0);
+  const [sortBy, setSortBy] = useState<CommercialSort>('relevance');
+  const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
 
   const numberParam = finiteNumber;
   const budgetValue = finiteNumber(budget);
@@ -148,7 +254,10 @@ export default function CommercialOffice() {
   const results = trpc.commercial.search.useQuery(searchInput as any, {
     enabled: !unsupportedLocationScope && Boolean(canonicalPlaceId),
   });
-  const allSpaces: any[] = results.data || [];
+  const allSpaces: any[] = useMemo(
+    () => sortSpaces(results.data || [], sortBy),
+    [results.data, sortBy],
+  );
   const totalResults = allSpaces.length;
   const pageCount = Math.max(1, Math.ceil(totalResults / PAGE_SIZE));
   const safePage = Math.min(page, pageCount - 1);
@@ -210,7 +319,6 @@ export default function CommercialOffice() {
     setPage(Math.min(Math.max(nextPage, 0), pageCount - 1));
     window.scrollTo({ top: 0 });
   };
-  const [moreOpen, setMoreOpen] = useState(false);
 
   const moreFilterCount = [
     maxAreaM2,
@@ -255,6 +363,15 @@ export default function CommercialOffice() {
     setUnsupportedLocationScope(false);
     setPage(0);
   };
+  const removePlace = () => {
+    setSelection(null);
+    setCanonicalPlaceId(undefined);
+    setPage(0);
+  };
+  const focusPlaceSearch = () => {
+    const input = document.getElementById('listing-navbar-location-input');
+    if (input instanceof HTMLElement) input.focus();
+  };
 
   const placeLabel = selection?.label || selectedPlace.data?.label || '';
   const labelFor = (options: readonly { value: string; label: string }[], value: string) =>
@@ -290,12 +407,9 @@ export default function CommercialOffice() {
     cityByPath.data && cityByPath.data.searchScope === 'metro_city' ? cityByPath.data : null;
   const cityPlaceId = selectedPlace.data?.cityPlaceId || pathCity?.placeId || undefined;
   const isSuburbSearch = isLocality && Boolean(cityPlaceId) && cityPlaceId !== canonicalPlaceId;
+  const hasPlaceSearch = Boolean(canonicalPlaceId) && !unsupportedLocationScope;
   const searchedAndEmpty =
-    Boolean(canonicalPlaceId) &&
-    !unsupportedLocationScope &&
-    !results.isLoading &&
-    !results.isError &&
-    totalResults === 0;
+    hasPlaceSearch && !results.isLoading && !results.isError && totalResults === 0;
   const cityPlace = trpc.placeAuthority.resolveSearchPlace.useQuery(
     { placeId: (isSuburbSearch && cityPlaceId) || '' },
     {
@@ -304,43 +418,57 @@ export default function CommercialOffice() {
       staleTime: 300_000,
     },
   );
-  const nearby = trpc.placeAuthority.getNearbyPlaces.useQuery(
-    { canonicalPlaceIds: [canonicalPlaceId || ''] },
-    {
-      enabled: searchedAndEmpty && selectedPlace.data?.searchScope === 'locality',
-      retry: false,
-      staleTime: 300_000,
-    },
-  );
-  const nearbyAreas = (nearby.data ?? []).slice(0, 5);
+  const cityLabel = pathCity?.label || cityPlace.data?.label || 'the city';
 
-  const selectClass = 'h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm';
-  const optionSelect = (
-    ariaLabel: string,
+  // Filter sections use the residential toolbar/sidebar primitives (FilterSection and the
+  // same selection rows); only the commercial filter set differs.
+  const choice = (label: string, selected: boolean, onClick: () => void) => (
+    <button
+      key={label}
+      type="button"
+      aria-pressed={selected}
+      onClick={onClick}
+      className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
+    >
+      <SelectionMark selected={selected} />
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+    </button>
+  );
+  const optionList = (
+    groupLabel: string,
     anyLabel: string,
     options: readonly { value: string; label: string }[],
     value: string,
     onChange: (next: string) => void,
-  ) => (
-    <select
-      aria-label={ariaLabel}
-      className={selectClass}
-      value={value}
-      onChange={event => {
-        onChange(event.target.value);
+  ) => {
+    const pick = (next: string) => {
+      onChange(next);
+      setPage(0);
+    };
+    return (
+      <div role="group" aria-label={groupLabel} className="space-y-1">
+        {choice(anyLabel, !value, () => pick(''))}
+        {value && !options.some(option => option.value === value)
+          ? choice(value, true, () => pick(value))
+          : null}
+        {options.map(option => choice(option.label, value === option.value, () => pick(option.value)))}
+      </div>
+    );
+  };
+  const toggleRow = (label: string, checked: boolean, onChange: (next: boolean) => void) => (
+    <button
+      key={label}
+      type="button"
+      aria-pressed={checked}
+      onClick={() => {
+        onChange(!checked);
         setPage(0);
       }}
+      className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
     >
-      <option value="">{anyLabel}</option>
-      {value && !options.some(option => option.value === value) ? (
-        <option value={value}>{value}</option>
-      ) : null}
-      {options.map(option => (
-        <option key={option.value} value={option.value}>
-          {option.label}
-        </option>
-      ))}
-    </select>
+      <SelectionMark selected={checked} />
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+    </button>
   );
   const numberField = (
     ariaLabel: string,
@@ -348,14 +476,14 @@ export default function CommercialOffice() {
     value: string,
     onChange: (next: string) => void,
   ) => (
-    <label className="grid gap-1 text-sm">
+    <label className="block space-y-1 text-xs font-semibold text-slate-700">
       <span>{text}</span>
-      <input
+      <Input
         aria-label={ariaLabel}
-        className="h-10 rounded-lg border border-slate-300 px-3"
         type="number"
-        min="0"
+        min={0}
         value={value}
+        className="h-10 rounded-lg border-slate-200 text-xs tabular-nums"
         onChange={event => {
           onChange(event.target.value);
           setPage(0);
@@ -363,396 +491,372 @@ export default function CommercialOffice() {
       />
     </label>
   );
-  const checkField = (
-    ariaLabel: string,
-    text: string,
-    checked: boolean,
-    onChange: (next: boolean) => void,
-  ) => (
-    <label className="flex items-center gap-2 text-sm">
-      <input
-        aria-label={ariaLabel}
-        type="checkbox"
-        checked={checked}
-        onChange={event => {
-          onChange(event.target.checked);
-          setPage(0);
-        }}
-      />
-      {text}
-    </label>
+
+  const renderFilterSections = (variant: 'toolbar' | 'sidebar') => (
+    <>
+      <FilterSection title="Type of space" variant={variant}>
+        <div role="group" aria-label="Type of space" className="space-y-1">
+          {COMMERCIAL_USE_TYPES.map(type =>
+            toggleRow(type.label, useTypes.includes(type.value), () => toggleUseType(type.value)),
+          )}
+        </div>
+      </FilterSection>
+      <FilterSection title="Space size" variant={variant}>
+        {optionList('Space size', 'Any size', COMMERCIAL_SPACE_SIZE_OPTIONS, minAreaM2, setMinAreaM2)}
+      </FilterSection>
+      <FilterSection title="Monthly budget" variant={variant}>
+        {optionList('Monthly budget', 'Any budget', COMMERCIAL_BUDGET_OPTIONS, budget, setBudget)}
+      </FilterSection>
+      <FilterSection title="Availability" variant={variant}>
+        {optionList(
+          'Availability',
+          'Any availability',
+          COMMERCIAL_AVAILABILITY_OPTIONS,
+          availability,
+          next => setAvailability(next as 'now' | 'future' | ''),
+        )}
+      </FilterSection>
+      <FilterSection title="Parking" variant={variant}>
+        {optionList(
+          'Parking',
+          'Any parking',
+          COMMERCIAL_PARKING_OPTIONS,
+          minParkingBays,
+          setMinParkingBays,
+        )}
+      </FilterSection>
+      <FilterSection
+        title={`More filters${moreFilterCount ? ` (${moreFilterCount})` : ''}`}
+        variant={variant}
+      >
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            {numberField('Maximum square metres', 'Largest size (m²)', maxAreaM2, setMaxAreaM2)}
+            {numberField(
+              'Minimum eaves height',
+              'Eaves height, at least (m)',
+              minEavesHeightM,
+              setMinEavesHeightM,
+            )}
+            {numberField(
+              'Minimum power capacity',
+              'Power, at least (kVA)',
+              minPowerCapacityKva,
+              setMinPowerCapacityKva,
+            )}
+            {numberField(
+              'Minimum loading docks',
+              'Loading docks, at least',
+              minLoadingDocks,
+              setMinLoadingDocks,
+            )}
+          </div>
+          <label className="block space-y-1 text-xs font-semibold text-slate-700">
+            <span>Fit-out condition</span>
+            <Input
+              aria-label="Fit-out condition"
+              value={fitOutCondition}
+              placeholder="e.g. fitted"
+              className="h-10 rounded-lg border-slate-200 text-xs"
+              onChange={event => {
+                setFitOutCondition(event.target.value);
+                setPage(0);
+              }}
+            />
+          </label>
+          <div>
+            <p className="mb-1 text-xs font-semibold text-slate-700">Rental basis</p>
+            {optionList(
+              'Rental basis',
+              'Gross or componentised',
+              [
+                { value: 'gross_quote', label: 'Gross quote' },
+                { value: 'componentised', label: 'Componentised quote' },
+              ],
+              pricingMode,
+              next => setPricingMode(next as 'componentised' | 'gross_quote' | ''),
+            )}
+          </div>
+          <div className="space-y-1">
+            {toggleRow('Backup power', backupPower, setBackupPower)}
+            {toggleRow('Backup water', backupWater, setBackupWater)}
+            {toggleRow('Fibre connectivity', fibreConnectivity, setFibreConnectivity)}
+            {toggleRow('Extraction capability', extractionCapability, setExtractionCapability)}
+            {toggleRow('Yard / hardstand', yardHardstand, setYardHardstand)}
+          </div>
+          <p className="text-xs text-slate-500">
+            Costs that are not known yet are never counted as R0, so a monthly budget only matches
+            spaces whose recurring costs are all confirmed.
+          </p>
+        </div>
+      </FilterSection>
+    </>
   );
 
   const heading = placeLabel
     ? `Commercial space to let in ${placeLabel}`
     : 'Commercial space to let';
+  const breadcrumbs: BreadcrumbItem[] = [
+    { label: 'Home', href: '/' },
+    { label: 'Commercial', href: '/commercial' },
+    ...(placeLabel
+      ? [{ label: placeLabel, href: `/commercial?canonicalPlaceId=${canonicalPlaceId ?? ''}` }]
+      : []),
+  ];
+  const isSearching = hasPlaceSearch && results.isLoading;
+  const hasSearchError = hasPlaceSearch && results.isError;
+  const resultCount = hasPlaceSearch && !isSearching && !hasSearchError ? totalResults : undefined;
+  const statusLabel = isSearching
+    ? 'Finding commercial space that matches your search'
+    : hasSearchError
+      ? 'Commercial results are temporarily unavailable'
+      : resultCount !== undefined
+        ? `${resultCount} ${resultCount === 1 ? 'space' : 'spaces'} available`
+        : 'Offices, industrial and logistics space, and retail space to let.';
+  const showControls = hasPlaceSearch && !isSearching && !hasSearchError;
+  const nearbyProps = {
+    placeId: canonicalPlaceId,
+    enabled: hasPlaceSearch && isLocality,
+    onSelect: chooseRelatedPlace,
+  };
 
   return (
-    <div className="min-h-screen bg-slate-50 pt-16">
-      <ListingNavbar neutralSearch />
-      <main id="main-content" className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6">
-        <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-sm text-slate-600">
-          <Link href="/" className="underline-offset-4 hover:underline">
-            Home
-          </Link>
-          <span aria-hidden="true">›</span>
-          {placeLabel ? (
-            <>
-              <Link href="/commercial" className="underline-offset-4 hover:underline">
-                Commercial
-              </Link>
-              <span aria-hidden="true">›</span>
-              <span aria-current="page" className="text-slate-900">
-                {placeLabel}
-              </span>
-            </>
-          ) : (
-            <span aria-current="page" className="text-slate-900">
-              Commercial
-            </span>
-          )}
-        </nav>
+    <div className="min-h-screen bg-[#f7f8fa]">
+      <MetaControl forceNoIndex title={`${heading} | Property Listify`} />
+      <CanonicalPlaceSearchBar
+        commercial={{
+          placeId: canonicalPlaceId,
+          selection,
+          onSearch: value => {
+            setSelection(value);
+            setCanonicalPlaceId(value.canonicalPlaceId);
+            setUnsupportedLocationScope(false);
+            setPage(0);
+          },
+        }}
+      />
 
-        <section>
-          <h1 className="text-2xl font-semibold text-slate-900 sm:text-3xl">{heading}</h1>
-          <p className="mt-1 text-slate-600">
-            {canonicalPlaceId && !unsupportedLocationScope && !results.isLoading && !results.isError
-              ? `${totalResults} ${totalResults === 1 ? 'space' : 'spaces'} available`
-              : 'Offices, industrial and logistics space, and retail space to let.'}
-          </p>
-        </section>
-
-        {unsupportedLocationScope ? (
-          <p
-            role="alert"
-            className="rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
-          >
-            This link used a location we no longer support. Choose a city or suburb to continue.
-          </p>
-        ) : null}
-
-        <section
-          className="space-y-4 rounded-xl border bg-white p-4 shadow-sm"
-          aria-label="Commercial filters"
-        >
-          <div className="grid gap-3 md:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))] md:items-end">
-            <CanonicalPlaceSelector
-              value={selection}
-              onChange={value => {
-                setSelection(value);
-                setCanonicalPlaceId(value?.canonicalPlaceId);
-                setUnsupportedLocationScope(false);
+      <div className="sticky top-[76px] z-30 hidden lg:block">
+        <SidebarFilters
+          variant="toolbar"
+          ariaLabel="Commercial filters"
+          filters={NO_FILTERS}
+          onFilterChange={noop}
+          onReset={clearFilters}
+          sections={renderFilterSections('toolbar')}
+        />
+        <div className="border-b border-slate-200 bg-[#f7f8fa]">
+          <div className="mx-auto flex min-h-[56px] max-w-[1240px] items-center justify-between gap-4 px-4 py-2 sm:px-6 lg:px-8">
+            <ResultsHeaderActions
+              viewMode="list"
+              sortBy={sortBy}
+              onViewModeChange={noop}
+              onSortChange={next => {
+                setSortBy(next as CommercialSort);
                 setPage(0);
               }}
-              purpose="search"
-              label="Location"
-              placeholder="Search a city or suburb"
+              showViewToggle={false}
+              sortOptions={COMMERCIAL_SORT_OPTIONS}
+              className="lg:shrink-0"
             />
-            {optionSelect(
-              'Space size',
-              'Any size',
-              COMMERCIAL_SPACE_SIZE_OPTIONS,
-              minAreaM2,
-              setMinAreaM2,
-            )}
-            {optionSelect(
-              'Monthly budget',
-              'Any budget',
-              COMMERCIAL_BUDGET_OPTIONS,
-              budget,
-              setBudget,
-            )}
-            {optionSelect(
-              'Availability',
-              'Any availability',
-              COMMERCIAL_AVAILABILITY_OPTIONS,
-              availability,
-              next => setAvailability(next as 'now' | 'future' | ''),
-            )}
-            {optionSelect(
-              'Parking',
-              'Any parking',
-              COMMERCIAL_PARKING_OPTIONS,
-              minParkingBays,
-              setMinParkingBays,
-            )}
           </div>
+        </div>
+      </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-medium text-slate-700">Type of space</span>
-            {COMMERCIAL_USE_TYPES.map(type => (
-              <label
-                key={type.value}
-                className={`cursor-pointer rounded-full border px-3 py-1.5 text-sm ${
-                  useTypes.includes(type.value)
-                    ? 'border-sky-600 bg-sky-50 text-sky-800'
-                    : 'border-slate-300 bg-white text-slate-700'
-                }`}
-              >
-                <input
-                  type="checkbox"
-                  className="sr-only"
-                  aria-label={type.label}
-                  checked={useTypes.includes(type.value)}
-                  onChange={() => toggleUseType(type.value)}
-                />
-                {type.label}
-              </label>
-            ))}
-            <button
-              type="button"
-              className="ml-auto rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium"
-              aria-expanded={moreOpen}
-              aria-controls="commercial-more-filters"
-              onClick={() => setMoreOpen(open => !open)}
-            >
-              More filters{moreFilterCount ? ` (${moreFilterCount})` : ''}
-            </button>
-            {activeFilterCount > 0 ? (
-              <button
-                type="button"
-                className="text-sm font-medium text-sky-700 underline-offset-4 hover:underline"
-                onClick={clearFilters}
-              >
-                Clear filters
-              </button>
-            ) : null}
-          </div>
-
-          {moreOpen ? (
-            <div id="commercial-more-filters" className="space-y-4 border-t pt-4">
-              <div className="grid gap-3 md:grid-cols-4">
-                {numberField('Maximum square metres', 'Largest size (m²)', maxAreaM2, setMaxAreaM2)}
-                <label className="grid gap-1 text-sm">
-                  <span>Rental basis</span>
-                  <select
-                    aria-label="Rental basis"
-                    className={selectClass}
-                    value={pricingMode}
-                    onChange={event => {
-                      setPricingMode(event.target.value as 'componentised' | 'gross_quote' | '');
-                      setPage(0);
-                    }}
-                  >
-                    <option value="">Gross or componentised</option>
-                    <option value="gross_quote">Gross quote</option>
-                    <option value="componentised">Componentised quote</option>
-                  </select>
-                </label>
-                <label className="grid gap-1 text-sm">
-                  <span>Fit-out condition</span>
-                  <input
-                    aria-label="Fit-out condition"
-                    className="h-10 rounded-lg border border-slate-300 px-3"
-                    value={fitOutCondition}
-                    onChange={event => {
-                      setFitOutCondition(event.target.value);
-                      setPage(0);
-                    }}
-                    placeholder="e.g. fitted"
-                  />
-                </label>
+      <main id="main-content" tabIndex={-1} className="outline-none">
+        <div className="mx-auto w-full max-w-[1240px] px-4 pb-32 pt-6 sm:px-6 md:pt-8 lg:px-8 lg:pb-16">
+          <div className="w-full">
+            <div className="mb-5">
+              <div className="mb-4">
+                <Breadcrumbs items={breadcrumbs} />
               </div>
-              <div className="flex flex-wrap gap-4">
-                {checkField('Backup power', 'Backup power', backupPower, setBackupPower)}
-                {checkField('Backup water', 'Backup water', backupWater, setBackupWater)}
-                {checkField('Fibre', 'Fibre connectivity', fibreConnectivity, setFibreConnectivity)}
-                {checkField(
-                  'Extraction capability',
-                  'Extraction capability',
-                  extractionCapability,
-                  setExtractionCapability,
+
+              <ResultsHeader
+                title={heading}
+                scopeLabels={[
+                  'To let',
+                  ...useTypes.map(commercialUseTypeLabel),
+                ]}
+                selectedLocation={
+                  placeLabel
+                    ? {
+                        label: placeLabel,
+                        contextLabel:
+                          selection?.administrativeContext ||
+                          selectedPlace.data?.administrativeContext ||
+                          undefined,
+                        onRemove: removePlace,
+                        onChange: focusPlaceSearch,
+                      }
+                    : undefined
+                }
+                resultCount={resultCount}
+                countLabel={statusLabel}
+                isLoading={isSearching}
+                hasError={hasSearchError}
+                viewMode="list"
+                sortBy={sortBy}
+                onViewModeChange={noop}
+                onSortChange={next => {
+                  setSortBy(next as CommercialSort);
+                  setPage(0);
+                }}
+                showViewToggle={false}
+                sortOptions={COMMERCIAL_SORT_OPTIONS}
+                hideDesktopActions
+              />
+            </div>
+
+            {hasPlaceSearch ? (
+              <div className="lg:hidden">
+                <NearbyAreaRefinement commercial={nearbyProps} />
+              </div>
+            ) : null}
+
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start lg:gap-7 xl:gap-8">
+              <div className="order-1 min-w-0" aria-live="polite">
+                {unsupportedLocationScope ? (
+                  <SearchResultsUnavailableState
+                    title="Search location unavailable"
+                    description="This link used a location we no longer support. Choose a city or suburb to continue."
+                  />
+                ) : !canonicalPlaceId ? (
+                  <Empty
+                    role="status"
+                    data-testid="commercial-choose-place"
+                    className="mx-auto max-w-2xl border border-slate-200 bg-white py-14"
+                  >
+                    <EmptyHeader>
+                      <EmptyMedia variant="icon" className="bg-slate-100 text-slate-500">
+                        <Search className="h-6 w-6" />
+                      </EmptyMedia>
+                      <EmptyTitle className="text-slate-900">Choose where to look</EmptyTitle>
+                      <EmptyDescription className="max-w-lg text-slate-600">
+                        Choose a city or suburb to see commercial spaces to let.
+                      </EmptyDescription>
+                    </EmptyHeader>
+                  </Empty>
+                ) : isSearching ? (
+                  <div className="flex items-center justify-center py-20">
+                    <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+                  </div>
+                ) : hasSearchError ? (
+                  <div
+                    role="alert"
+                    className="mx-auto max-w-2xl border border-rose-200 bg-rose-50 px-6 py-14 text-center"
+                  >
+                    <h2 className="text-lg font-semibold text-rose-950">Search unavailable</h2>
+                    <p className="mt-2 text-sm text-rose-800">
+                      Commercial search is temporarily unavailable. Please try again.
+                    </p>
+                    <Button className="mt-5" onClick={() => window.location.reload()}>
+                      Try again
+                    </Button>
+                  </div>
+                ) : searchedAndEmpty ? (
+                  <SearchResultsEmptyState
+                    filters={NO_FILTERS}
+                    transactionType="to-rent"
+                    title="No commercial space to let matches this search yet"
+                    searchDescription={`You searched: ${searchedSummary}`}
+                    clearAllLabel="Clear filters"
+                    showClearAll={activeFilterCount > 0}
+                    onClearAllFilters={clearFilters}
+                    onClearFilterKeys={noop}
+                    onSwitchToSource={noop}
+                    onChangeLocations={focusPlaceSearch}
+                    extraActions={
+                      isSuburbSearch && cityPlaceId
+                        ? [
+                            {
+                              key: 'city',
+                              label: `See all of ${cityLabel}`,
+                              onClick: () => chooseRelatedPlace(cityPlaceId),
+                            },
+                          ]
+                        : []
+                    }
+                  />
+                ) : (
+                  <>
+                    <div className="flex flex-col gap-4 sm:gap-5 lg:gap-6">
+                      {visibleSpaces.map((space: any) => (
+                        <ListingResultCard
+                          key={space.availability.id}
+                          data={commercialCardData(space)}
+                        />
+                      ))}
+                    </div>
+
+                    {totalResults > PAGE_SIZE ? (
+                      <nav
+                        aria-label="Result pages"
+                        className="mt-8 flex flex-col items-center justify-center gap-3"
+                      >
+                        <div className="flex items-center justify-center gap-4">
+                          <Button
+                            variant="outline"
+                            disabled={safePage === 0}
+                            onClick={() => changePage(safePage - 1)}
+                          >
+                            Previous
+                          </Button>
+                          <span className="text-sm text-muted-foreground">
+                            Page {safePage + 1} of {pageCount}
+                          </span>
+                          <Button
+                            variant="outline"
+                            disabled={safePage >= pageCount - 1}
+                            onClick={() => changePage(safePage + 1)}
+                          >
+                            Next
+                          </Button>
+                        </div>
+                      </nav>
+                    ) : null}
+                  </>
                 )}
               </div>
-              {
-                <div className="grid gap-3 md:grid-cols-4">
-                  {numberField(
-                    'Minimum eaves height',
-                    'Eaves height, at least (m)',
-                    minEavesHeightM,
-                    setMinEavesHeightM,
-                  )}
-                  {numberField(
-                    'Minimum power capacity',
-                    'Power capacity, at least (kVA)',
-                    minPowerCapacityKva,
-                    setMinPowerCapacityKva,
-                  )}
-                  {numberField(
-                    'Minimum loading docks',
-                    'Loading docks, at least',
-                    minLoadingDocks,
-                    setMinLoadingDocks,
-                  )}
-                  <div className="self-end pb-2">
-                    {checkField(
-                      'Yard or hardstand',
-                      'Yard / hardstand',
-                      yardHardstand,
-                      setYardHardstand,
-                    )}
-                  </div>
-                </div>
-              }
-            </div>
-          ) : null}
-          <p className="text-xs text-slate-500">
-            Costs that are not known yet are never counted as R0, so a monthly budget only matches
-            spaces whose recurring costs are all confirmed.
-          </p>
-        </section>
 
-        <section className="grid gap-4 md:grid-cols-2" aria-live="polite">
-          {visibleSpaces.map((space: any) => {
-            const image = primaryCommercialImage(space);
-            return (
-              <Link
-                key={space.availability.id}
-                href={space.href}
-                className="overflow-hidden rounded border hover:border-sky-500"
+              <aside
+                className="order-2 hidden self-start flex-col gap-6 lg:sticky lg:top-[188px] lg:flex"
+                aria-label="Nearby areas and sponsored content"
               >
-                {image ? (
-                  <img
-                    src={image}
-                    alt={`${space.asset.name} — ${space.space.identifier}`}
-                    className="aspect-[16/7] w-full object-cover"
-                    loading="lazy"
-                  />
-                ) : null}
-                <div className="p-5">
-                  <p className="font-semibold">{space.title || space.space.identifier}</p>
-                  <p className="text-sm text-slate-600">
-                    {space.asset.name} —{' '}
-                    {space.canonicalPlace?.label || 'Location not assigned to an admitted Place'}
-                  </p>
-                  <p>
-                    {space.space.identifier} · {Number(space.space.rentableAreaM2).toLocaleString()}{' '}
-                    m² · {commercialUseTypeLabel(space.space.useType)}
-                  </p>
-                  <p className="mt-2">
-                    {space.pricing.quotedRent
-                      ? `${money(space.pricing.quotedRent.amountMinor)} / ${
-                          space.pricing.quotedRent.chargeBasis === 'per_m2_month' ? 'm²' : 'month'
-                        } quoted`
-                      : 'Quoted rent to confirm'}
-                  </p>
-                  <p className="font-medium">
-                    Estimated occupancy:{' '}
-                    {moneyRange(
-                      space.costPassport.monthlyMinimumMinor,
-                      space.costPassport.monthlyMaximumMinor,
-                    )}{' '}
-                    / month
-                  </p>
-                  {space.costPassport.unknownComponentCodes.length ? (
-                    <p className="text-sm text-amber-700">
-                      Still unresolved:{' '}
-                      {space.costPassport.unknownComponentCodes.join(', ').replace(/_/g, ' ')}
-                    </p>
-                  ) : null}
-                  <p className="mt-2 text-sm text-slate-700">
-                    {space.availability.label}
-                    {space.availability.confirmedAt
-                      ? ` · confirmed ${String(space.availability.confirmedAt).slice(0, 10)}`
-                      : ''}
-                    {space.availability.source ? ` by ${space.availability.source}` : ''}
-                  </p>
-                </div>
-              </Link>
-            );
-          })}
-        </section>
-
-        {results.isError ? (
-          <p role="alert" className="rounded border border-rose-200 bg-rose-50 p-3 text-rose-900">
-            Commercial search is temporarily unavailable. Please try again.
-          </p>
-        ) : null}
-
-        {!canonicalPlaceId && !unsupportedLocationScope ? (
-          <p className="rounded-xl border bg-white p-5 text-slate-700">
-            Choose a city or suburb to see commercial spaces to let.
-          </p>
-        ) : null}
-
-        {searchedAndEmpty ? (
-          <section
-            aria-label="No matching spaces"
-            className="space-y-4 rounded-xl border bg-white p-5"
-          >
-            <div>
-              <h2 className="text-lg font-semibold text-slate-900">
-                No commercial space to let matches this search yet
-              </h2>
-              <p className="mt-1 text-sm text-slate-600">You searched: {searchedSummary}</p>
+                {hasPlaceSearch ? <NearbyAreaRefinement commercial={nearbyProps} /> : null}
+                <SearchResultsSponsorSlot sponsor={undefined} />
+              </aside>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {activeFilterCount > 0 ? (
-                <button
-                  type="button"
-                  className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium"
-                  onClick={clearFilters}
-                >
-                  Clear filters
-                </button>
-              ) : null}
-              {isSuburbSearch && cityPlaceId ? (
-                <button
-                  type="button"
-                  className="rounded-lg border border-sky-600 px-3 py-2 text-sm font-medium text-sky-800"
-                  onClick={() => chooseRelatedPlace(cityPlaceId)}
-                >
-                  See all of {pathCity?.label || cityPlace.data?.label || 'the city'}
-                </button>
-              ) : null}
-            </div>
-            {nearbyAreas.length ? (
-              <div>
-                <h3 className="text-sm font-medium text-slate-700">Nearby suburbs</h3>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {nearbyAreas.map(area => (
-                    <button
-                      key={area.placeId}
-                      type="button"
-                      className="rounded-full border border-slate-300 bg-slate-50 px-3 py-1.5 text-sm"
-                      onClick={() => chooseRelatedPlace(area.placeId)}
-                    >
-                      {area.name}
-                      <span className="ml-1 text-slate-500">{area.distanceKm.toFixed(1)} km</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-          </section>
-        ) : null}
-
-        {totalResults > PAGE_SIZE ? (
-          <nav
-            aria-label="Result pages"
-            className="flex items-center justify-between rounded border bg-white p-4"
-          >
-            <button
-              className="rounded border px-3 py-2 disabled:opacity-40"
-              disabled={safePage === 0}
-              onClick={() => changePage(safePage - 1)}
-            >
-              Previous
-            </button>
-            <p className="text-sm text-slate-600">
-              Page {safePage + 1} of {pageCount} · {totalResults} spaces
-            </p>
-            <button
-              className="rounded border px-3 py-2 disabled:opacity-40"
-              disabled={safePage >= pageCount - 1}
-              onClick={() => changePage(safePage + 1)}
-            >
-              Next
-            </button>
-          </nav>
-        ) : null}
+          </div>
+        </div>
       </main>
-      <Footer />
+
+      {showControls ? (
+        <MobileStickyControls
+          onOpenFilters={() => setIsMobileFilterOpen(true)}
+          currentView="list"
+          onViewChange={noop}
+          onSortChange={next => {
+            setSortBy(next as CommercialSort);
+            setPage(0);
+          }}
+          currentSort={sortBy}
+          resultCount={resultCount}
+          showViewToggle={false}
+          sortOptions={COMMERCIAL_SORT_OPTIONS}
+          countSuffix="available"
+        />
+      ) : null}
+
+      <MobileFilterDrawer
+        isOpen={isMobileFilterOpen}
+        onClose={() => setIsMobileFilterOpen(false)}
+        filters={NO_FILTERS}
+        onFilterChange={noop}
+        title="Filter commercial space"
+        ariaLabel="Commercial filters"
+        onReset={clearFilters}
+        sections={renderFilterSections('sidebar')}
+      />
     </div>
   );
 }
