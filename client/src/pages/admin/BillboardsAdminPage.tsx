@@ -132,6 +132,8 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 }
 
 const selectClass = 'h-9 rounded-md border bg-background px-2 text-sm';
+/** Same visible border and background as the selects beside the inputs. */
+const inputClass = 'border-border bg-background';
 
 // ---------------------------------------------------------------------------
 // Advertisers
@@ -264,7 +266,11 @@ function SlotsTab() {
         }}
       >
         <Field label="Canonical place id">
-          <Input value={placeId} onChange={e => setPlaceId(e.target.value)} className="w-72" />
+          <Input
+            value={placeId}
+            onChange={e => setPlaceId(e.target.value)}
+            className={`w-72 ${inputClass}`}
+          />
         </Field>
         <p className="min-h-9 self-end text-sm">
           {valid ? <PlaceName placeId={placeId.trim()} /> : null}
@@ -348,7 +354,7 @@ function CreateDraftForm({ advertisers }: { advertisers: Advertiser[] }) {
         </select>
       </Field>
       <Field label="Canonical place id">
-        <Input value={placeId} onChange={e => setPlaceId(e.target.value)} />
+        <Input value={placeId} onChange={e => setPlaceId(e.target.value)} className={inputClass} />
       </Field>
       <Field label="Start (your local time, stored as UTC; runs 30 days)">
         <Input type="datetime-local" value={startsAt} onChange={e => setStartsAt(e.target.value)} />
@@ -444,10 +450,14 @@ function CreativeEditor({ campaign, placeName }: { campaign: Campaign; placeName
     }
   };
 
+  // Full artwork needs the image; structured can go without one (the server
+  // schema makes imageKey optional for structured).
   const ready =
-    Boolean(imageKey) &&
     Boolean(ctaUrl.trim()) &&
-    (type === 'artwork' ? Boolean(altText.trim()) : Boolean(headline.trim() && ctaLabel.trim()));
+    (type === 'artwork'
+      ? Boolean(imageKey) && Boolean(altText.trim())
+      : Boolean(headline.trim() && body.trim() && ctaLabel.trim()));
+  const canPreview = type === 'artwork' ? Boolean(previewUrl) : Boolean(headline.trim());
 
   return (
     <div
@@ -468,10 +478,16 @@ function CreativeEditor({ campaign, placeName }: { campaign: Campaign; placeName
               onChange={e => setType(e.target.value as 'artwork' | 'structured')}
             >
               <option value="artwork">Full artwork (16:5)</option>
-              <option value="structured">Structured (image, headline, copy, CTA)</option>
+              <option value="structured">Structured (headline, copy, CTA, optional image)</option>
             </select>
           </Field>
-          <Field label="Image (JPEG, PNG or WebP, 5 MB max)">
+          <Field
+            label={
+              type === 'artwork'
+                ? 'Image (JPEG, PNG or WebP, 5 MB max)'
+                : 'Image, optional (JPEG, PNG or WebP, 5 MB max)'
+            }
+          >
             <input
               type="file"
               accept="image/jpeg,image/png,image/webp"
@@ -523,7 +539,7 @@ function CreativeEditor({ campaign, placeName }: { campaign: Campaign; placeName
                     ? { type, imageKey, altText: altText.trim() }
                     : {
                         type,
-                        imageKey,
+                        imageKey: imageKey || null,
                         headline: headline.trim(),
                         body: body.trim(),
                         ctaLabel: ctaLabel.trim(),
@@ -536,7 +552,7 @@ function CreativeEditor({ campaign, placeName }: { campaign: Campaign; placeName
         </div>
         <div>
           <p className="mb-2 text-xs font-medium text-muted-foreground">Live preview</p>
-          {previewUrl ? (
+          {canPreview ? (
             <LocationBillboard
               testId={`billboard-preview-${campaign.id}`}
               placeName={placeName}
@@ -548,12 +564,16 @@ function CreativeEditor({ campaign, placeName }: { campaign: Campaign; placeName
                 body: body || null,
                 ctaLabel: ctaLabel || null,
                 altText: altText || null,
-                imageUrl: previewUrl,
+                imageUrl: previewUrl || null,
                 clickHref: '/api/billboard/click/0',
               }}
             />
           ) : (
-            <p className="text-sm text-muted-foreground">Upload an image to preview.</p>
+            <p className="text-sm text-muted-foreground">
+              {type === 'artwork'
+                ? 'Upload an image to preview.'
+                : 'Enter a headline to preview. The image is optional.'}
+            </p>
           )}
         </div>
       </div>

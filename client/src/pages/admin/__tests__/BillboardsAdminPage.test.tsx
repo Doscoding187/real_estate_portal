@@ -1,4 +1,5 @@
 import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 const data = vi.hoisted(() => ({ queries: {} as Record<string, unknown> }));
@@ -62,6 +63,38 @@ function renderWith(campaigns: unknown[]) {
   };
   return render(<BillboardsAdminPage />);
 }
+
+describe('BillboardsAdminPage creative editor', () => {
+  const openEditor = async () => {
+    const user = userEvent.setup();
+    renderWith([campaign({ id: 20, status: 'invoiced', effectiveStatus: 'invoiced' })]);
+    const card = within(screen.getByTestId('campaign-20'));
+    await user.click(card.getByRole('button', { name: 'Creative' }));
+    return { user, editor: within(screen.getByTestId('creative-editor-20')) };
+  };
+
+  it('structured is submittable and previews without an image', async () => {
+    const { user, editor } = await openEditor();
+    await user.selectOptions(editor.getByLabelText('Type'), 'structured');
+    const submit = editor.getByRole('button', { name: 'Submit creative' });
+    expect(submit).toBeDisabled();
+    await user.type(editor.getByLabelText('Headline (70 max)'), 'Spring launch');
+    await user.type(editor.getByLabelText('Supporting copy (160 max)'), 'Homes from R1m');
+    await user.type(editor.getByLabelText('Button label (30 max)'), 'View');
+    await user.type(editor.getByLabelText('Destination (https only)'), 'https://example.org/x');
+    expect(submit).toBeEnabled();
+    expect(editor.getByTestId('billboard-preview-20')).toHaveTextContent('Spring launch');
+    expect(editor.queryByText('Upload an image to preview.')).not.toBeInTheDocument();
+  });
+
+  it('artwork is not submittable without an image', async () => {
+    const { user, editor } = await openEditor();
+    await user.type(editor.getByLabelText('Alt text'), 'Banner');
+    await user.type(editor.getByLabelText('Destination (https only)'), 'https://example.org/x');
+    expect(editor.getByRole('button', { name: 'Submit creative' })).toBeDisabled();
+    expect(editor.getByText('Upload an image to preview.')).toBeInTheDocument();
+  });
+});
 
 describe('BillboardsAdminPage campaign buttons', () => {
   it('draft shows quote and cancel, not activate or pause', () => {
