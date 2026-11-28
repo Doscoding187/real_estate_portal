@@ -22,6 +22,12 @@ interface CanonicalPlaceSuggestion {
 interface LocationAutosuggestProps {
   selectedLocations?: LocationNode[];
   onSelect?: (location: LocationNode) => void;
+  /** Called just before onSelect with what the visitor had typed when they picked a suggestion. */
+  onTypedTextSelect?: (typedText: string) => void;
+  /** Turns the typed text into the place text to look up (e.g. strips "office space in"). */
+  placeQueryFromText?: (text: string) => string;
+  /** Shown instead of "No locations found" when nothing matches. */
+  noResultsMessage?: string;
   onRemove?: (index: number) => void;
   onChange?: (value: string) => void;
   onSubmit?: () => void;
@@ -41,6 +47,9 @@ interface LocationAutosuggestProps {
 export function LocationAutosuggest({
   selectedLocations = [],
   onSelect,
+  onTypedTextSelect,
+  placeQueryFromText,
+  noResultsMessage = 'No locations found',
   onRemove,
   onChange,
   onSubmit,
@@ -65,15 +74,16 @@ export function LocationAutosuggest({
   const activeInputRef = inputRef ?? localInputRef;
   const listboxId = useId();
 
+  const placeLookupQuery = placeQueryFromText ? placeQueryFromText(debouncedQuery) : debouncedQuery;
   const {
     data: placeDiscovery,
     isLoading: isPlaceDiscoveryLoading,
     error: placeDiscoveryError,
   } = trpc.placeAuthority.discover.useQuery(
-    { query: debouncedQuery },
+    { query: placeLookupQuery },
     {
       // Canonical Place discovery is the only source of selectable geography.
-      enabled: debouncedQuery.length >= 2,
+      enabled: placeLookupQuery.length >= 2,
     },
   );
   const placeSuggestions: CanonicalPlaceSuggestion[] = (placeDiscovery?.results || [])
@@ -141,6 +151,7 @@ export function LocationAutosuggest({
     )
       return;
 
+    onTypedTextSelect?.(query);
     setQuery('');
     setSelectedIndex(-1);
     if (onChange) onChange('');
@@ -307,7 +318,7 @@ export function LocationAutosuggest({
             : suggestionCount > 0
               ? `${suggestionCount} Place suggestions available`
               : debouncedQuery.length >= 2
-                ? 'No locations found'
+                ? noResultsMessage
                 : ''}
       </div>
 
@@ -361,7 +372,7 @@ export function LocationAutosuggest({
             <p className="text-sm text-gray-500 text-center">
               {placeDiscoveryError
                 ? 'Canonical Place suggestions are unavailable.'
-                : 'No locations found'}
+                : noResultsMessage}
             </p>
           </div>
         ) : null)}

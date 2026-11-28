@@ -42,6 +42,11 @@ import {
 import { isBroadHomeLocation, needsHomeAreaClarification } from '@/lib/homeAreaSelection';
 import { LocationAutosuggest } from './LocationAutosuggest';
 import {
+  COMMERCIAL_PLACE_HINT,
+  parseCommercialSentence,
+  type CommercialSentenceUseType,
+} from '@/lib/commercialSentenceSearch';
+import {
   getHomepageHeroJourneys,
   getPublicHeroJourney,
   isHomepageHeroTabEnabled,
@@ -500,6 +505,7 @@ export function EnhancedHero({
   const [developmentPlace, setDevelopmentPlace] = useState<CanonicalPlaceSelection | null>(null);
   const selectedLocations = homeSearch?.locations ?? localLocations;
   const setSelectedLocations = homeSearch?.setLocations ?? setLocalLocations;
+  const [commercialUseTypes, setCommercialUseTypes] = useState<CommercialSentenceUseType[]>([]);
   const [showIntentResolver, setShowIntentResolver] = useState(false);
   const [locationSelectionNotice, setLocationSelectionNotice] = useState<string | null>(null);
   const [priceRangeOpen, setPriceRangeOpen] = useState(false);
@@ -595,6 +601,11 @@ export function EnhancedHero({
     onTabChange?.(key);
     setShowIntentResolver(false);
   };
+  // A typed commercial sentence ("warehouse to let Midrand") also picks the use type.
+  const captureTypedCommercialText = (typedText: string) =>
+    setCommercialUseTypes(
+      journey === 'commercial' ? parseCommercialSentence(typedText).useTypes : [],
+    );
   const selectCanonicalLocation = (location: LocationNode) => {
     setConfirmedBroadPlaceId(null);
     const maxLocations = journey === 'plot_land' || !journey ? 5 : 1;
@@ -729,24 +740,25 @@ export function EnhancedHero({
     if (journey === 'commercial') {
       // Commercial handoff preserves location intent and forwards only the
       // fields owned by the Commercial Office search contract.
+      const commercialUrl = buildConsumerJourneyUrl({
+        intent: 'rent',
+        journey,
+        selectedLocations: locations,
+        commercialFilters: {
+          minAreaM2: filters.commercialMinAreaM2 ? Number(filters.commercialMinAreaM2) : undefined,
+          maxMonthlyBudget: filters.commercialMaxMonthlyBudget
+            ? Number(filters.commercialMaxMonthlyBudget)
+            : undefined,
+          availability: filters.commercialAvailability as 'now' | 'future' | undefined,
+          minParkingBays: filters.commercialMinParkingBays
+            ? Number(filters.commercialMinParkingBays)
+            : undefined,
+        },
+      });
       setLocation(
-        buildConsumerJourneyUrl({
-          intent: 'rent',
-          journey,
-          selectedLocations: locations,
-          commercialFilters: {
-            minAreaM2: filters.commercialMinAreaM2
-              ? Number(filters.commercialMinAreaM2)
-              : undefined,
-            maxMonthlyBudget: filters.commercialMaxMonthlyBudget
-              ? Number(filters.commercialMaxMonthlyBudget)
-              : undefined,
-            availability: filters.commercialAvailability as 'now' | 'future' | undefined,
-            minParkingBays: filters.commercialMinParkingBays
-              ? Number(filters.commercialMinParkingBays)
-              : undefined,
-          },
-        }),
+        commercialUseTypes.length
+          ? `${commercialUrl}${commercialUrl.includes('?') ? '&' : '?'}useTypes=${commercialUseTypes.join(',')}`
+          : commercialUrl,
       );
       return;
     }
@@ -959,6 +971,14 @@ export function EnhancedHero({
                         );
                       }}
                       onSelect={selectCanonicalLocation}
+                      onTypedTextSelect={captureTypedCommercialText}
+                      {...(journey === 'commercial'
+                        ? {
+                            placeQueryFromText: (text: string) =>
+                              parseCommercialSentence(text).placeText,
+                            noResultsMessage: COMMERCIAL_PLACE_HINT,
+                          }
+                        : {})}
                       onSubmit={submitSearch}
                       maxLocations={journey === 'plot_land' || !journey ? 5 : 1}
                     />
