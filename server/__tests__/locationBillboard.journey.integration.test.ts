@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { asc, desc, eq, inArray, like, ne, or, sql } from 'drizzle-orm';
 import {
   locationBillboardAdvertisers,
   locationBillboardCampaigns,
@@ -64,6 +64,82 @@ const describeWithLocalDb: typeof describe = runnable
   : (((name, fn) =>
       describe.skip(`${name} (requires a LOCAL DATABASE_URL)`, fn)) as typeof describe);
 
+type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
+
+function idList(ids: readonly (number | string)[]) {
+  return sql.join(ids.map(id => sql`${id}`), sql`, `);
+}
+
+/**
+ * Delete rows child -> parent, scoped only to the given ids. FK chain (see
+ * migrations 0000, 0085, 0201-0205):
+ *   click_events -> campaigns (RESTRICT; campaigns also RESTRICT invoices,
+ *   advertisers, slots, users)
+ *   billing_audit_events / billing_payment_documents / billing_payments /
+ *   billing_invoices all point at billable_accounts (RESTRICT)
+ *   billable_accounts -> advertisers (RESTRICT)
+ *   advertisers/slots/managerial_audit_logs -> users (RESTRICT)
+ */
+async function purge(
+  db: Db,
+  scope: { userIds: number[]; advertiserIds: number[]; slotPlaceIds: string[] },
+) {
+  const attempt = async (label: string, run: () => Promise<unknown>) => {
+    try {
+      await run();
+    } catch (error) {
+      const cause = (error as { cause?: { message?: string; code?: string } }).cause;
+      console.warn(
+        `[billboard journey] cleanup step failed: ${label}:`,
+        cause?.code ?? '',
+        cause?.message ?? (error as Error).message,
+      );
+    }
+  };
+  if (scope.advertiserIds.length) {
+    const adv = idList(scope.advertiserIds);
+    const campaigns = sql`SELECT id FROM location_billboard_campaigns WHERE advertiser_id IN (${adv})`;
+    const accounts = sql`SELECT id FROM billable_accounts WHERE advertiser_id IN (${adv})`;
+    await attempt('click events', () =>
+      db.execute(sql`DELETE FROM location_billboard_click_events WHERE campaign_id IN (${campaigns})`),
+    );
+    await attempt('campaigns', () =>
+      db.execute(sql`DELETE FROM location_billboard_campaigns WHERE advertiser_id IN (${adv})`),
+    );
+    await attempt('billing audit events', () =>
+      db.execute(sql`DELETE FROM billing_audit_events WHERE billable_account_id IN (${accounts})`),
+    );
+    await attempt('payment documents', () =>
+      db.execute(sql`DELETE FROM billing_payment_documents WHERE billable_account_id IN (${accounts})`),
+    );
+    await attempt('payments', () =>
+      db.execute(sql`DELETE FROM billing_payments WHERE billable_account_id IN (${accounts})`),
+    );
+    await attempt('invoices', () =>
+      db.execute(sql`DELETE FROM billing_invoices WHERE billable_account_id IN (${accounts})`),
+    );
+    await attempt('billable accounts', () =>
+      db.execute(sql`DELETE FROM billable_accounts WHERE advertiser_id IN (${adv})`),
+    );
+    await attempt('advertisers', () =>
+      db.execute(sql`DELETE FROM location_billboard_advertisers WHERE id IN (${adv})`),
+    );
+  }
+  if (scope.slotPlaceIds.length) {
+    await attempt('slots', () =>
+      db.execute(
+        sql`DELETE FROM location_billboard_slots WHERE canonical_place_id IN (${idList(scope.slotPlaceIds)})`,
+      ),
+    );
+  }
+  if (scope.userIds.length) {
+    await attempt('managerial audit logs', () =>
+      db.delete(managerialAuditLogs).where(inArray(managerialAuditLogs.actorUserId, scope.userIds)),
+    );
+    await attempt('users', () => db.delete(users).where(inArray(users.id, scope.userIds)));
+  }
+}
+
 describeWithLocalDb('location billboard full journey (real DB)', () => {
   const tag = randomUUID();
   const userIds: number[] = [];
@@ -100,6 +176,35 @@ describeWithLocalDb('location billboard full journey (real DB)', () => {
   beforeAll(async () => {
     const db = await getDb();
     if (!db) throw new Error('Database not available');
+    // One-off sweep of leftovers from earlier runs. Matched ONLY by this
+    // test's unique prefixes (emails `lbj-*@example.test`, advertiser names
+    // `lbj-*` / `lbj2-*`); the reservation test uses `lb-` and is untouched.
+    const staleUsers = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(like(users.email, 'lbj-%@example.test'));
+    const staleUserIds = staleUsers.map(row => Number(row.id));
+    const staleAdvertisers = await db
+      .select({ id: locationBillboardAdvertisers.id })
+      .from(locationBillboardAdvertisers)
+      .where(
+        or(
+          like(locationBillboardAdvertisers.businessName, 'lbj-%'),
+          like(locationBillboardAdvertisers.businessName, 'lbj2-%'),
+        ),
+      );
+    // Only slots created by this test's own users (the test created them).
+    const staleSlots = staleUserIds.length
+      ? await db
+          .select({ placeId: locationBillboardSlots.canonicalPlaceId })
+          .from(locationBillboardSlots)
+          .where(inArray(locationBillboardSlots.createdByUserId, staleUserIds))
+      : [];
+    await purge(db, {
+      userIds: staleUserIds,
+      advertiserIds: staleAdvertisers.map(row => Number(row.id)),
+      slotPlaceIds: staleSlots.map(row => row.placeId),
+    });
     // The reservation test takes the lowest non-Sandton place id. This test
     // takes Sandton, else the highest place id that the reservation test does
     // not use, so the two files never share a place or slot.
@@ -154,52 +259,11 @@ describeWithLocalDb('location billboard full journey (real DB)', () => {
   afterAll(async () => {
     const db = await getDb();
     if (!db) return;
-    const attempt = async (label: string, run: () => Promise<unknown>) => {
-      try {
-        await run();
-      } catch (error) {
-        console.warn(`[billboard journey] cleanup step failed: ${label}`, (error as Error).message);
-      }
-    };
-    if (campaignIds.length) {
-      const ids = sql.join(campaignIds.map(id => sql`${id}`), sql`, `);
-      await attempt('click events', () =>
-        db.execute(sql`DELETE FROM location_billboard_click_events WHERE campaign_id IN (${ids})`),
-      );
-      await attempt('campaigns', () =>
-        db.delete(locationBillboardCampaigns).where(inArray(locationBillboardCampaigns.id, campaignIds)),
-      );
-    }
-    if (advertiserIds.length) {
-      const ids = sql.join(advertiserIds.map(id => sql`${id}`), sql`, `);
-      await attempt('payment documents', () =>
-        db.execute(sql`DELETE FROM billing_payment_documents WHERE payment_id IN
-          (SELECT id FROM billing_payments WHERE owner_type = 'advertiser' AND owner_id IN (${ids}))`),
-      );
-      await attempt('payments', () =>
-        db.execute(sql`DELETE FROM billing_payments WHERE owner_type = 'advertiser' AND owner_id IN (${ids})`),
-      );
-      await attempt('invoices', () =>
-        db.execute(sql`DELETE FROM billing_invoices WHERE owner_type = 'advertiser' AND owner_id IN (${ids})`),
-      );
-      await attempt('billable accounts', () =>
-        db.execute(sql`DELETE FROM billable_accounts WHERE advertiser_id IN (${ids})`),
-      );
-      await attempt('advertisers', () =>
-        db.delete(locationBillboardAdvertisers).where(inArray(locationBillboardAdvertisers.id, advertiserIds)),
-      );
-    }
-    if (slotCreatedHere && placeId) {
-      await attempt('slot', () =>
-        db.delete(locationBillboardSlots).where(eq(locationBillboardSlots.canonicalPlaceId, placeId!)),
-      );
-    }
-    if (userIds.length) {
-      await attempt('audit logs', () =>
-        db.delete(managerialAuditLogs).where(inArray(managerialAuditLogs.actorUserId, userIds)),
-      );
-      await attempt('users', () => db.delete(users).where(inArray(users.id, userIds)));
-    }
+    await purge(db, {
+      userIds,
+      advertiserIds,
+      slotPlaceIds: slotCreatedHere && placeId ? [placeId] : [],
+    });
   });
 
   it('runs create, approve, slot, draft, quote, invoice, proof, review, creative, schedule, activate', async ctx => {
