@@ -7,15 +7,8 @@ import {
   publicLeadConsent,
 } from '@/lib/leadCapture';
 import { agentProfilePhoneError } from '@shared/agentProfilePhone';
+import { money, moneyRange } from '@/lib/commercialMoney';
 
-const money = (minor?: number | null) =>
-  minor == null
-    ? 'To confirm'
-    : `R ${(minor / 100).toLocaleString('en-ZA', { maximumFractionDigits: 0 })}`;
-
-/** One figure when the minimum equals the maximum. */
-const moneyRange = (min?: number | null, max?: number | null) =>
-  min != null && min === max ? money(min) : `${money(min)}–${money(max)}`;
 
 const label = (text: string) =>
   text.replace(/_/g, ' ').replace(/^./, character => character.toUpperCase());

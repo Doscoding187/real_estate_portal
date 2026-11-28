@@ -6,6 +6,7 @@ import {
   type CanonicalPlaceSelection,
 } from '@/components/location/CanonicalPlaceSelector';
 import { isCanonicalPlaceId } from '@shared/placeAuthority';
+import { finiteNumber, money, moneyRange } from '@/lib/commercialMoney';
 import { ListingNavbar } from '@/components/ListingNavbar';
 import { Footer } from '@/components/Footer';
 import {
@@ -24,15 +25,6 @@ const COMMERCIAL_USE_TYPES = [
 ] as const;
 
 type CommercialUseType = (typeof COMMERCIAL_USE_TYPES)[number]['value'];
-
-const money = (minor?: number | null) =>
-  minor == null
-    ? 'To confirm'
-    : `R ${(minor / 100).toLocaleString('en-ZA', { maximumFractionDigits: 0 })}`;
-
-/** One figure when the minimum equals the maximum. */
-const moneyRange = (min?: number | null, max?: number | null) =>
-  min != null && min === max ? money(min) : `${money(min)}–${money(max)}`;
 
 function parseUseTypes(value: string | null): CommercialUseType[] {
   const known = new Set(COMMERCIAL_USE_TYPES.map(type => type.value));
@@ -57,6 +49,9 @@ function primaryCommercialImage(space: any): string | null {
 
 export default function CommercialOffice() {
   const handoffParams = useMemo(() => new URLSearchParams(window.location.search), []);
+  // A non-numeric number filter in the URL is ignored, never sent to the server as NaN.
+  const numericParam = (key: string) =>
+    finiteNumber(handoffParams.get(key)) !== undefined ? handoffParams.get(key) || '' : '';
   const retiredGeographyKeys = ['location', 'locationIds', 'city', 'province', 'suburb'];
   const hasRetiredGeography = retiredGeographyKeys.some(key => handoffParams.has(key));
   const initialPlaceId = handoffParams.get('canonicalPlaceId') || undefined;
@@ -91,9 +86,9 @@ export default function CommercialOffice() {
   const [useTypes, setUseTypes] = useState<CommercialUseType[]>(() =>
     parseUseTypes(handoffParams.get('useTypes')),
   );
-  const [minAreaM2, setMinAreaM2] = useState(handoffParams.get('minAreaM2') || '');
-  const [maxAreaM2, setMaxAreaM2] = useState(handoffParams.get('maxAreaM2') || '');
-  const [budget, setBudget] = useState(handoffParams.get('maxMonthlyBudget') || '');
+  const [minAreaM2, setMinAreaM2] = useState(numericParam('minAreaM2'));
+  const [maxAreaM2, setMaxAreaM2] = useState(numericParam('maxAreaM2'));
+  const [budget, setBudget] = useState(numericParam('maxMonthlyBudget'));
   const [availability, setAvailability] = useState<'now' | 'future' | ''>(
     handoffParams.get('availability') === 'now'
       ? 'now'
@@ -108,16 +103,12 @@ export default function CommercialOffice() {
         ? 'gross_quote'
         : '',
   );
-  const [minParkingBays, setMinParkingBays] = useState(handoffParams.get('minParkingBays') || '');
-  const [minEavesHeightM, setMinEavesHeightM] = useState(
-    handoffParams.get('minEavesHeightM') || '',
-  );
+  const [minParkingBays, setMinParkingBays] = useState(numericParam('minParkingBays'));
+  const [minEavesHeightM, setMinEavesHeightM] = useState(numericParam('minEavesHeightM'));
   const [minPowerCapacityKva, setMinPowerCapacityKva] = useState(
-    handoffParams.get('minPowerCapacityKva') || '',
+    numericParam('minPowerCapacityKva'),
   );
-  const [minLoadingDocks, setMinLoadingDocks] = useState(
-    handoffParams.get('minLoadingDocks') || '',
-  );
+  const [minLoadingDocks, setMinLoadingDocks] = useState(numericParam('minLoadingDocks'));
   const [yardHardstand, setYardHardstand] = useState(handoffParams.get('yardHardstand') === '1');
   const [extractionCapability, setExtractionCapability] = useState(
     handoffParams.get('extractionCapability') === '1',
@@ -132,13 +123,14 @@ export default function CommercialOffice() {
   );
   const [page, setPage] = useState(Number(handoffParams.get('page')) || 0);
 
-  const numberParam = (value: string) => (value.trim() ? Number(value) : undefined);
+  const numberParam = finiteNumber;
+  const budgetValue = finiteNumber(budget);
   const searchInput = {
     canonicalPlaceId: canonicalPlaceId || '',
     useTypes: useTypes.length ? useTypes : undefined,
     minAreaM2: numberParam(minAreaM2),
     maxAreaM2: numberParam(maxAreaM2),
-    maxMonthlyBudgetMinor: budget ? Math.round(Number(budget) * 100) : undefined,
+    maxMonthlyBudgetMinor: budgetValue !== undefined ? Math.round(budgetValue * 100) : undefined,
     availability: availability || undefined,
     pricingMode: pricingMode || undefined,
     fitOutCondition: fitOutCondition || undefined,
@@ -283,11 +275,21 @@ export default function CommercialOffice() {
     .filter(Boolean)
     .join(' · ');
 
-  const cityPlaceId = selectedPlace.data?.cityPlaceId;
-  const isSuburbSearch =
-    selectedPlace.data?.searchScope === 'locality' &&
-    Boolean(cityPlaceId) &&
-    cityPlaceId !== canonicalPlaceId;
+  const isLocality = selectedPlace.data?.searchScope === 'locality';
+  // Some suburbs sit under a municipality that is context-only in the containment chain, so
+  // the resolved Place carries no city id. Their page path still names the city page
+  // (/gauteng/city-of-johannesburg/sandton), which our geography resolves.
+  const pathSegments = (selectedPlace.data?.canonicalPath || '').split('/').filter(Boolean);
+  const parentPath = pathSegments.length >= 3 ? `/${pathSegments.slice(0, -1).join('/')}` : null;
+  const needsPathCity = isLocality && !selectedPlace.data?.cityPlaceId && Boolean(parentPath);
+  const cityByPath = trpc.placeAuthority.resolveCanonicalUrl.useQuery(
+    { path: (needsPathCity && parentPath) || '/' },
+    { enabled: needsPathCity, retry: false, staleTime: 300_000 },
+  );
+  const pathCity =
+    cityByPath.data && cityByPath.data.searchScope === 'metro_city' ? cityByPath.data : null;
+  const cityPlaceId = selectedPlace.data?.cityPlaceId || pathCity?.placeId || undefined;
+  const isSuburbSearch = isLocality && Boolean(cityPlaceId) && cityPlaceId !== canonicalPlaceId;
   const searchedAndEmpty =
     Boolean(canonicalPlaceId) &&
     !unsupportedLocationScope &&
@@ -296,7 +298,11 @@ export default function CommercialOffice() {
     totalResults === 0;
   const cityPlace = trpc.placeAuthority.resolveSearchPlace.useQuery(
     { placeId: (isSuburbSearch && cityPlaceId) || '' },
-    { enabled: Boolean(isSuburbSearch && cityPlaceId), retry: false, staleTime: 300_000 },
+    {
+      enabled: Boolean(isSuburbSearch && cityPlaceId && !pathCity),
+      retry: false,
+      staleTime: 300_000,
+    },
   );
   const nearby = trpc.placeAuthority.getNearbyPlaces.useQuery(
     { canonicalPlaceIds: [canonicalPlaceId || ''] },
@@ -696,7 +702,7 @@ export default function CommercialOffice() {
                   className="rounded-lg border border-sky-600 px-3 py-2 text-sm font-medium text-sky-800"
                   onClick={() => chooseRelatedPlace(cityPlaceId)}
                 >
-                  See all of {cityPlace.data?.label || 'the city'}
+                  See all of {pathCity?.label || cityPlace.data?.label || 'the city'}
                 </button>
               ) : null}
             </div>

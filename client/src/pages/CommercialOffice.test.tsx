@@ -1,12 +1,14 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { resolveSearchPlace, discoverPlaces, commercialSearch, nearbyPlaces } = vi.hoisted(() => ({
-  resolveSearchPlace: vi.fn(),
-  discoverPlaces: vi.fn(),
-  commercialSearch: vi.fn(),
-  nearbyPlaces: vi.fn(),
-}));
+const { resolveSearchPlace, discoverPlaces, commercialSearch, nearbyPlaces, resolveCanonicalUrl } =
+  vi.hoisted(() => ({
+    resolveCanonicalUrl: vi.fn(),
+    resolveSearchPlace: vi.fn(),
+    discoverPlaces: vi.fn(),
+    commercialSearch: vi.fn(),
+    nearbyPlaces: vi.fn(),
+  }));
 
 vi.mock('@/lib/trpc', () => ({
   trpc: {
@@ -15,6 +17,7 @@ vi.mock('@/lib/trpc', () => ({
       resolveSearchPlace: { useQuery: resolveSearchPlace },
       discover: { useQuery: discoverPlaces },
       getNearbyPlaces: { useQuery: nearbyPlaces },
+      resolveCanonicalUrl: { useQuery: resolveCanonicalUrl },
     },
   },
 }));
@@ -67,6 +70,8 @@ describe('Commercial leasing results page', () => {
     commercialSearch.mockReturnValue({ data: [], isLoading: false, isError: false });
     discoverPlaces.mockReset();
     discoverPlaces.mockReturnValue({ data: { results: [] }, isLoading: false });
+    resolveCanonicalUrl.mockReset();
+    resolveCanonicalUrl.mockReturnValue({ data: undefined });
     nearbyPlaces.mockReset();
     nearbyPlaces.mockReturnValue({
       data: [{ placeId: rosebankId, name: 'Rosebank', distanceKm: 4.2 }],
@@ -166,6 +171,71 @@ describe('Commercial leasing results page', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Clear filters' })[0]);
     await waitFor(() => expect(screen.getByLabelText('Office')).not.toBeChecked());
     expect(screen.getByLabelText('Space size')).toHaveValue('');
+  });
+
+  it('finds the city from the suburb page path when the resolved Place has no city id', async () => {
+    // Stable object identities: a fresh object per render would loop the page's effects.
+    const sandtonNoCity = {
+      ...sandton,
+      cityPlaceId: null,
+      administrativeContext: 'City of Johannesburg, Gauteng',
+      canonicalPath: '/gauteng/city-of-johannesburg/sandton',
+    };
+    const cityPage = {
+      placeId: johannesburgId,
+      label: 'City of Johannesburg',
+      searchScope: 'metro_city',
+      path: '/gauteng/city-of-johannesburg',
+    };
+    resolveSearchPlace.mockImplementation((input: { placeId: string }) => ({
+      data: input.placeId === sandtonId ? sandtonNoCity : undefined,
+    }));
+    resolveCanonicalUrl.mockImplementation((input: { path: string }) => ({
+      data: input.path === '/gauteng/city-of-johannesburg' ? cityPage : null,
+    }));
+    window.history.replaceState(
+      {},
+      '',
+      `/commercial?canonicalPlaceId=${sandtonId}&useTypes=retail`,
+    );
+    render(<CommercialOffice />);
+
+    const link = await screen.findByRole('button', { name: 'See all of City of Johannesburg' });
+    expect(resolveCanonicalUrl).toHaveBeenCalledWith(
+      { path: '/gauteng/city-of-johannesburg' },
+      expect.objectContaining({ enabled: true }),
+    );
+    fireEvent.click(link);
+    await waitFor(() =>
+      expect(new URLSearchParams(window.location.search).get('canonicalPlaceId')).toBe(
+        johannesburgId,
+      ),
+    );
+  });
+
+  it('offers no city link when the parent page is not a city', () => {
+    const sandtonNoCity = { ...sandton, cityPlaceId: null };
+    const provincePage = { placeId: rosebankId, label: 'Somewhere', searchScope: 'province' };
+    resolveSearchPlace.mockReturnValue({ data: sandtonNoCity });
+    resolveCanonicalUrl.mockReturnValue({ data: provincePage });
+    window.history.replaceState({}, '', `/commercial?canonicalPlaceId=${sandtonId}`);
+    render(<CommercialOffice />);
+
+    expect(screen.queryByRole('button', { name: /See all of/ })).not.toBeInTheDocument();
+  });
+
+  it('ignores a non-numeric budget or size in the URL instead of sending NaN', () => {
+    window.history.replaceState(
+      {},
+      '',
+      `/commercial?canonicalPlaceId=${sandtonId}&maxMonthlyBudget=abc&minAreaM2=lots`,
+    );
+    render(<CommercialOffice />);
+
+    const input = commercialSearch.mock.calls[0][0];
+    expect(input.maxMonthlyBudgetMinor).toBeUndefined();
+    expect(input.minAreaM2).toBeUndefined();
+    expect(screen.getByLabelText('Monthly budget')).toHaveValue('');
   });
 
   it('does not offer clear filters when no filter is active', () => {
