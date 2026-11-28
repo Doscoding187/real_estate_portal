@@ -50,6 +50,7 @@ const AgentListings = lazy(() => import('./pages/agent/AgentListings'));
 const AgentLeads = lazy(() => import('./pages/AgentLeads'));
 const AgentCanvassing = lazy(() => import('./pages/agent/AgentCanvassing'));
 const AgentMarketingHub = lazy(() => import('./pages/agent/AgentMarketingHub'));
+const AgentAdvertising = lazy(() => import('./pages/agent/AgentAdvertising'));
 const AgentEarnings = lazy(() => import('./pages/agent/AgentEarnings'));
 const AgentReferrals = lazy(() => import('./pages/agent/AgentReferrals'));
 const AgentAnalytics = lazy(() => import('./pages/AgentAnalytics'));
@@ -363,6 +364,11 @@ function Router() {
           <Route path="/agent/marketing">
             <RequireRole role="agent" unauthenticatedAuthEntry="signin">
               <AgentMarketingHub />
+            </RequireRole>
+          </Route>
+          <Route path="/agent/advertising/:rest*">
+            <RequireRole role="agent" unauthenticatedAuthEntry="signin">
+              <AgentAdvertising />
             </RequireRole>
           </Route>
           <Route path="/agent/earnings">

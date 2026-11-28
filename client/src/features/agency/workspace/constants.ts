@@ -14,6 +14,7 @@ import {
   MessageSquare,
   Settings,
   ShieldCheck,
+  Signpost,
   Sparkles,
   Users,
 } from 'lucide-react';
@@ -63,6 +64,7 @@ export const WORKSPACE_TITLES: Record<
   reporting: { title: 'Reporting', eyebrow: 'Performance analysis', icon: BarChart3 },
   compliance: { title: 'Compliance', eyebrow: 'Readiness controls', icon: ShieldCheck },
   billing: { title: 'Billing', eyebrow: 'Subscription status', icon: CreditCard },
+  advertising: { title: 'Advertising', eyebrow: 'Placements and bookings', icon: Signpost },
   settings: { title: 'Settings', eyebrow: 'Workspace preferences', icon: Settings },
   help: { title: 'Help', eyebrow: 'Support', icon: HelpCircle },
 };
@@ -104,6 +106,7 @@ export const NAV_GROUPS: Array<{
       { id: 'team', label: 'Team', icon: Users },
       { id: 'compliance', label: 'Compliance', icon: ShieldCheck },
       { id: 'billing', label: 'Billing', icon: CreditCard },
+      { id: 'advertising', label: 'Advertising', icon: Signpost },
     ],
   },
   {

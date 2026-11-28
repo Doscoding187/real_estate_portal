@@ -1,0 +1,531 @@
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const state = vi.hoisted(() => ({
+  catalogue: [] as unknown[],
+  contexts: [] as unknown[],
+  adverts: [] as unknown[],
+  availability: { data: undefined as unknown, isError: false, isLoading: false },
+  bookResult: undefined as unknown,
+  bookInput: undefined as unknown,
+  getAdvert: undefined as unknown,
+  submitInput: undefined as unknown,
+  cancelInput: undefined as unknown,
+}));
+
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock('@/components/location/CanonicalPlaceSelector', () => ({
+  CanonicalPlaceSelector: ({ onChange }: { onChange: (value: unknown) => void }) => (
+    <button
+      type="button"
+      onClick={() =>
+        onChange({
+          canonicalPlaceId: 'pl-place-01-aaaaaaaaaaaaaaaaaaaaaaaa',
+          label: 'Sandton',
+          placeType: 'suburb',
+          scope: 'locality',
+          administrativeContext: 'Gauteng',
+        })
+      }
+    >
+      Pick Sandton
+    </button>
+  ),
+}));
+vi.mock('@/lib/trpc', () => ({
+  trpc: {
+    useUtils: () => ({
+      locationBillboard: { mine: { invalidate: vi.fn() }, workspace: { invalidate: vi.fn() } },
+    }),
+    locationBillboard: {
+      mine: {
+        getCampaign: { useQuery: () => ({ data: undefined }) },
+        submitPaymentProof: { useMutation: () => ({ mutateAsync: vi.fn(), isPending: false }) },
+      },
+      workspace: {
+        context: { useQuery: () => ({ data: { contexts: state.contexts }, isLoading: false }) },
+        catalogue: { useQuery: () => ({ data: state.catalogue, isLoading: false }) },
+        availability: { useQuery: () => state.availability },
+        myAdverts: { useQuery: () => ({ data: state.adverts, isLoading: false, isError: false }) },
+        getAdvert: {
+          useQuery: () => ({ data: state.getAdvert, isLoading: false, isError: false }),
+        },
+        book: {
+          useMutation: (options: { onSuccess: (data: unknown) => void }) => ({
+            isPending: false,
+            mutate: (input: unknown) => {
+              state.bookInput = input;
+              options.onSuccess(state.bookResult);
+            },
+          }),
+        },
+        uploadImage: { useMutation: () => ({ mutateAsync: vi.fn(), isPending: false }) },
+        submitCreative: {
+          useMutation: () => ({
+            isPending: false,
+            mutate: (input: unknown) => {
+              state.submitInput = input;
+            },
+          }),
+        },
+        cancelBooking: {
+          useMutation: () => ({
+            isPending: false,
+            mutate: (input: unknown) => {
+              state.cancelInput = input;
+            },
+          }),
+        },
+      },
+    },
+  },
+}));
+
+import { AdvertisingWorkspace } from './AdvertisingWorkspace';
+import { AdvertDetail, AdvertTimeline, canCancelBooking } from './AdvertDetail';
+import { AdvertCreativeEditor } from './AdvertCreativeEditor';
+import { AvailabilityCalendar } from './AvailabilityCalendar';
+import { BookingFlow } from './BookingFlow';
+import { PaymentPanel } from './PaymentPanel';
+import { advertisingNavItemForRole } from './advertisingNav';
+import { buildAdvertTimeline, endDayKeyFor, formatRand } from './advertisingUtils';
+
+const PLACE = 'pl-place-01-aaaaaaaaaaaaaaaaaaaaaaaa';
+
+const BANK = {
+  configured: true,
+  canIssueInvoices: true,
+  localFixture: false,
+  accountName: 'Listify (Pty) Ltd',
+  bankName: 'Test Bank',
+  branchCode: '123456',
+  accountNumber: '9988776655',
+  maskedAccountNumber: '****6655',
+  accountType: 'cheque',
+  supportEmail: 'pay@example.test',
+  configurationMessage: '',
+};
+
+const invoice = (over: Record<string, unknown> = {}) => ({
+  id: 1,
+  invoiceNumber: 'INV-9',
+  paymentReference: 'REF-9',
+  status: 'issued',
+  amountDue: 450000,
+  amountPaid: 0,
+  currency: 'ZAR',
+  ...over,
+});
+
+const advert = (over: Record<string, unknown> = {}) => ({
+  id: 7,
+  advertiserName: 'Acme Realty',
+  canonicalPlaceId: PLACE,
+  placeName: 'Sandton',
+  status: 'invoiced',
+  effectiveStatus: 'invoiced',
+  startsAt: '2030-03-01 00:00:00',
+  endsAt: '2030-03-31 00:00:00',
+  holdExpiresAt: '2030-02-20 00:00:00',
+  bookingSource: 'self_serve',
+  creativeStatus: 'none',
+  creativeRejectionReason: null,
+  creativeType: null,
+  creative: null,
+  ctaUrl: null,
+  invoice: invoice(),
+  proofPending: false,
+  ...over,
+});
+
+beforeEach(() => {
+  state.catalogue = [];
+  state.contexts = [
+    {
+      kind: 'agent',
+      ownerId: 5,
+      label: 'Acme Realty',
+      eligible: true,
+      advertiserStatus: 'approved',
+    },
+  ];
+  state.adverts = [];
+  state.availability = { data: undefined, isError: false, isLoading: false };
+  state.bookResult = undefined;
+  state.bookInput = undefined;
+  state.getAdvert = undefined;
+  state.submitInput = undefined;
+  state.cancelInput = undefined;
+  window.history.pushState({}, '', '/agent/advertising');
+});
+
+describe('catalogue', () => {
+  it('shows the enabled product with a from price, a sample preview and a book CTA', () => {
+    state.catalogue = [
+      {
+        key: 'location_billboard',
+        title: 'Location billboard',
+        description: 'x',
+        fromPriceCents: 450000,
+        enabled: true,
+      },
+    ];
+    render(<AdvertisingWorkspace kind="agent" />);
+    expect(screen.getByTestId('catalogue-from-price')).toHaveTextContent('From R4,500 / 30 days');
+    expect(screen.getByRole('link', { name: 'Book a billboard' })).toHaveAttribute(
+      'href',
+      '/agent/advertising/book',
+    );
+    expect(screen.getByTestId('catalogue-preview-disclosure')).toHaveTextContent('Sponsored');
+    expect(screen.getByText(/one advertiser per area, for 30 days/i)).toBeInTheDocument();
+  });
+
+  it('shows Coming soon and no booking when the product is disabled', () => {
+    state.catalogue = [
+      {
+        key: 'location_billboard',
+        title: 'Location billboard',
+        description: 'x',
+        fromPriceCents: null,
+        enabled: false,
+      },
+    ];
+    render(<AdvertisingWorkspace kind="agent" />);
+    expect(screen.getByTestId('catalogue-coming-soon')).toHaveTextContent('Coming soon');
+    expect(screen.queryByRole('link', { name: 'Book a billboard' })).not.toBeInTheDocument();
+  });
+
+  it('lists my adverts with place, dates, status pill and the next action', () => {
+    state.catalogue = [];
+    state.adverts = [advert()];
+    render(<AdvertisingWorkspace kind="agent" />);
+    const list = within(screen.getByTestId('my-adverts'));
+    expect(list.getByText('Sandton')).toBeInTheDocument();
+    expect(list.getByText('Pay and upload proof')).toBeInTheDocument();
+    expect(list.getByText(/1 Mar 2030/)).toBeInTheDocument();
+  });
+});
+
+describe('calendar', () => {
+  const booked = [
+    { startsAt: '2030-01-10 00:00:00', endsAt: '2030-02-09 00:00:00', kind: 'booked' as const },
+    { startsAt: '2030-01-03 00:00:00', endsAt: '2030-01-05 00:00:00', kind: 'held' as const },
+  ];
+  const today = new Date('2030-01-01T08:00:00Z');
+
+  it('greys booked and held ranges and disables overlapping starts', () => {
+    render(<AvailabilityCalendar booked={booked} value={null} onChange={vi.fn()} today={today} />);
+    const day = (key: string) => document.querySelector(`[data-day="${key}"]`) as HTMLElement;
+    expect(day('2030-01-12')).toHaveAttribute('data-status', 'booked');
+    expect(day('2030-01-12')).toBeDisabled();
+    expect(day('2030-01-04')).toHaveAttribute('data-status', 'held');
+    // A free day whose 30 days would run into the booking cannot start.
+    expect(day('2030-01-08')).toBeDisabled();
+  });
+
+  it('computes end = start + 30 days and reports the picked start', () => {
+    const onChange = vi.fn();
+    render(<AvailabilityCalendar booked={booked} value={null} onChange={onChange} today={today} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Next month' }));
+    const feb9 = document.querySelector('[data-day="2030-02-09"]') as HTMLElement;
+    expect(feb9).not.toBeDisabled();
+    fireEvent.click(feb9);
+    expect(onChange).toHaveBeenCalledWith('2030-02-09');
+    expect(endDayKeyFor('2030-02-09')).toBe('2030-03-11');
+    expect(endDayKeyFor('2030-01-01')).toBe('2030-01-31');
+  });
+});
+
+describe('book flow', () => {
+  it('shows "Not available for booking yet" for a place without an enabled slot', () => {
+    state.availability = { data: undefined, isError: true, isLoading: false };
+    render(<BookingFlow base="/agent/advertising" ownerContext={{ kind: 'agent', ownerId: 5 }} />);
+    fireEvent.click(screen.getByText('Pick Sandton'));
+    expect(screen.getByTestId('not-available')).toHaveTextContent('Not available for booking yet');
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
+  });
+
+  it('books and shows the invoice, bank details, proof form and the next step', () => {
+    state.availability = {
+      data: {
+        canonicalPlaceId: PLACE,
+        placeName: 'Sandton',
+        tier: 'suburb',
+        priceCents: 450000,
+        currency: 'ZAR',
+        termDays: 30,
+        from: '2030-01-01T00:00:00.000Z',
+        to: '2031-01-01T00:00:00.000Z',
+        booked: [],
+      },
+      isError: false,
+      isLoading: false,
+    };
+    state.bookResult = { campaign: advert(), bankDetails: BANK };
+    render(<BookingFlow base="/agent/advertising" ownerContext={{ kind: 'agent', ownerId: 5 }} />);
+    fireEvent.click(screen.getByText('Pick Sandton'));
+    expect(screen.getByTestId('area-price')).toHaveTextContent('R4,500');
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(screen.getByTestId('date-price')).toHaveTextContent('R4,500');
+    expect(
+      screen.getByText("We'll hold it for 3 business days while you pay."),
+    ).toBeInTheDocument();
+    const firstFree = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-day]')).find(
+      button => !button.disabled,
+    )!;
+    fireEvent.click(firstFree);
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm booking' }));
+
+    expect(state.bookInput).toEqual({
+      ownerContext: { kind: 'agent', ownerId: 5 },
+      canonicalPlaceId: PLACE,
+      startsAt: `${firstFree.dataset.day}T00:00:00.000Z`,
+    });
+    const success = within(screen.getByTestId('book-success'));
+    expect(success.getByText('INV-9')).toBeInTheDocument();
+    expect(success.getAllByText(/R4,500/).length).toBeGreaterThan(0);
+    expect(success.getByText('9988776655')).toBeInTheDocument();
+    expect(success.getByText('Test Bank')).toBeInTheDocument();
+    expect(success.getAllByText('REF-9').length).toBeGreaterThan(0);
+    expect(success.getByLabelText('Proof of payment file')).toBeInTheDocument();
+    expect(success.getByRole('link', { name: 'Next: add your advert' })).toHaveAttribute(
+      'href',
+      '/agent/advertising/7',
+    );
+  });
+});
+
+describe('proof of payment', () => {
+  it('hides the upload form once a proof is pending', () => {
+    render(
+      <PaymentPanel
+        campaign={{ id: 7, invoice: invoice({ status: 'submitted' }), proofPending: true }}
+        bank={BANK}
+      />,
+    );
+    expect(screen.getByTestId('proof-received-7')).toHaveTextContent('Proof received');
+    expect(screen.queryByLabelText('Proof of payment file')).not.toBeInTheDocument();
+  });
+
+  it('shows the upload form while unpaid with no proof', () => {
+    render(
+      <PaymentPanel campaign={{ id: 7, invoice: invoice(), proofPending: false }} bank={BANK} />,
+    );
+    expect(screen.getByLabelText('Proof of payment file')).toBeInTheDocument();
+  });
+});
+
+describe('timeline', () => {
+  const states = (a: Parameters<typeof buildAdvertTimeline>[0], now?: Date) =>
+    Object.fromEntries(buildAdvertTimeline(a, now).map(step => [step.key, step.state]));
+
+  it('walks Booked, Paid, Advert approved, Live, Ended', () => {
+    const base = { status: 'invoiced', effectiveStatus: 'invoiced', creativeStatus: 'none' };
+    expect(states({ ...base, invoice: { status: 'issued' } })).toMatchObject({
+      booked: 'done',
+      paid: 'current',
+      approved: 'pending',
+      live: 'pending',
+      ended: 'pending',
+    });
+    expect(states({ ...base, invoice: { status: 'paid' } })).toMatchObject({
+      paid: 'done',
+      approved: 'current',
+    });
+    expect(
+      states({
+        ...base,
+        creativeStatus: 'approved',
+        status: 'scheduled',
+        effectiveStatus: 'scheduled',
+        invoice: { status: 'paid' },
+      }),
+    ).toMatchObject({ approved: 'done', live: 'current' });
+    expect(
+      states({
+        ...base,
+        creativeStatus: 'approved',
+        status: 'active',
+        effectiveStatus: 'active',
+        invoice: { status: 'paid' },
+      }),
+    ).toMatchObject({ live: 'done', ended: 'pending' });
+    expect(
+      states({
+        ...base,
+        creativeStatus: 'approved',
+        status: 'active',
+        effectiveStatus: 'ended',
+        invoice: { status: 'paid' },
+      }),
+    ).toMatchObject({ live: 'done', ended: 'done' });
+  });
+
+  it('shows Cancelled and Hold expired as the final step', () => {
+    const cancelled = {
+      status: 'cancelled',
+      effectiveStatus: 'cancelled',
+      creativeStatus: 'none',
+      bookingSource: 'self_serve',
+      invoice: { status: 'issued' },
+    };
+    const owner = buildAdvertTimeline(
+      { ...cancelled, holdExpiresAt: '2030-02-20 00:00:00' },
+      new Date('2030-02-01T00:00:00Z'),
+    );
+    expect(owner.at(-1)).toMatchObject({ label: 'Cancelled', state: 'failed' });
+    const expired = buildAdvertTimeline(
+      { ...cancelled, holdExpiresAt: '2030-02-20 00:00:00' },
+      new Date('2030-02-25T00:00:00Z'),
+    );
+    expect(expired.at(-1)).toMatchObject({ label: 'Hold expired', state: 'failed' });
+  });
+
+  it('renders the steps', () => {
+    render(<AdvertTimeline advert={advert() as never} />);
+    const timeline = within(screen.getByTestId('advert-timeline'));
+    for (const label of ['Booked', 'Paid (verified)', 'Advert approved', 'Live', 'Ended']) {
+      expect(timeline.getByText(label)).toBeInTheDocument();
+    }
+  });
+});
+
+describe('advert detail', () => {
+  const report = {
+    campaignId: 7,
+    totalClicks: 12,
+    byDay: [{ day: '2030-03-02', clicks: 12 }],
+    label: 'x',
+  };
+
+  it('offers cancel only before payment', () => {
+    state.getAdvert = { advert: advert(), report, bankDetails: BANK };
+    const { unmount } = render(<AdvertDetail id={7} base="/agent/advertising" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel booking' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, cancel booking' }));
+    expect(state.cancelInput).toEqual({ campaignId: 7 });
+    unmount();
+
+    state.getAdvert = {
+      advert: advert({
+        status: 'scheduled',
+        effectiveStatus: 'scheduled',
+        invoice: invoice({ status: 'paid', amountPaid: 450000 }),
+      }),
+      report,
+      bankDetails: BANK,
+    };
+    render(<AdvertDetail id={7} base="/agent/advertising" />);
+    expect(screen.queryByRole('button', { name: 'Cancel booking' })).not.toBeInTheDocument();
+    // Paid: no invoice payment panel either.
+    expect(screen.queryByLabelText('Proof of payment file')).not.toBeInTheDocument();
+  });
+
+  it('canCancelBooking is false once a proof is pending or paid', () => {
+    expect(canCancelBooking({ status: 'invoiced', invoice: { status: 'issued' } })).toBe(true);
+    expect(
+      canCancelBooking({
+        status: 'invoiced',
+        invoice: { status: 'submitted' },
+        proofPending: true,
+      }),
+    ).toBe(false);
+    expect(canCancelBooking({ status: 'scheduled', invoice: { status: 'paid' } })).toBe(false);
+  });
+
+  it('hides the proof form when proof is pending and shows the honest click label', () => {
+    state.getAdvert = {
+      advert: advert({ proofPending: true, invoice: invoice({ status: 'submitted' }) }),
+      report,
+      bankDetails: BANK,
+    };
+    render(<AdvertDetail id={7} base="/agent/advertising" />);
+    expect(screen.getByTestId('proof-received-7')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Proof of payment file')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cancel booking' })).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Server-counted clicks, deduplicated per visitor per day. Not unique people. Impressions not measured.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText('12', { selector: 'span' })).toBeInTheDocument();
+  });
+});
+
+describe('creative editor', () => {
+  it('shows the rejection reason and resubmits structured copy for review', () => {
+    render(
+      <AdvertCreativeEditor
+        advert={{
+          id: 7,
+          advertiserName: 'Acme Realty',
+          creativeStatus: 'rejected',
+          creativeRejectionReason: 'Logo is unreadable',
+          creativeType: 'structured',
+          creative: { type: 'structured', headline: 'Old', body: 'Old copy', ctaLabel: 'Go' },
+          ctaUrl: 'https://acme.example/old',
+        }}
+        placeName="Sandton"
+      />,
+    );
+    expect(screen.getByTestId('creative-rejected-reason')).toHaveTextContent('Logo is unreadable');
+    fireEvent.change(screen.getByLabelText('Headline (70 max)'), {
+      target: { value: 'Sandton specialists' },
+    });
+    expect(screen.getByTestId('advert-preview-7-disclosure')).toHaveTextContent('Sponsored');
+    expect(screen.getByTestId('advert-preview-7-disclosure')).toHaveTextContent('by Acme Realty');
+    fireEvent.click(screen.getByRole('button', { name: 'Resubmit for review' }));
+    expect(state.submitInput).toEqual({
+      campaignId: 7,
+      ctaUrl: 'https://acme.example/old',
+      creative: {
+        type: 'structured',
+        imageKey: null,
+        headline: 'Sandton specialists',
+        body: 'Old copy',
+        ctaLabel: 'Go',
+      },
+    });
+  });
+
+  it('keeps submit disabled until the advert is complete', () => {
+    render(
+      <AdvertCreativeEditor
+        advert={{
+          id: 8,
+          advertiserName: 'Acme Realty',
+          creativeStatus: 'none',
+          creativeRejectionReason: null,
+        }}
+        placeName="Sandton"
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Submit for review' })).toBeDisabled();
+  });
+});
+
+describe('navigation', () => {
+  it('shows Advertising for agent, agency admin and developer, not for a buyer', () => {
+    expect(advertisingNavItemForRole('agent')).toEqual({
+      label: 'Advertising',
+      href: '/agent/advertising',
+    });
+    expect(advertisingNavItemForRole('agency_admin')).toEqual({
+      label: 'Advertising',
+      href: '/agency/advertising',
+    });
+    expect(advertisingNavItemForRole('property_developer')).toEqual({
+      label: 'Advertising',
+      href: '/developer/advertising',
+    });
+    expect(advertisingNavItemForRole('visitor')).toBeNull();
+    expect(advertisingNavItemForRole(undefined)).toBeNull();
+  });
+
+  it('formats money as R with thousands separators', () => {
+    expect(formatRand(450000)).toBe('R4,500');
+    expect(formatRand(150000000)).toBe('R1,500,000');
+    expect(formatRand(450050)).toBe('R4,500.50');
+  });
+});

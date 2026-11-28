@@ -8,6 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { LocationBillboard } from '@/components/location/LocationBillboard';
 import { fileToBase64 } from '@/lib/fileBase64';
 import { PLACE_ID_REGEX } from '@shared/placeAuthority';
+import { formatRand } from '@/features/advertising/advertisingUtils';
 import {
   allowedBillboardActions,
   billboardChecklist,
@@ -344,6 +345,13 @@ function CreateDraftForm({ advertisers }: { advertisers: Advertiser[] }) {
         });
       }}
     >
+      <div className="md:col-span-4">
+        <p className="text-sm font-semibold">Admin booking (override)</p>
+        <p className="text-xs text-muted-foreground">
+          Owners book and pay for themselves from their Advertising page. Use this only to book on
+          an advertiser&apos;s behalf; the quote and invoice steps below are the operator path.
+        </p>
+      </div>
       <Field label="Advertiser">
         <select
           className={selectClass}
@@ -672,7 +680,10 @@ function CampaignCard({
 
       {campaign.quoteAmountCents ? (
         <p className="text-sm">
-          Quote: {campaign.quoteCurrency} {(campaign.quoteAmountCents / 100).toFixed(2)}
+          Quote:{' '}
+          {campaign.quoteCurrency === 'ZAR'
+            ? formatRand(campaign.quoteAmountCents)
+            : `${campaign.quoteCurrency} ${(campaign.quoteAmountCents / 100).toFixed(2)}`}
           {campaign.holdExpiresAt ? ` (valid until ${String(campaign.holdExpiresAt)} UTC)` : ''}
         </p>
       ) : null}

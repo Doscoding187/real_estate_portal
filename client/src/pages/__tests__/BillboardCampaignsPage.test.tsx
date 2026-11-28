@@ -1,7 +1,14 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-const state = vi.hoisted(() => ({ campaigns: [] as unknown[] }));
+const state = vi.hoisted(() => ({
+  campaigns: [] as unknown[],
+  contexts: [] as Array<{ kind: string; ownerId: number }>,
+}));
+
+vi.mock('wouter', () => ({
+  Redirect: ({ to }: { to: string }) => <div data-testid="redirect">{to}</div>,
+}));
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('@/_core/hooks/useAuth', () => ({
@@ -11,8 +18,13 @@ vi.mock('@/components/ListingNavbar', () => ({ ListingNavbar: () => null }));
 vi.mock('@/components/Footer', () => ({ Footer: () => null }));
 vi.mock('@/lib/trpc', () => ({
   trpc: {
-    useUtils: () => ({ locationBillboard: { mine: { invalidate: vi.fn() } } }),
+    useUtils: () => ({
+      locationBillboard: { mine: { invalidate: vi.fn() }, workspace: { invalidate: vi.fn() } },
+    }),
     locationBillboard: {
+      workspace: {
+        context: { useQuery: () => ({ data: { contexts: state.contexts } }) },
+      },
       mine: {
         listCampaigns: { useQuery: () => ({ data: state.campaigns, isError: false }) },
         getCampaign: { useQuery: () => ({ data: undefined }) },
@@ -51,6 +63,13 @@ const campaign = (over: Record<string, unknown>) => ({
 });
 
 describe('BillboardCampaignsPage', () => {
+  it('redirects an agency, agent or developer to their advertising page', () => {
+    state.contexts = [{ kind: 'agency', ownerId: 3 }];
+    render(<BillboardCampaignsPage />);
+    expect(screen.getByTestId('redirect')).toHaveTextContent('/agency/advertising');
+    state.contexts = [];
+  });
+
   it('shows the place name, not the canonical id, and the upload form before proof', () => {
     state.campaigns = [campaign({})];
     render(<BillboardCampaignsPage />);
