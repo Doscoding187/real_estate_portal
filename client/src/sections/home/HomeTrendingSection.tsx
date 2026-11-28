@@ -110,7 +110,7 @@ const TAB_COPY: Record<HeroTab, { titleBase: string; subtitleBase: string }> = {
   commercial: {
     titleBase: 'Commercial space to lease',
     subtitleBase:
-      'Compare Office, Industrial & Logistics, and Retail space with verified occupancy costs.',
+      'Compare Office, Industrial & Logistics, and Retail space with clear occupancy costs.',
   },
 };
 
@@ -120,7 +120,7 @@ const MOBILE_FRIENDLY_SUBTITLES: Record<HeroTab, string> = {
   developments: 'Browse the types of home available in new developments.',
   shared_living: 'Find student accommodation and shared living in prime urban hubs.',
   plot_land: 'View land opportunities suited to building or long-term investment.',
-  commercial: 'Commercial leasing with verified occupancy costs and commercial terms.',
+  commercial: 'Commercial leasing with clear occupancy costs and commercial terms.',
 };
 
 /** Journeys that hand the visitor to their own page instead of showing a rail here. */
