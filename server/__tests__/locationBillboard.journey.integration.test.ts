@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { asc, desc, eq, inArray, like, ne, or, sql } from 'drizzle-orm';
 import {
+  agencies,
   locationBillboardAdvertisers,
   locationBillboardCampaigns,
   locationBillboardSlots,
@@ -41,7 +42,10 @@ import {
   setSlotEnabled,
   suspendAdvertiser,
 } from '../services/locationBillboardService';
-import { reviewManualPayment, submitLocationBillboardPaymentProof } from '../services/billingFoundationService';
+import {
+  reviewManualPayment,
+  submitLocationBillboardPaymentProof,
+} from '../services/billingFoundationService';
 
 /**
  * Full billboard journey on a real database. Runs only against a LOCAL
@@ -67,7 +71,10 @@ const describeWithLocalDb: typeof describe = runnable
 type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 
 function idList(ids: readonly (number | string)[]) {
-  return sql.join(ids.map(id => sql`${id}`), sql`, `);
+  return sql.join(
+    ids.map(id => sql`${id}`),
+    sql`, `,
+  );
 }
 
 /**
@@ -82,7 +89,12 @@ function idList(ids: readonly (number | string)[]) {
  */
 async function purge(
   db: Db,
-  scope: { userIds: number[]; advertiserIds: number[]; slotPlaceIds: string[] },
+  scope: {
+    userIds: number[];
+    advertiserIds: number[];
+    agencyIds: number[];
+    slotPlaceIds: string[];
+  },
 ) {
   const attempt = async (label: string, run: () => Promise<unknown>) => {
     try {
@@ -99,18 +111,26 @@ async function purge(
   if (scope.advertiserIds.length) {
     const adv = idList(scope.advertiserIds);
     const campaigns = sql`SELECT id FROM location_billboard_campaigns WHERE advertiser_id IN (${adv})`;
-    const accounts = sql`SELECT id FROM billable_accounts WHERE advertiser_id IN (${adv})`;
     await attempt('click events', () =>
-      db.execute(sql`DELETE FROM location_billboard_click_events WHERE campaign_id IN (${campaigns})`),
+      db.execute(
+        sql`DELETE FROM location_billboard_click_events WHERE campaign_id IN (${campaigns})`,
+      ),
     );
     await attempt('campaigns', () =>
       db.execute(sql`DELETE FROM location_billboard_campaigns WHERE advertiser_id IN (${adv})`),
     );
+  }
+  if (scope.agencyIds.length) {
+    // Billing now sits on the owner's own billable account (the agency's).
+    const ag = idList(scope.agencyIds);
+    const accounts = sql`SELECT id FROM billable_accounts WHERE agency_id IN (${ag})`;
     await attempt('billing audit events', () =>
       db.execute(sql`DELETE FROM billing_audit_events WHERE billable_account_id IN (${accounts})`),
     );
     await attempt('payment documents', () =>
-      db.execute(sql`DELETE FROM billing_payment_documents WHERE billable_account_id IN (${accounts})`),
+      db.execute(
+        sql`DELETE FROM billing_payment_documents WHERE billable_account_id IN (${accounts})`,
+      ),
     );
     await attempt('payments', () =>
       db.execute(sql`DELETE FROM billing_payments WHERE billable_account_id IN (${accounts})`),
@@ -118,11 +138,23 @@ async function purge(
     await attempt('invoices', () =>
       db.execute(sql`DELETE FROM billing_invoices WHERE billable_account_id IN (${accounts})`),
     );
-    await attempt('billable accounts', () =>
-      db.execute(sql`DELETE FROM billable_accounts WHERE advertiser_id IN (${adv})`),
+    await attempt('subscriptions', () =>
+      db.execute(sql`DELETE FROM subscriptions WHERE billable_account_id IN (${accounts})`),
     );
+    await attempt('billable accounts', () =>
+      db.execute(sql`DELETE FROM billable_accounts WHERE agency_id IN (${ag})`),
+    );
+  }
+  if (scope.advertiserIds.length) {
     await attempt('advertisers', () =>
-      db.execute(sql`DELETE FROM location_billboard_advertisers WHERE id IN (${adv})`),
+      db.execute(
+        sql`DELETE FROM location_billboard_advertisers WHERE id IN (${idList(scope.advertiserIds)})`,
+      ),
+    );
+  }
+  if (scope.agencyIds.length) {
+    await attempt('agencies', () =>
+      db.execute(sql`DELETE FROM agencies WHERE id IN (${idList(scope.agencyIds)})`),
     );
   }
   if (scope.slotPlaceIds.length) {
@@ -144,6 +176,7 @@ describeWithLocalDb('location billboard full journey (real DB)', () => {
   const tag = randomUUID();
   const userIds: number[] = [];
   const advertiserIds: number[] = [];
+  const agencyIds: number[] = [];
   const campaignIds: number[] = [];
   let slotCreatedHere = false;
   let placeId: string | null = null;
@@ -151,13 +184,14 @@ describeWithLocalDb('location billboard full journey (real DB)', () => {
   let operator: { id: number; role: string };
   let advertiserUser: { id: number; role: string };
   let advertiserId = 0;
+  let advertiserAgencyId = 0;
   let campaignId = 0;
   let paymentId = 0;
   // Fixed far-future window so it cannot collide with other suites.
   const startsAt = new Date(Date.UTC(2031, 2, 1));
   const inWindow = new Date(startsAt.getTime() + 60 * 60 * 1000);
 
-  async function makeUser(label: string, role: string) {
+  async function makeUser(label: string, role: string, agencyId?: number) {
     const db = await getDb();
     if (!db) throw new Error('Database not available');
     const [row] = await db
@@ -166,11 +200,30 @@ describeWithLocalDb('location billboard full journey (real DB)', () => {
         openId: `lbj-${label}-${tag}`.slice(0, 64),
         email: `lbj-${label}-${tag}@example.test`,
         name: `lbj-${label}`,
-        role: role as 'super_admin' | 'visitor',
+        role: role as 'super_admin' | 'visitor' | 'agency_admin',
+        agencyId: agencyId ?? null,
       })
       .$returningId();
     userIds.push(Number(row.id));
-    return { id: Number(row.id), role };
+    return { id: Number(row.id), role, agencyId: agencyId ?? null };
+  }
+
+  /** A verified throwaway agency plus its admin user (the advertiser's owner). */
+  async function makeAgencyWithAdmin(label: string) {
+    const db = await getDb();
+    if (!db) throw new Error('Database not available');
+    const [row] = await db
+      .insert(agencies)
+      .values({
+        name: `lbj-${label}-${tag}`.slice(0, 100),
+        slug: `lbj-${label}-${tag}`,
+        isVerified: 1,
+      })
+      .$returningId();
+    const agencyId = Number(row.id);
+    agencyIds.push(agencyId);
+    const admin = await makeUser(`${label}-admin`, 'agency_admin', agencyId);
+    return { agencyId, admin };
   }
 
   beforeAll(async () => {
@@ -200,9 +253,14 @@ describeWithLocalDb('location billboard full journey (real DB)', () => {
           .from(locationBillboardSlots)
           .where(inArray(locationBillboardSlots.createdByUserId, staleUserIds))
       : [];
+    const staleAgencies = await db
+      .select({ id: agencies.id })
+      .from(agencies)
+      .where(or(like(agencies.slug, 'lbj-%'), like(agencies.slug, 'lbj2-%')));
     await purge(db, {
       userIds: staleUserIds,
       advertiserIds: staleAdvertisers.map(row => Number(row.id)),
+      agencyIds: staleAgencies.map(row => Number(row.id)),
       slotPlaceIds: staleSlots.map(row => row.placeId),
     });
     // The reservation test takes the lowest non-Sandton place id. This test
@@ -247,7 +305,9 @@ describeWithLocalDb('location billboard full journey (real DB)', () => {
     }
     console.info(`[billboard journey] using place ${placeId}`);
     operator = await makeUser('op', 'super_admin');
-    advertiserUser = await makeUser('adv', 'visitor');
+    const owner = await makeAgencyWithAdmin('adv');
+    advertiserUser = owner.admin;
+    advertiserAgencyId = owner.agencyId;
     const [existing] = await db
       .select({ placeId: locationBillboardSlots.canonicalPlaceId })
       .from(locationBillboardSlots)
@@ -262,6 +322,7 @@ describeWithLocalDb('location billboard full journey (real DB)', () => {
     await purge(db, {
       userIds,
       advertiserIds,
+      agencyIds,
       slotPlaceIds: slotCreatedHere && placeId ? [placeId] : [],
     });
   });
@@ -272,15 +333,19 @@ describeWithLocalDb('location billboard full journey (real DB)', () => {
 
     const adv = await createAdvertiser({
       actor: operator,
-      businessName: `lbj-${tag}`.slice(0, 100),
-      category: 'agency',
-      userId: advertiserUser.id,
+      ownerKind: 'agency',
+      ownerId: advertiserAgencyId,
     });
     advertiserId = adv.id;
     advertiserIds.push(advertiserId);
     await approveAdvertiser({ actor: operator, advertiserId });
 
-    await setSlotEnabled({ actor: operator, canonicalPlaceId: placeId, enabled: true });
+    await setSlotEnabled({
+      actor: operator,
+      canonicalPlaceId: placeId,
+      enabled: true,
+      priceMinor: 450000,
+    });
 
     const draft = await createDraft({
       actor: operator,
@@ -291,8 +356,8 @@ describeWithLocalDb('location billboard full journey (real DB)', () => {
     campaignId = draft.id;
     campaignIds.push(campaignId);
 
-    const quoteExpiresAt = new Date(Date.now() + 7 * 24 * 3600 * 1000);
-    await quoteCampaign({ actor: operator, campaignId, amountCents: 100000, quoteExpiresAt });
+    const holdExpiresAt = new Date(Date.now() + 7 * 24 * 3600 * 1000);
+    await quoteCampaign({ actor: operator, campaignId, amountCents: 100000, holdExpiresAt });
 
     const invoiced = await issueInvoice({ actor: operator, campaignId });
     expect(invoiced.created).toBe(true);
@@ -358,7 +423,9 @@ describeWithLocalDb('location billboard full journey (real DB)', () => {
 
     // Wrong place.
     if (otherPlaceId) expect(await getDeliverableCampaign(otherPlaceId, inWindow)).toBeNull();
-    expect(await getDeliverableCampaign('pl-place-01-000000000000000000000000', inWindow)).toBeNull();
+    expect(
+      await getDeliverableCampaign('pl-place-01-000000000000000000000000', inWindow),
+    ).toBeNull();
 
     // Outside the window (before start, after ends_at).
     expect(await getDeliverableCampaign(placeId, new Date(startsAt.getTime() - 1000))).toBeNull();
@@ -399,7 +466,11 @@ describeWithLocalDb('location billboard full journey (real DB)', () => {
     expect(Number(same[0].n)).toBe(1);
 
     await recordBillboardClick({ campaignId, visitorHash, dayBucket: '2031-03-02' });
-    await recordBillboardClick({ campaignId, visitorHash: 'b'.repeat(64), dayBucket: '2031-03-01' });
+    await recordBillboardClick({
+      campaignId,
+      visitorHash: 'b'.repeat(64),
+      dayBucket: '2031-03-01',
+    });
     const [more] = (await db.execute(
       sql`SELECT COUNT(*) AS n FROM location_billboard_click_events WHERE campaign_id = ${campaignId}`,
     )) as unknown as Array<Array<{ n: number | string }>>;
@@ -408,12 +479,11 @@ describeWithLocalDb('location billboard full journey (real DB)', () => {
 
   it('refuses an overlapping quote by a second advertiser', async ctx => {
     if (!placeId || !campaignId) return ctx.skip();
-    const second = await makeUser('adv2', 'visitor');
+    const second = await makeAgencyWithAdmin('adv2');
     const adv2 = await createAdvertiser({
       actor: operator,
-      businessName: `lbj2-${tag}`.slice(0, 100),
-      category: 'agency',
-      userId: second.id,
+      ownerKind: 'agency',
+      ownerId: second.agencyId,
     });
     advertiserIds.push(adv2.id);
     await approveAdvertiser({ actor: operator, advertiserId: adv2.id });
@@ -429,7 +499,7 @@ describeWithLocalDb('location billboard full journey (real DB)', () => {
         actor: operator,
         campaignId: draft.id,
         amountCents: 100000,
-        quoteExpiresAt: new Date(Date.now() + 7 * 24 * 3600 * 1000),
+        holdExpiresAt: new Date(Date.now() + 7 * 24 * 3600 * 1000),
       }),
     ).rejects.toMatchObject({ code: 'CONFLICT' });
   });

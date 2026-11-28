@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { asc, eq, inArray, ne } from 'drizzle-orm';
 import {
+  agencies,
   locationBillboardAdvertisers,
   locationBillboardCampaigns,
   locationBillboardSlots,
@@ -46,6 +47,7 @@ describeWithLocalDb('location billboard reservation concurrency', () => {
   const createdCampaignIds: number[] = [];
   const createdAdvertiserIds: number[] = [];
   const createdUserIds: number[] = [];
+  const createdAgencyIds: number[] = [];
   let createdSlotPlaceId: string | null = null;
 
   afterAll(async () => {
@@ -65,6 +67,9 @@ describeWithLocalDb('location billboard reservation concurrency', () => {
       await db
         .delete(locationBillboardAdvertisers)
         .where(inArray(locationBillboardAdvertisers.id, createdAdvertiserIds));
+    }
+    if (createdAgencyIds.length) {
+      await db.delete(agencies).where(inArray(agencies.id, createdAgencyIds));
     }
     if (createdUserIds.length) {
       await db
@@ -102,9 +107,21 @@ describeWithLocalDb('location billboard reservation concurrency', () => {
     createdUserIds.push(Number(actor.id));
     const operator = { id: Number(actor.id), role: 'super_admin' };
 
+    // Advertisers are owner-linked: a throwaway agency owns this one.
+    const [agency] = await db
+      .insert(agencies)
+      .values({
+        name: `lb-test-${tag}`,
+        slug: `lb-test-${tag}`.slice(0, 255),
+        isVerified: 1,
+      })
+      .$returningId();
+    createdAgencyIds.push(Number(agency.id));
     const [adv] = await db
       .insert(locationBillboardAdvertisers)
       .values({
+        ownerKind: 'agency',
+        agencyId: Number(agency.id),
         businessName: `lb-test-${tag}`,
         category: 'agency',
         primaryUserId: operator.id,
@@ -119,9 +136,10 @@ describeWithLocalDb('location billboard reservation concurrency', () => {
       .values({
         canonicalPlaceId: somePlace.placeId,
         status: 'enabled',
+        priceMinor: 450000,
         createdByUserId: operator.id,
       })
-      .onDuplicateKeyUpdate({ set: { status: 'enabled' } });
+      .onDuplicateKeyUpdate({ set: { status: 'enabled', priceMinor: 450000 } });
     createdSlotPlaceId = somePlace.placeId;
 
     // Two overlapping windows (starts one day apart) on the same place.
@@ -141,10 +159,10 @@ describeWithLocalDb('location billboard reservation concurrency', () => {
     });
     createdCampaignIds.push(a.id, b.id);
 
-    const quoteExpiresAt = new Date(Date.now() + 7 * 24 * 3600 * 1000);
+    const holdExpiresAt = new Date(Date.now() + 7 * 24 * 3600 * 1000);
     const results = await Promise.allSettled([
-      quoteCampaign({ actor: operator, campaignId: a.id, amountCents: 100000, quoteExpiresAt }),
-      quoteCampaign({ actor: operator, campaignId: b.id, amountCents: 100000, quoteExpiresAt }),
+      quoteCampaign({ actor: operator, campaignId: a.id, amountCents: 100000, holdExpiresAt }),
+      quoteCampaign({ actor: operator, campaignId: b.id, amountCents: 100000, holdExpiresAt }),
     ]);
 
     expect(results.filter(r => r.status === 'fulfilled')).toHaveLength(1);

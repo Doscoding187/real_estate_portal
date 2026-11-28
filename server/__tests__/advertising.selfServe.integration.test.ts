@@ -1,0 +1,609 @@
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { and, eq, inArray, like, sql } from 'drizzle-orm';
+import {
+  agencies,
+  billingInvoices,
+  locationBillboardAdvertisers,
+  locationBillboardCampaigns,
+  locationBillboardSlots,
+  managerialAuditLogs,
+  place,
+  subscriptions,
+  userSubscriptions,
+  users,
+} from '../../drizzle/schema';
+
+/** The billboard product key is on for this suite, the way the journey test enables it. */
+vi.mock('../services/commercialActivationPolicy', async importOriginal => {
+  const original = await importOriginal<typeof import('../services/commercialActivationPolicy')>();
+  return {
+    ...original,
+    isLocationBillboardEnabled: () => true,
+    requireLocationBillboardSalesOpen: () => undefined,
+  };
+});
+
+import { getDb } from '../db-connection';
+import {
+  activateCampaign,
+  approveCreative,
+  bookAdvertising,
+  cancelAdvertisingBooking,
+  getAdvertisingAvailability,
+  getAdvertisingCatalogue,
+  getAdvertisingWorkspaceContext,
+  getBookablePlaces,
+  getDeliverableCampaign,
+  getMyCampaign,
+  recordBillboardClick,
+  scheduleCampaign,
+  searchAdvertiserOwners,
+  setSlotEnabled,
+  submitAdvertisingCreative,
+} from '../services/locationBillboardService';
+import {
+  reviewManualPayment,
+  submitLocationBillboardPaymentProof,
+} from '../services/billingFoundationService';
+import { addBusinessDaysSast } from '../../shared/locationBillboardPolicy';
+
+/**
+ * Self-serve advertising journey on a real database. Runs only against a LOCAL
+ * disposable database that already has migrations 0201-0205 applied; it never
+ * creates schema. Rows are created with the `lbs-` prefix and removed by the
+ * ids captured here. It shares Sandton with the journey test: run the two
+ * integration files serially (--no-file-parallelism) so the slot is not
+ * created or deleted underneath the other file.
+ */
+function isLocalDatabaseUrl(value: string | undefined): boolean {
+  if (!value) return false;
+  try {
+    return ['localhost', '127.0.0.1', '::1', '[::1]'].includes(new URL(value).hostname);
+  } catch {
+    return false;
+  }
+}
+
+const SANDTON_PLACE_ID = 'pl-place-01-dee61758ef3bda7cd1a258ad';
+const PRICE = 450000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const runnable = isLocalDatabaseUrl(process.env.DATABASE_URL);
+const describeWithLocalDb: typeof describe = runnable
+  ? describe
+  : (((name, fn) =>
+      describe.skip(`${name} (requires a LOCAL DATABASE_URL)`, fn)) as typeof describe);
+
+type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
+
+function idList(ids: readonly (number | string)[]) {
+  return sql.join(
+    ids.map(id => sql`${id}`),
+    sql`, `,
+  );
+}
+
+/** Child -> parent delete, scoped only to the ids captured by this suite. */
+async function purge(
+  db: Db,
+  scope: {
+    userIds: number[];
+    advertiserIds: number[];
+    agencyIds: number[];
+    slotPlaceIds: string[];
+  },
+) {
+  const attempt = async (label: string, run: () => Promise<unknown>) => {
+    try {
+      await run();
+    } catch (error) {
+      const cause = (error as { cause?: { message?: string; code?: string } }).cause;
+      console.warn(
+        `[advertising self-serve] cleanup step failed: ${label}:`,
+        cause?.code ?? '',
+        cause?.message ?? (error as Error).message,
+      );
+    }
+  };
+  if (scope.advertiserIds.length) {
+    const adv = idList(scope.advertiserIds);
+    const campaigns = sql`SELECT id FROM location_billboard_campaigns WHERE advertiser_id IN (${adv})`;
+    await attempt('click events', () =>
+      db.execute(
+        sql`DELETE FROM location_billboard_click_events WHERE campaign_id IN (${campaigns})`,
+      ),
+    );
+    await attempt('campaigns', () =>
+      db.execute(sql`DELETE FROM location_billboard_campaigns WHERE advertiser_id IN (${adv})`),
+    );
+  }
+  if (scope.agencyIds.length) {
+    const ag = idList(scope.agencyIds);
+    const accounts = sql`SELECT id FROM billable_accounts WHERE agency_id IN (${ag})`;
+    await attempt('billing audit events', () =>
+      db.execute(sql`DELETE FROM billing_audit_events WHERE billable_account_id IN (${accounts})`),
+    );
+    await attempt('payment documents', () =>
+      db.execute(
+        sql`DELETE FROM billing_payment_documents WHERE billable_account_id IN (${accounts})`,
+      ),
+    );
+    await attempt('payments', () =>
+      db.execute(sql`DELETE FROM billing_payments WHERE billable_account_id IN (${accounts})`),
+    );
+    await attempt('invoices', () =>
+      db.execute(sql`DELETE FROM billing_invoices WHERE billable_account_id IN (${accounts})`),
+    );
+    await attempt('subscriptions', () =>
+      db.execute(sql`DELETE FROM subscriptions WHERE billable_account_id IN (${accounts})`),
+    );
+    await attempt('billable accounts', () =>
+      db.execute(sql`DELETE FROM billable_accounts WHERE agency_id IN (${ag})`),
+    );
+  }
+  if (scope.advertiserIds.length) {
+    await attempt('advertisers', () =>
+      db.execute(
+        sql`DELETE FROM location_billboard_advertisers WHERE id IN (${idList(scope.advertiserIds)})`,
+      ),
+    );
+  }
+  if (scope.agencyIds.length) {
+    await attempt('agencies', () =>
+      db.execute(sql`DELETE FROM agencies WHERE id IN (${idList(scope.agencyIds)})`),
+    );
+  }
+  if (scope.slotPlaceIds.length) {
+    await attempt('slots', () =>
+      db.execute(
+        sql`DELETE FROM location_billboard_slots WHERE canonical_place_id IN (${idList(scope.slotPlaceIds)})`,
+      ),
+    );
+  }
+  if (scope.userIds.length) {
+    await attempt('user subscriptions', () =>
+      db.delete(userSubscriptions).where(inArray(userSubscriptions.userId, scope.userIds)),
+    );
+    await attempt('managerial audit logs', () =>
+      db.delete(managerialAuditLogs).where(inArray(managerialAuditLogs.actorUserId, scope.userIds)),
+    );
+    await attempt('users', () => db.delete(users).where(inArray(users.id, scope.userIds)));
+  }
+}
+
+describeWithLocalDb('advertising self-serve journey (real DB)', () => {
+  const tag = randomUUID().slice(0, 12);
+  const userIds: number[] = [];
+  const agencyIds: number[] = [];
+  const advertiserIds: number[] = [];
+  let slotCreatedHere = false;
+  /** Set when the slot existed but was disabled/unpriced: restored afterwards. */
+  let slotRestore: { status: 'enabled' | 'disabled'; priceMinor: number | null } | null = null;
+  let placeId: string | null = null;
+  let operator: { id: number; role: string };
+
+  type Owner = { agencyId: number; user: { id: number; role: string; agencyId: number } };
+  let ownerA: Owner;
+  let ownerB: Owner;
+  let ownerC: Owner;
+  let outsider: { id: number; role: string; agencyId: null };
+
+  // Far enough ahead to dodge the journey test's fixed 2031 window, inside the
+  // 12-month self-serve horizon.
+  const startOfToday = Date.UTC(
+    new Date().getUTCFullYear(),
+    new Date().getUTCMonth(),
+    new Date().getUTCDate(),
+  );
+  const startA = new Date(startOfToday + 45 * DAY_MS);
+  const overlapB = new Date(startA.getTime() + 10 * DAY_MS);
+  const startC = new Date(startOfToday + 150 * DAY_MS);
+  const startCancel = new Date(startOfToday + 240 * DAY_MS);
+  const inWindowA = new Date(startA.getTime() + 60 * 60 * 1000);
+
+  let campaignA = 0;
+  let invoiceA = 0;
+  let campaignC = 0;
+
+  async function makeUser(label: string, role: string, agencyId?: number) {
+    const db = await getDb();
+    if (!db) throw new Error('Database not available');
+    const [row] = await db
+      .insert(users)
+      .values({
+        openId: `lbs-${label}-${tag}`.slice(0, 64),
+        email: `lbs-${label}-${tag}@example.test`,
+        name: `lbs-${label}`,
+        role: role as 'super_admin' | 'visitor' | 'agency_admin',
+        agencyId: agencyId ?? null,
+      })
+      .$returningId();
+    userIds.push(Number(row.id));
+    return { id: Number(row.id), role, agencyId: agencyId ?? null };
+  }
+
+  async function makeOwner(label: string): Promise<Owner> {
+    const db = await getDb();
+    if (!db) throw new Error('Database not available');
+    const [row] = await db
+      .insert(agencies)
+      .values({
+        name: `lbs-${label}-${tag}`.slice(0, 100),
+        slug: `lbs-${label}-${tag}`,
+        isVerified: 1,
+      })
+      .$returningId();
+    const agencyId = Number(row.id);
+    agencyIds.push(agencyId);
+    const user = await makeUser(`${label}-admin`, 'agency_admin', agencyId);
+    return { agencyId, user: { ...user, agencyId } };
+  }
+
+  beforeAll(async () => {
+    const db = await getDb();
+    if (!db) throw new Error('Database not available');
+    // One-off sweep of leftovers from earlier runs, matched ONLY by this
+    // suite's `lbs-` prefixes (never the `lb-` or `lbj-` prefixes).
+    const staleUsers = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(like(users.email, 'lbs-%@example.test'));
+    const staleUserIds = staleUsers.map(row => Number(row.id));
+    const staleAdvertisers = await db
+      .select({ id: locationBillboardAdvertisers.id })
+      .from(locationBillboardAdvertisers)
+      .where(like(locationBillboardAdvertisers.businessName, 'lbs-%'));
+    const staleAgencies = await db
+      .select({ id: agencies.id })
+      .from(agencies)
+      .where(like(agencies.slug, 'lbs-%'));
+    const staleSlots = staleUserIds.length
+      ? await db
+          .select({ placeId: locationBillboardSlots.canonicalPlaceId })
+          .from(locationBillboardSlots)
+          .where(inArray(locationBillboardSlots.createdByUserId, staleUserIds))
+      : [];
+    await purge(db, {
+      userIds: staleUserIds,
+      advertiserIds: staleAdvertisers.map(row => Number(row.id)),
+      agencyIds: staleAgencies.map(row => Number(row.id)),
+      slotPlaceIds: staleSlots.map(row => row.placeId),
+    });
+
+    const [sandton] = await db
+      .select({ placeId: place.placeId })
+      .from(place)
+      .where(eq(place.placeId, SANDTON_PLACE_ID))
+      .limit(1);
+    if (!sandton) {
+      console.warn('[advertising self-serve] SKIPPED: the database has no Sandton place row.');
+      return;
+    }
+    placeId = sandton.placeId;
+    console.info(`[advertising self-serve] using place ${placeId}`);
+
+    operator = await makeUser('op', 'super_admin');
+    ownerA = await makeOwner('a');
+    ownerB = await makeOwner('b');
+    ownerC = await makeOwner('c');
+    outsider = { ...(await makeUser('outsider', 'visitor')), agencyId: null };
+
+    const [existing] = await db
+      .select({
+        status: locationBillboardSlots.status,
+        priceMinor: locationBillboardSlots.priceMinor,
+      })
+      .from(locationBillboardSlots)
+      .where(eq(locationBillboardSlots.canonicalPlaceId, placeId))
+      .limit(1);
+    slotCreatedHere = !existing;
+    if (existing && (existing.status !== 'enabled' || !(Number(existing.priceMinor) > 0))) {
+      slotRestore = {
+        status: existing.status as 'enabled' | 'disabled',
+        priceMinor: existing.priceMinor === null ? null : Number(existing.priceMinor),
+      };
+    }
+    if (!existing || slotRestore) {
+      await setSlotEnabled({
+        actor: operator,
+        canonicalPlaceId: placeId,
+        enabled: true,
+        priceMinor: PRICE,
+      });
+    }
+  });
+
+  afterAll(async () => {
+    const db = await getDb();
+    if (!db) return;
+    if (placeId && slotRestore && !slotCreatedHere) {
+      await db
+        .update(locationBillboardSlots)
+        .set({ status: slotRestore.status, priceMinor: slotRestore.priceMinor })
+        .where(eq(locationBillboardSlots.canonicalPlaceId, placeId));
+    }
+    await purge(db, {
+      userIds,
+      advertiserIds,
+      agencyIds,
+      slotPlaceIds: slotCreatedHere && placeId ? [placeId] : [],
+    });
+  });
+
+  async function trackAdvertisers() {
+    const db = await getDb();
+    if (!db) throw new Error('Database not available');
+    if (!agencyIds.length) return;
+    const rows = await db
+      .select({ id: locationBillboardAdvertisers.id })
+      .from(locationBillboardAdvertisers)
+      .where(inArray(locationBillboardAdvertisers.agencyId, agencyIds));
+    for (const row of rows) {
+      if (!advertiserIds.includes(Number(row.id))) advertiserIds.push(Number(row.id));
+    }
+  }
+
+  async function countOwnerSubscriptions(owner: Owner) {
+    const db = await getDb();
+    if (!db) throw new Error('Database not available');
+    const [bySub] = await db
+      .select({ n: sql<number>`COUNT(*)` })
+      .from(subscriptions)
+      .where(and(eq(subscriptions.ownerType, 'agency'), eq(subscriptions.ownerId, owner.agencyId)));
+    const [byUser] = await db
+      .select({ n: sql<number>`COUNT(*)` })
+      .from(userSubscriptions)
+      .where(eq(userSubscriptions.userId, owner.user.id));
+    return { subscriptions: Number(bySub.n), userSubscriptions: Number(byUser.n) };
+  }
+
+  it('shows the agency in the workspace context, an enabled catalogue and Sandton as bookable', async ctx => {
+    if (!placeId) return ctx.skip();
+    const context = await getAdvertisingWorkspaceContext({ user: ownerA.user });
+    expect(context.contexts).toEqual([
+      expect.objectContaining({ kind: 'agency', ownerId: ownerA.agencyId, eligible: true }),
+    ]);
+
+    const catalogue = await getAdvertisingCatalogue();
+    expect(catalogue[0]).toMatchObject({ key: 'location_billboard', enabled: true });
+    expect(Number(catalogue[0].fromPriceCents)).toBeGreaterThan(0);
+
+    const bookable = await getBookablePlaces({ query: 'Sandton' });
+    expect(bookable.map(item => item.canonicalPlaceId)).toContain(placeId);
+    expect(await getBookablePlaces({ query: 'zzz-no-such-place-zzz' })).toEqual([]);
+  });
+
+  it('lets the operator find an owner by name for the admin advertiser form', async ctx => {
+    if (!placeId) return ctx.skip();
+    const found = await searchAdvertiserOwners({
+      actor: operator,
+      kind: 'agency',
+      query: `lbs-a-${tag}`,
+    });
+    expect(found).toEqual([{ id: ownerA.agencyId, name: `lbs-a-${tag}` }]);
+    await expect(
+      searchAdvertiserOwners({ actor: ownerA.user, kind: 'agency', query: 'lbs' }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(await searchAdvertiserOwners({ actor: operator, kind: 'agency', query: 'l' })).toEqual(
+      [],
+    );
+  });
+
+  it('books and invoices on the owner account with a 3 business day hold', async ctx => {
+    if (!placeId) return ctx.skip();
+    const availability = await getAdvertisingAvailability({ canonicalPlaceId: placeId });
+    expect(availability).toMatchObject({ priceCents: PRICE, termDays: 30 });
+
+    const before = new Date();
+    const booked = await bookAdvertising({
+      user: ownerA.user,
+      ownerContext: { kind: 'agency', ownerId: ownerA.agencyId },
+      canonicalPlaceId: placeId,
+      startsAt: startA,
+    });
+    const after = new Date();
+    await trackAdvertisers();
+    campaignA = booked.campaign.id;
+    expect(booked.campaign.status).toBe('invoiced');
+    expect(booked.campaign.quoteAmountCents).toBe(PRICE);
+    expect(booked.campaign.invoice).toMatchObject({ status: 'issued', amountDue: PRICE });
+    invoiceA = booked.campaign.invoice!.id;
+
+    const db = await getDb();
+    if (!db) throw new Error('Database not available');
+    const [invoice] = await db
+      .select()
+      .from(billingInvoices)
+      .where(eq(billingInvoices.id, invoiceA))
+      .limit(1);
+    expect(invoice).toMatchObject({ ownerType: 'agency', ownerId: ownerA.agencyId });
+    expect(invoice.planId).toBeNull();
+    expect(invoice.subscriptionId).toBeNull();
+
+    const hold = new Date(`${String(booked.campaign.holdExpiresAt).replace(' ', 'T')}Z`);
+    const earliest = addBusinessDaysSast(before, 3).getTime() - 2000;
+    const latest = addBusinessDaysSast(after, 3).getTime() + 2000;
+    expect(hold.getTime()).toBeGreaterThanOrEqual(earliest);
+    expect(hold.getTime()).toBeLessThanOrEqual(latest);
+
+    // The booked range now shows as held (unpaid) on the calendar.
+    const afterBooking = await getAdvertisingAvailability({ canonicalPlaceId: placeId });
+    expect(afterBooking.booked).toEqual([expect.objectContaining({ kind: 'held' })]);
+  });
+
+  it('refuses a second agency overlapping booking and a non-member', async ctx => {
+    if (!placeId || !campaignA) return ctx.skip();
+    await expect(
+      bookAdvertising({
+        user: ownerB.user,
+        ownerContext: { kind: 'agency', ownerId: ownerB.agencyId },
+        canonicalPlaceId: placeId,
+        startsAt: overlapB,
+      }),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
+    await trackAdvertisers();
+
+    await expect(
+      bookAdvertising({
+        user: outsider,
+        ownerContext: { kind: 'agency', ownerId: ownerA.agencyId },
+        canonicalPlaceId: placeId,
+        startsAt: startC,
+      }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    // A member of another agency cannot book for this one either.
+    await expect(
+      bookAdvertising({
+        user: ownerB.user,
+        ownerContext: { kind: 'agency', ownerId: ownerA.agencyId },
+        canonicalPlaceId: placeId,
+        startsAt: startC,
+      }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  });
+
+  it('pays by EFT proof and finance approval without creating a subscription', async ctx => {
+    if (!placeId || !campaignA) return ctx.skip();
+    const db = await getDb();
+    if (!db) throw new Error('Database not available');
+    const countsBefore = await countOwnerSubscriptions(ownerA);
+
+    const bytes = Buffer.from('%PDF-1.4 self-serve billboard proof');
+    const proof = await submitLocationBillboardPaymentProof({
+      user: ownerA.user,
+      invoiceId: invoiceA,
+      amount: PRICE,
+      bankReference: `LBS-${tag.slice(0, 8)}`,
+      payerName: 'Self-serve Test',
+      file: {
+        filename: 'proof.pdf',
+        mimeType: 'application/pdf',
+        sizeBytes: bytes.length,
+        contentBase64: bytes.toString('base64'),
+      },
+    });
+    const pending = await getMyCampaign({ user: ownerA.user, campaignId: campaignA });
+    expect(pending.proofPending).toBe(true);
+
+    await reviewManualPayment({
+      actorUser: operator,
+      paymentId: proof.paymentId,
+      decision: 'approve',
+      note: 'Self-serve test bank reconciliation',
+      verifiedAmount: PRICE,
+      bankPaymentReference: `BANK-${tag.slice(0, 8)}`,
+    });
+
+    const [invoice] = await db
+      .select({ status: billingInvoices.status, amountPaid: billingInvoices.amountPaid })
+      .from(billingInvoices)
+      .where(eq(billingInvoices.id, invoiceA))
+      .limit(1);
+    expect(invoice).toMatchObject({ status: 'paid', amountPaid: PRICE });
+    expect(await countOwnerSubscriptions(ownerA)).toEqual(countsBefore);
+    expect(countsBefore).toEqual({ subscriptions: 0, userSubscriptions: 0 });
+  });
+
+  it('submits a creative, is approved, goes live and is deliverable for Sandton', async ctx => {
+    if (!placeId || !campaignA) return ctx.skip();
+    await submitAdvertisingCreative({
+      user: ownerA.user,
+      campaignId: campaignA,
+      creative: {
+        type: 'structured',
+        headline: 'Self-serve headline',
+        body: 'Self-serve supporting copy',
+        ctaLabel: 'Visit',
+      },
+      ctaUrl: 'https://www.example.org/self-serve',
+    });
+    expect(await getDeliverableCampaign(placeId, inWindowA)).toBeNull();
+
+    await approveCreative({ actor: operator, campaignId: campaignA });
+    await scheduleCampaign({ actor: operator, campaignId: campaignA, now: inWindowA });
+    await activateCampaign({ actor: operator, campaignId: campaignA, now: inWindowA });
+
+    expect(await getDeliverableCampaign(placeId, inWindowA)).toMatchObject({
+      campaignId: campaignA,
+      canonicalPlaceId: placeId,
+      creativeType: 'structured',
+      headline: 'Self-serve headline',
+    });
+  });
+
+  it('records one click per visitor per day', async ctx => {
+    if (!placeId || !campaignA) return ctx.skip();
+    const db = await getDb();
+    if (!db) throw new Error('Database not available');
+    const visitorHash = 'c'.repeat(64);
+    await recordBillboardClick({ campaignId: campaignA, visitorHash, dayBucket: '2030-06-01' });
+    await recordBillboardClick({ campaignId: campaignA, visitorHash, dayBucket: '2030-06-01' });
+    const [rows] = (await db.execute(
+      sql`SELECT COUNT(*) AS n FROM location_billboard_click_events WHERE campaign_id = ${campaignA}`,
+    )) as unknown as Array<Array<{ n: number | string }>>;
+    expect(Number(rows[0].n)).toBe(1);
+  });
+
+  it('frees the slot when an unpaid hold expires, and records why', async ctx => {
+    if (!placeId || !campaignA) return ctx.skip();
+    const db = await getDb();
+    if (!db) throw new Error('Database not available');
+
+    const first = await bookAdvertising({
+      user: ownerC.user,
+      ownerContext: { kind: 'agency', ownerId: ownerC.agencyId },
+      canonicalPlaceId: placeId,
+      startsAt: startC,
+    });
+    await trackAdvertisers();
+    campaignC = first.campaign.id;
+    await expect(
+      bookAdvertising({
+        user: ownerB.user,
+        ownerContext: { kind: 'agency', ownerId: ownerB.agencyId },
+        canonicalPlaceId: placeId,
+        startsAt: startC,
+      }),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
+
+    // Force the unpaid hold into the past.
+    await db
+      .update(locationBillboardCampaigns)
+      .set({ holdExpiresAt: '2000-01-01 00:00:00' })
+      .where(eq(locationBillboardCampaigns.id, campaignC));
+
+    const availability = await getAdvertisingAvailability({ canonicalPlaceId: placeId });
+    expect(
+      availability.booked.filter(range =>
+        range.startsAt.startsWith(startC.toISOString().slice(0, 10)),
+      ),
+    ).toEqual([]);
+
+    const second = await bookAdvertising({
+      user: ownerB.user,
+      ownerContext: { kind: 'agency', ownerId: ownerB.agencyId },
+      canonicalPlaceId: placeId,
+      startsAt: startC,
+    });
+    expect(second.campaign.status).toBe('invoiced');
+
+    const expired = await getMyCampaign({ user: ownerC.user, campaignId: campaignC });
+    expect(expired).toMatchObject({ status: 'cancelled', cancelReason: 'hold_expired' });
+  });
+
+  it('records an advertiser cancellation reason', async ctx => {
+    if (!placeId || !campaignA) return ctx.skip();
+    const booked = await bookAdvertising({
+      user: ownerB.user,
+      ownerContext: { kind: 'agency', ownerId: ownerB.agencyId },
+      canonicalPlaceId: placeId,
+      startsAt: startCancel,
+    });
+    await cancelAdvertisingBooking({ user: ownerB.user, campaignId: booked.campaign.id });
+    const cancelled = await getMyCampaign({ user: ownerB.user, campaignId: booked.campaign.id });
+    expect(cancelled).toMatchObject({
+      status: 'cancelled',
+      cancelReason: 'cancelled_by_advertiser',
+    });
+  });
+});
