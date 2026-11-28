@@ -366,6 +366,13 @@ function Router() {
               <AgentMarketingHub />
             </RequireRole>
           </Route>
+          {/* Both forms: wouter's `:rest*` does not match the bare path, so
+              /agent/advertising would fall through to the public /agent/:id profile. */}
+          <Route path="/agent/advertising">
+            <RequireRole role="agent" unauthenticatedAuthEntry="signin">
+              <AgentAdvertising />
+            </RequireRole>
+          </Route>
           <Route path="/agent/advertising/:rest*">
             <RequireRole role="agent" unauthenticatedAuthEntry="signin">
               <AgentAdvertising />

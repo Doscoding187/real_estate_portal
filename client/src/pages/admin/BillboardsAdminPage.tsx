@@ -337,6 +337,14 @@ function SlotsTab() {
               <PlaceName placeId={slot.canonicalPlaceId} />
             </div>
             <StatusBadge status={slot.status} />
+            <span
+              className="text-sm font-medium"
+              data-testid={`slot-price-${slot.canonicalPlaceId}`}
+            >
+              {slot.priceMinor
+                ? `${formatRand(Number(slot.priceMinor))} / 30 days`
+                : 'No price set'}
+            </span>
             <Button
               size="sm"
               variant="outline"

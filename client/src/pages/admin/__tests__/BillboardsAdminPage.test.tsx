@@ -54,15 +54,31 @@ const campaign = (over: Record<string, unknown>) => ({
   ...over,
 });
 
-function renderWith(campaigns: unknown[]) {
+function renderWith(campaigns: unknown[], slots: unknown[] = []) {
   data.queries = {
     'locationBillboard.admin.listAdvertisers': [advertiser],
     'locationBillboard.admin.listCampaigns': campaigns,
-    'locationBillboard.admin.listSlots': [],
+    'locationBillboard.admin.listSlots': slots,
     'locationBillboard.admin.status': { productEnabled: false },
   };
   return render(<BillboardsAdminPage />);
 }
+
+describe('BillboardsAdminPage slots', () => {
+  it('shows each slot 30-day price next to its status', async () => {
+    const user = userEvent.setup();
+    renderWith(
+      [],
+      [
+        { canonicalPlaceId: 'pl_1', status: 'enabled', priceMinor: 450000 },
+        { canonicalPlaceId: 'pl_2', status: 'disabled', priceMinor: null },
+      ],
+    );
+    await user.click(screen.getByRole('tab', { name: 'Slots' }));
+    expect(screen.getByTestId('slot-price-pl_1')).toHaveTextContent('R4,500 / 30 days');
+    expect(screen.getByTestId('slot-price-pl_2')).toHaveTextContent('No price set');
+  });
+});
 
 describe('BillboardsAdminPage creative editor', () => {
   const openEditor = async () => {

@@ -217,6 +217,9 @@ export default function DeveloperRoutes() {
           <Redirect to="/developer/analytics" />
         </Route>
 
+        <Route path="/developer/advertising">
+          <AdvertisingWorkspace kind="developer" />
+        </Route>
         <Route path="/developer/advertising/:rest*">
           <AdvertisingWorkspace kind="developer" />
         </Route>
