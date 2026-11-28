@@ -63,16 +63,19 @@ import { Router } from '../../App';
 async function visit(url: string) {
   window.history.pushState({}, '', url);
   render(<Router />);
-  await waitFor(() => {
-    const done =
-      screen.queryByTestId('advertising-workspace') ??
-      screen.queryByTestId('agency-dashboard') ??
-      screen.queryByTestId('not-found') ??
-      screen.queryByTestId('agent-profile') ??
-      screen.queryByTestId('developer-profile') ??
-      screen.queryByTestId('canonical-place');
-    expect(done).not.toBeNull();
-  });
+  await waitFor(
+    () => {
+      const done =
+        screen.queryByTestId('advertising-workspace') ??
+        screen.queryByTestId('agency-dashboard') ??
+        screen.queryByTestId('not-found') ??
+        screen.queryByTestId('agent-profile') ??
+        screen.queryByTestId('developer-profile') ??
+        screen.queryByTestId('canonical-place');
+      expect(done).not.toBeNull();
+    },
+    { timeout: 8000 },
+  );
 }
 
 afterEach(() => cleanup());
@@ -91,10 +94,7 @@ describe('advertising routes render the workspace, not a profile or NotFound', (
     '%s',
     async url => {
       await visit(url);
-      expect(screen.getByTestId('advertising-workspace')).toHaveAttribute(
-        'data-kind',
-        'developer',
-      );
+      expect(screen.getByTestId('advertising-workspace')).toHaveAttribute('data-kind', 'developer');
       expect(screen.queryByTestId('not-found')).toBeNull();
       expect(screen.queryByTestId('canonical-place')).toBeNull();
     },

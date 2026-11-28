@@ -173,6 +173,11 @@ describe('catalogue', () => {
       '/agent/advertising/book',
     );
     expect(screen.getByTestId('catalogue-preview-disclosure')).toHaveTextContent('Sponsored');
+    // The sample is inert: no link, so nothing can reach the click endpoint.
+    const previewEl = screen.getByTestId('catalogue-preview');
+    expect(previewEl.querySelector('a')).toBeNull();
+    expect(previewEl.querySelector('[href]')).toBeNull();
+    expect(screen.getByTestId('catalogue-preview-cta').tagName).toBe('SPAN');
     expect(screen.getByText(/one advertiser per area, for 30 days/i)).toBeInTheDocument();
   });
 

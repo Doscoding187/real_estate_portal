@@ -255,6 +255,8 @@ export function Router() {
 
           {/* Resolve public brand slugs before entering the authenticated developer workspace. */}
           <Route path="/developer/developments/:developmentId" component={DeveloperRouteBoundary} />
+          {/* `:rest*` matches a single segment, so deeper workspace paths need their own entry. */}
+          <Route path="/developer/advertising/:rest*" component={DeveloperRouteBoundary} />
           <Route path="/developer/:rest*" component={DeveloperRouteBoundary} />
 
           {/* Developer Brand Directory (public) */}

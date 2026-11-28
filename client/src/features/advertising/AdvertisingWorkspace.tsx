@@ -91,6 +91,7 @@ export function CatalogueCard({
           <p className="mb-2 text-xs font-medium text-muted-foreground">Preview (sample content)</p>
           <LocationBillboard
             testId="catalogue-preview"
+            preview
             placeName="Sample suburb"
             campaign={{
               id: 0,

@@ -223,6 +223,7 @@ export function AdvertCreativeEditor({
           {canPreview ? (
             <LocationBillboard
               testId={`advert-preview-${advert.id}`}
+              preview
               placeName={placeName}
               campaign={{
                 id: advert.id,

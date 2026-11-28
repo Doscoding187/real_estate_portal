@@ -24,6 +24,8 @@ interface LocationBillboardProps {
   campaign?: LocationBillboardCampaign | null;
   placeName: string;
   testId?: string;
+  /** Inert sample: no link is rendered, so nothing can reach the click endpoint. */
+  preview?: boolean;
 }
 
 /** Defensive only: the server owns the destination and builds this path. */
@@ -36,15 +38,38 @@ export function isBillboardClickHref(value: string | null | undefined): value is
   );
 }
 
+/** The sponsored link, or an inert span (no href) in preview mode. */
+function Anchor({
+  preview,
+  href,
+  children,
+  ...rest
+}: {
+  preview: boolean;
+  href: string;
+  children: React.ReactNode;
+  className?: string;
+  'aria-label'?: string;
+  'data-testid'?: string;
+}) {
+  if (preview) return <span {...rest}>{children}</span>;
+  return (
+    <a href={href} target="_blank" rel="sponsored noopener noreferrer" {...rest}>
+      {children}
+    </a>
+  );
+}
+
 export function LocationBillboard({
   campaign,
   placeName,
   testId = 'location-billboard',
+  preview = false,
 }: LocationBillboardProps) {
   if (!campaign) return null;
   const advertiser = campaign.advertiserName?.trim();
   const imageUrl = campaign.imageUrl?.trim();
-  if (!advertiser || !isBillboardClickHref(campaign.clickHref)) return null;
+  if (!advertiser || (!preview && !isBillboardClickHref(campaign.clickHref))) return null;
   if (campaign.creativeType === 'artwork' && !imageUrl) return null;
 
   const href = campaign.clickHref;
@@ -65,11 +90,10 @@ export function LocationBillboard({
         data-commercial-surface="sponsored"
         data-testid={testId}
       >
-        <a
+        <Anchor
+          preview={preview}
           className="location-billboard__artwork-link"
           href={href}
-          target="_blank"
-          rel="sponsored noopener noreferrer"
           aria-label={`${label}: ${advertiser}`}
           data-testid={`${testId}-cta`}
         >
@@ -82,7 +106,7 @@ export function LocationBillboard({
             loading="lazy"
             decoding="async"
           />
-        </a>
+        </Anchor>
         {disclosure}
       </section>
     );
@@ -118,16 +142,15 @@ export function LocationBillboard({
         <p className="location-billboard__brand">{advertiser}</p>
         <h2 className="location-billboard__headline">{headline}</h2>
         {campaign.body ? <p className="location-billboard__body">{campaign.body}</p> : null}
-        <a
+        <Anchor
+          preview={preview}
           className="location-billboard__cta"
           href={href}
-          target="_blank"
-          rel="sponsored noopener noreferrer"
           data-testid={`${testId}-cta`}
         >
           {campaign.ctaLabel?.trim() || 'Discover more'}
           <ArrowRight size={17} aria-hidden="true" />
-        </a>
+        </Anchor>
       </div>
       {disclosure}
     </section>
