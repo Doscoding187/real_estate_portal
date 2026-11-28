@@ -1,5 +1,5 @@
 import { TRPCError } from '@trpc/server';
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, like, or, sql } from 'drizzle-orm';
 import {
   agencies,
   agents,
@@ -1488,8 +1488,14 @@ export async function listMyCampaigns(input: {
     for (const item of pending) pendingInvoiceIds.add(Number(item.invoiceId));
   }
 
+  const cancelReasons = await loadCancellationReasons(
+    db,
+    rows.filter(row => row.campaign.status === 'cancelled').map(row => Number(row.campaign.id)),
+  );
+
   return rows.map(row => ({
     ...projectCampaignRow(row, now),
+    cancelReason: cancelReasons.get(Number(row.campaign.id)) ?? null,
     placeName: placeNames.get(row.campaign.canonicalPlaceId) ?? null,
     proofPending: row.invoice ? pendingInvoiceIds.has(Number(row.invoice.id)) : false,
   }));
@@ -1907,4 +1913,153 @@ export async function submitAdvertisingCreative(input: {
       if (campaign.status === 'draft') fail('CONFLICT', 'Book this placement first.');
     },
   });
+}
+
+const BOOKABLE_PLACES_LIMIT = 50;
+
+/** Enabled, priced slots an owner can book, optionally filtered by place name. */
+export async function getBookablePlaces(input: { query?: string }) {
+  requireAdvertisingOn();
+  const db = await requireDb();
+  const slots = await db
+    .select({
+      canonicalPlaceId: locationBillboardSlots.canonicalPlaceId,
+      priceMinor: locationBillboardSlots.priceMinor,
+      currency: locationBillboardSlots.currency,
+      searchScope: place.searchScope,
+    })
+    .from(locationBillboardSlots)
+    .innerJoin(place, eq(place.placeId, locationBillboardSlots.canonicalPlaceId))
+    .where(
+      and(
+        eq(locationBillboardSlots.status, 'enabled'),
+        sql`${locationBillboardSlots.priceMinor} > 0`,
+      ),
+    )
+    .orderBy(asc(locationBillboardSlots.canonicalPlaceId))
+    .limit(1000);
+  if (slots.length === 0) return [];
+  const labels = new Map<string, string>();
+  try {
+    const projection = await loadCanonicalPlaceSearchProjection(undefined, {
+      placeIds: slots.map(slot => String(slot.canonicalPlaceId)),
+    });
+    for (const slot of slots) {
+      const label = projection.labels.get(String(slot.canonicalPlaceId))?.label;
+      if (label) labels.set(String(slot.canonicalPlaceId), label);
+    }
+  } catch (error) {
+    console.error('[Billboard] Bookable place name lookup failed', {
+      message: error instanceof Error ? error.message : 'unknown',
+    });
+  }
+  const needle = (input.query ?? '').trim().toLowerCase();
+  return slots
+    .flatMap(slot => {
+      const name = labels.get(String(slot.canonicalPlaceId));
+      if (!name) return []; // never show a bare place id
+      if (needle && !name.toLowerCase().includes(needle)) return [];
+      return [
+        {
+          canonicalPlaceId: String(slot.canonicalPlaceId),
+          placeName: name,
+          tier: locationBillboardTierForScope(slot.searchScope),
+          priceCents: Number(slot.priceMinor),
+          currency: slot.currency,
+        },
+      ];
+    })
+    .slice(0, BOOKABLE_PLACES_LIMIT);
+}
+
+export type CancellationReason = 'hold_expired' | 'cancelled_by_advertiser' | 'cancelled_by_admin';
+
+const CANCEL_ACTION_REASON: Record<string, CancellationReason> = {
+  'location_billboard.hold_expired': 'hold_expired',
+  'location_billboard.booking_cancelled_by_owner': 'cancelled_by_advertiser',
+  'location_billboard.campaign_cancelled': 'cancelled_by_admin',
+};
+
+/**
+ * Why a campaign was cancelled, read from the audit action each cancel path
+ * already writes (there is no reason column; no migration needed).
+ */
+async function loadCancellationReasons(
+  db: Awaited<ReturnType<typeof requireDb>>,
+  campaignIds: number[],
+) {
+  const reasons = new Map<number, CancellationReason>();
+  if (campaignIds.length === 0) return reasons;
+  const rows = await db
+    .select({
+      targetId: managerialAuditLogs.targetId,
+      action: managerialAuditLogs.action,
+    })
+    .from(managerialAuditLogs)
+    .where(
+      and(
+        eq(managerialAuditLogs.targetType, 'location_billboard_campaign'),
+        inArray(managerialAuditLogs.targetId, campaignIds),
+        inArray(managerialAuditLogs.action, Object.keys(CANCEL_ACTION_REASON)),
+      ),
+    )
+    .orderBy(asc(managerialAuditLogs.id));
+  // The last cancel audit row for a campaign wins.
+  for (const row of rows) {
+    const reason = CANCEL_ACTION_REASON[String(row.action)];
+    if (reason) reasons.set(Number(row.targetId), reason);
+  }
+  return reasons;
+}
+
+/** Admin typeahead: id and display name for agencies, agents or developer organisations. */
+export async function searchAdvertiserOwners(input: {
+  actor: Actor;
+  kind: 'agency' | 'agent' | 'developer';
+  query: string;
+}) {
+  assertOperator(input.actor);
+  const db = await requireDb();
+  const query = input.query.trim();
+  if (query.length < 2) return [];
+  const pattern = `%${query.replace(/[\\%_]/g, match => `\\${match}`)}%`;
+  if (input.kind === 'agency') {
+    const rows = await db
+      .select({ id: agencies.id, name: agencies.name })
+      .from(agencies)
+      .where(like(agencies.name, pattern))
+      .orderBy(asc(agencies.name))
+      .limit(20);
+    return rows.map(row => ({ id: Number(row.id), name: String(row.name) }));
+  }
+  if (input.kind === 'agent') {
+    const rows = await db
+      .select({
+        id: agents.id,
+        firstName: agents.firstName,
+        lastName: agents.lastName,
+        displayName: agents.displayName,
+      })
+      .from(agents)
+      .where(
+        or(
+          like(agents.displayName, pattern),
+          like(agents.firstName, pattern),
+          like(agents.lastName, pattern),
+        ),
+      )
+      .orderBy(asc(agents.id))
+      .limit(20);
+    return rows.map(row => ({
+      id: Number(row.id),
+      name: row.displayName || `${row.firstName} ${row.lastName}`.trim(),
+    }));
+  }
+  const rows = await db
+    .select({ id: developerOrganisations.id, name: developerOrganisations.name })
+    .from(developerOrganisations)
+    .where(like(developerOrganisations.name, pattern))
+    .orderBy(asc(developerOrganisations.name))
+    .limit(20);
+  return rows.map(row => ({ id: Number(row.id), name: String(row.name) }));
 }

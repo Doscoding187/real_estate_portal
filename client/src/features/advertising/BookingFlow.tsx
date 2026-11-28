@@ -3,10 +3,7 @@ import { Link } from 'wouter';
 import { toast } from 'sonner';
 import { trpc, type RouterOutputs } from '@/lib/trpc';
 import { Button } from '@/components/ui/button';
-import {
-  CanonicalPlaceSelector,
-  type CanonicalPlaceSelection,
-} from '@/components/location/CanonicalPlaceSelector';
+import { Input } from '@/components/ui/input';
 import { AvailabilityCalendar } from './AvailabilityCalendar';
 import { PaymentPanel } from './PaymentPanel';
 import {
@@ -57,11 +54,15 @@ export function BookingFlow({
 }) {
   const utils = trpc.useUtils();
   const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [place, setPlace] = useState<CanonicalPlaceSelection | null>(null);
+  const [place, setPlace] = useState<{ canonicalPlaceId: string; label: string } | null>(null);
+  const [search, setSearch] = useState('');
+  const bookable = trpc.locationBillboard.workspace.bookablePlaces.useQuery(
+    { query: search.trim() || undefined },
+    { retry: false },
+  );
   const [startDay, setStartDay] = useState<string | null>(null);
   const [result, setResult] = useState<BookResult | null>(null);
 
-  // Availability errors (NOT_FOUND) mean the place has no enabled, priced slot.
   const availability = trpc.locationBillboard.workspace.availability.useQuery(
     { canonicalPlaceId: place?.canonicalPlaceId ?? '' },
     { enabled: Boolean(place), retry: false },
@@ -111,18 +112,54 @@ export function BookingFlow({
 
       {step === 1 ? (
         <div className="space-y-4">
-          <CanonicalPlaceSelector
-            value={place}
-            onChange={next => {
-              setPlace(next);
-              setStartDay(null);
-            }}
-            purpose="search"
-            label="Which area do you want to advertise in?"
-            placeholder="Search a suburb, city or province"
-            hint="Only areas that are open for booking can be booked."
-            clearable
-          />
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-medium">Which area do you want to advertise in?</span>
+            <Input
+              value={search}
+              maxLength={100}
+              placeholder="Search areas open for booking"
+              onChange={event => {
+                setSearch(event.target.value);
+                setPlace(null);
+                setStartDay(null);
+              }}
+            />
+          </label>
+          {bookable.isLoading ? (
+            <p className="text-sm text-muted-foreground">Loading areas…</p>
+          ) : bookable.data?.length ? (
+            <ul className="grid gap-2 sm:grid-cols-2" data-testid="bookable-places">
+              {bookable.data.map(option => (
+                <li key={option.canonicalPlaceId}>
+                  <button
+                    type="button"
+                    aria-pressed={place?.canonicalPlaceId === option.canonicalPlaceId}
+                    className={`w-full rounded-lg border p-3 text-left text-sm hover:bg-accent ${
+                      place?.canonicalPlaceId === option.canonicalPlaceId
+                        ? 'border-[var(--primary)] bg-accent'
+                        : ''
+                    }`}
+                    onClick={() => {
+                      setPlace({
+                        canonicalPlaceId: option.canonicalPlaceId,
+                        label: option.placeName,
+                      });
+                      setStartDay(null);
+                    }}
+                  >
+                    <span className="block font-medium">{option.placeName}</span>
+                    <span className="block text-muted-foreground">
+                      {formatRand(option.priceCents)} / 30 days
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="rounded-md border p-3 text-sm" data-testid="no-bookable-places">
+              Not available for booking yet
+            </p>
+          )}
           {place && availability.isLoading ? (
             <p className="text-sm text-muted-foreground">Checking availability…</p>
           ) : null}

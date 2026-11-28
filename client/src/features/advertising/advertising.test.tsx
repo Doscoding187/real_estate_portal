@@ -6,6 +6,7 @@ const state = vi.hoisted(() => ({
   contexts: [] as unknown[],
   adverts: [] as unknown[],
   availability: { data: undefined as unknown, isError: false, isLoading: false },
+  bookable: [] as unknown[],
   bookResult: undefined as unknown,
   bookInput: undefined as unknown,
   getAdvert: undefined as unknown,
@@ -14,24 +15,6 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
-vi.mock('@/components/location/CanonicalPlaceSelector', () => ({
-  CanonicalPlaceSelector: ({ onChange }: { onChange: (value: unknown) => void }) => (
-    <button
-      type="button"
-      onClick={() =>
-        onChange({
-          canonicalPlaceId: 'pl-place-01-aaaaaaaaaaaaaaaaaaaaaaaa',
-          label: 'Sandton',
-          placeType: 'suburb',
-          scope: 'locality',
-          administrativeContext: 'Gauteng',
-        })
-      }
-    >
-      Pick Sandton
-    </button>
-  ),
-}));
 vi.mock('@/lib/trpc', () => ({
   trpc: {
     useUtils: () => ({
@@ -46,6 +29,7 @@ vi.mock('@/lib/trpc', () => ({
         context: { useQuery: () => ({ data: { contexts: state.contexts }, isLoading: false }) },
         catalogue: { useQuery: () => ({ data: state.catalogue, isLoading: false }) },
         availability: { useQuery: () => state.availability },
+        bookablePlaces: { useQuery: () => ({ data: state.bookable, isLoading: false }) },
         myAdverts: { useQuery: () => ({ data: state.adverts, isLoading: false, isError: false }) },
         getAdvert: {
           useQuery: () => ({ data: state.getAdvert, isLoading: false, isError: false }),
@@ -150,6 +134,7 @@ beforeEach(() => {
     },
   ];
   state.adverts = [];
+  state.bookable = [];
   state.availability = { data: undefined, isError: false, isLoading: false };
   state.bookResult = undefined;
   state.bookInput = undefined;
@@ -238,10 +223,11 @@ describe('calendar', () => {
 
 describe('book flow', () => {
   it('shows "Not available for booking yet" for a place without an enabled slot', () => {
-    state.availability = { data: undefined, isError: true, isLoading: false };
+    state.bookable = [];
     render(<BookingFlow base="/agent/advertising" ownerContext={{ kind: 'agent', ownerId: 5 }} />);
-    fireEvent.click(screen.getByText('Pick Sandton'));
-    expect(screen.getByTestId('not-available')).toHaveTextContent('Not available for booking yet');
+    expect(screen.getByTestId('no-bookable-places')).toHaveTextContent(
+      'Not available for booking yet',
+    );
     expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();
   });
 
@@ -262,8 +248,17 @@ describe('book flow', () => {
       isLoading: false,
     };
     state.bookResult = { campaign: advert(), bankDetails: BANK };
+    state.bookable = [
+      {
+        canonicalPlaceId: PLACE,
+        placeName: 'Sandton',
+        tier: 'suburb',
+        priceCents: 450000,
+        currency: 'ZAR',
+      },
+    ];
     render(<BookingFlow base="/agent/advertising" ownerContext={{ kind: 'agent', ownerId: 5 }} />);
-    fireEvent.click(screen.getByText('Pick Sandton'));
+    fireEvent.click(within(screen.getByTestId('bookable-places')).getByRole('button'));
     expect(screen.getByTestId('area-price')).toHaveTextContent('R4,500');
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     expect(screen.getByTestId('date-price')).toHaveTextContent('R4,500');
@@ -370,16 +365,16 @@ describe('timeline', () => {
       bookingSource: 'self_serve',
       invoice: { status: 'issued' },
     };
-    const owner = buildAdvertTimeline(
-      { ...cancelled, holdExpiresAt: '2030-02-20 00:00:00' },
-      new Date('2030-02-01T00:00:00Z'),
-    );
-    expect(owner.at(-1)).toMatchObject({ label: 'Cancelled', state: 'failed' });
-    const expired = buildAdvertTimeline(
-      { ...cancelled, holdExpiresAt: '2030-02-20 00:00:00' },
-      new Date('2030-02-25T00:00:00Z'),
-    );
-    expect(expired.at(-1)).toMatchObject({ label: 'Hold expired', state: 'failed' });
+    const last = (
+      cancelReason: 'hold_expired' | 'cancelled_by_advertiser' | 'cancelled_by_admin' | null,
+    ) => buildAdvertTimeline({ ...cancelled, cancelReason }).at(-1);
+    expect(last('cancelled_by_advertiser')).toMatchObject({
+      label: 'Cancelled by you',
+      state: 'failed',
+    });
+    expect(last('cancelled_by_admin')).toMatchObject({ label: 'Cancelled by Listify' });
+    expect(last('hold_expired')).toMatchObject({ label: 'Hold expired', state: 'failed' });
+    expect(last(null)).toMatchObject({ label: 'Cancelled' });
   });
 
   it('renders the steps', () => {

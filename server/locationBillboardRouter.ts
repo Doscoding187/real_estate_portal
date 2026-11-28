@@ -10,6 +10,8 @@ import {
   cancelAdvertisingBooking,
   getAdvertisingAvailability,
   getAdvertisingCatalogue,
+  getBookablePlaces,
+  searchAdvertiserOwners,
   getAdvertisingWorkspaceContext,
   submitAdvertisingCreative,
   approveAdvertiser,
@@ -85,6 +87,9 @@ const admin = router({
   listAdvertisers: superAdminProcedure.query(({ ctx }) =>
     listAdvertisers({ actor: requireUser(ctx) }),
   ),
+  searchOwners: superAdminProcedure
+    .input(z.object({ kind: z.enum(OWNER_KINDS), query: z.string().max(100) }).strict())
+    .query(({ ctx, input }) => searchAdvertiserOwners({ actor: requireUser(ctx), ...input })),
   createAdvertiser: superAdminProcedure
     .input(
       z
@@ -256,6 +261,14 @@ const workspace = router({
     getAdvertisingWorkspaceContext({ user: requireUser(ctx) }),
   ),
   catalogue: protectedProcedure.query(() => getAdvertisingCatalogue()),
+  bookablePlaces: protectedProcedure
+    .input(
+      z
+        .object({ query: z.string().max(100).optional() })
+        .strict()
+        .optional(),
+    )
+    .query(({ input }) => getBookablePlaces({ query: input?.query })),
   availability: protectedProcedure
     .input(z.object({ canonicalPlaceId: placeId, from: isoDate.optional() }).strict())
     .query(({ input }) => getAdvertisingAvailability(input)),

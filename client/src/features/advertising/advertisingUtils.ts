@@ -95,6 +95,7 @@ export type AdvertForTimeline = {
   creativeStatus: string;
   bookingSource?: string | null;
   holdExpiresAt?: string | Date | null;
+  cancelReason?: 'hold_expired' | 'cancelled_by_advertiser' | 'cancelled_by_admin' | null;
   invoice: { status: string } | null;
 };
 
@@ -111,13 +112,15 @@ export function buildAdvertTimeline(
   const live = advert.effectiveStatus === 'active' || advert.effectiveStatus === 'paused';
   const ended = advert.effectiveStatus === 'ended';
   const cancelled = advert.status === 'cancelled';
-  const hold = parseDbUtc(advert.holdExpiresAt ?? null);
-  const holdExpired =
-    cancelled &&
-    advert.bookingSource === 'self_serve' &&
-    !paid &&
-    hold !== null &&
-    hold.getTime() <= now.getTime();
+  void now;
+  // The server records why a booking was cancelled; no inference.
+  const holdExpired = cancelled && advert.cancelReason === 'hold_expired';
+  const cancelLabel =
+    advert.cancelReason === 'cancelled_by_admin'
+      ? 'Cancelled by Listify'
+      : advert.cancelReason === 'cancelled_by_advertiser'
+        ? 'Cancelled by you'
+        : 'Cancelled';
 
   const steps: TimelineStep[] = [
     { key: 'booked', label: 'Booked', state: 'done' },
@@ -152,7 +155,7 @@ export function buildAdvertTimeline(
   if (cancelled) {
     steps.push({
       key: 'cancelled',
-      label: holdExpired ? 'Hold expired' : 'Cancelled',
+      label: holdExpired ? 'Hold expired' : cancelLabel,
       state: 'failed',
     });
   } else {

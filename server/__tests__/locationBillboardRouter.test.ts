@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   quoteCampaign: vi.fn(async () => ({ id: 1, status: 'quoted' })),
   bookAdvertising: vi.fn(),
   getAdvertisingWorkspaceContext: vi.fn(),
+  getBookablePlaces: vi.fn(),
+  searchAdvertiserOwners: vi.fn(),
 }));
 
 vi.mock('../services/locationBillboardService', async importOriginal => {
@@ -21,6 +23,8 @@ vi.mock('../services/locationBillboardService', async importOriginal => {
     quoteCampaign: mocks.quoteCampaign,
     bookAdvertising: mocks.bookAdvertising,
     getAdvertisingWorkspaceContext: mocks.getAdvertisingWorkspaceContext,
+    getBookablePlaces: mocks.getBookablePlaces,
+    searchAdvertiserOwners: mocks.searchAdvertiserOwners,
   };
 });
 
@@ -119,6 +123,38 @@ describe('locationBillboard.mine', () => {
         userId: 8,
       } as any),
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+  });
+});
+
+describe('locationBillboard bookablePlaces and searchOwners', () => {
+  it('bookablePlaces needs a signed-in user and passes the query through', async () => {
+    mocks.getBookablePlaces.mockResolvedValue([]);
+    await expect(
+      callerFor(null).locationBillboard.workspace.bookablePlaces({ query: 'sand' }),
+    ).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+    await callerFor({ id: 5, role: 'agent' }).locationBillboard.workspace.bookablePlaces({
+      query: 'sand',
+    });
+    expect(mocks.getBookablePlaces).toHaveBeenCalledWith({ query: 'sand' });
+  });
+
+  it('searchOwners is super admin only and sends the session user as actor', async () => {
+    mocks.searchAdvertiserOwners.mockResolvedValue([{ id: 3, name: 'Acme' }]);
+    await expect(
+      callerFor({ id: 5, role: 'agency_admin' }).locationBillboard.admin.searchOwners({
+        kind: 'agency',
+        query: 'ac',
+      }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(mocks.searchAdvertiserOwners).not.toHaveBeenCalled();
+    const out = await callerFor({
+      id: 1,
+      role: 'super_admin',
+    }).locationBillboard.admin.searchOwners({ kind: 'agency', query: 'ac' });
+    expect(out).toEqual([{ id: 3, name: 'Acme' }]);
+    expect(mocks.searchAdvertiserOwners).toHaveBeenCalledWith(
+      expect.objectContaining({ actor: expect.objectContaining({ id: 1 }), kind: 'agency' }),
+    );
   });
 });
 

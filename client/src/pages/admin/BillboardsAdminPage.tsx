@@ -140,6 +140,11 @@ function AdvertisersTab({ advertisers }: { advertisers: Advertiser[] }) {
       await done.onSuccess();
     },
   });
+  const [ownerQuery, setOwnerQuery] = useState('');
+  const owners = trpc.locationBillboard.admin.searchOwners.useQuery(
+    { kind: ownerKind, query: ownerQuery.trim() },
+    { enabled: ownerQuery.trim().length >= 2 && !ownerId },
+  );
   const ownerIdNumber = Number(ownerId);
   const approve = trpc.locationBillboard.admin.approveAdvertiser.useMutation(done);
   const suspend = trpc.locationBillboard.admin.suspendAdvertiser.useMutation(done);
@@ -158,21 +163,52 @@ function AdvertisersTab({ advertisers }: { advertisers: Advertiser[] }) {
           <select
             className={selectClass}
             value={ownerKind}
-            onChange={e => setOwnerKind(e.target.value as 'agency' | 'agent' | 'developer')}
+            onChange={e => {
+              setOwnerKind(e.target.value as 'agency' | 'agent' | 'developer');
+              setOwnerId('');
+              setOwnerQuery('');
+            }}
           >
             <option value="agency">Agency</option>
             <option value="agent">Agent</option>
             <option value="developer">Developer organisation</option>
           </select>
         </Field>
-        <Field label="Owner id (agency, agent or organisation id)">
-          <Input
-            inputMode="numeric"
-            value={ownerId}
-            onChange={e => setOwnerId(e.target.value)}
-            required
-          />
-        </Field>
+        <div className="md:col-span-2">
+          <Field label="Find the owner by name">
+            <Input
+              value={ownerQuery}
+              placeholder="Type at least 2 letters"
+              onChange={e => {
+                setOwnerQuery(e.target.value);
+                setOwnerId('');
+              }}
+              className={inputClass}
+            />
+          </Field>
+          {ownerId ? (
+            <p className="mt-1 text-sm" data-testid="owner-selected">
+              Selected: {ownerQuery} (#{ownerId})
+            </p>
+          ) : owners.data?.length ? (
+            <ul className="mt-1 rounded-md border bg-background" data-testid="owner-results">
+              {owners.data.map(owner => (
+                <li key={owner.id}>
+                  <button
+                    type="button"
+                    className="w-full px-3 py-1.5 text-left text-sm hover:bg-accent"
+                    onClick={() => {
+                      setOwnerId(String(owner.id));
+                      setOwnerQuery(owner.name);
+                    }}
+                  >
+                    {owner.name} <span className="text-xs text-muted-foreground">#{owner.id}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
         <div className="flex items-end">
           <Button
             type="submit"
