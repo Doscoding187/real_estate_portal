@@ -260,6 +260,8 @@ export function getCommercialActivationStatus(environment: RuntimeEnvironment = 
     enabled: config.enabled,
     enabledProductKeys: config.enabledProductKeys,
     productAvailability,
+    // Separate product: never part of Launch Access productAvailability.
+    locationBillboardEnabled: isLocationBillboardEnabled(environment),
     salesPaused: config.salesPaused,
   };
 }

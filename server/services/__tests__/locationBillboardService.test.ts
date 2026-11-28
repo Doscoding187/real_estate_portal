@@ -16,6 +16,13 @@ vi.mock('../../db', () => ({
     return harness.db;
   },
 }));
+const placeProjection = vi.hoisted(() => ({ labels: new Map<string, { label: string }>() }));
+vi.mock('../canonicalPlaceSearchService', () => ({
+  loadCanonicalPlaceSearchProjection: async () => ({
+    labels: placeProjection.labels,
+    executions: new Map(),
+  }),
+}));
 vi.mock('../commercialActivationPolicy', () => ({
   isLocationBillboardEnabled: () => harness.enabled,
   requireLocationBillboardSalesOpen: () => undefined,
@@ -355,7 +362,12 @@ describe('lock conflict retry', () => {
   };
 
   it('retries the whole transaction once on a deadlock and then succeeds', async () => {
-    const real = fakeDb([[{ id: 3, status: 'approved' }], [{ canonicalPlaceId: PLACE }], [{ id: 77 }], []]).db;
+    const real = fakeDb([
+      [{ id: 3, status: 'approved' }],
+      [{ canonicalPlaceId: PLACE }],
+      [{ id: 77 }],
+      [],
+    ]).db;
     let calls = 0;
     harness.db = {
       ...real,
@@ -630,6 +642,22 @@ describe('advertiser access (IDOR)', () => {
     });
     harness.db = fakeDb([[advertiserA], [campaignRow(10, 3)]]).db;
     await expect(getMyCampaign({ userId: 7, campaignId: 10 })).resolves.toMatchObject({ id: 10 });
+  });
+
+  it('resolves the place name and flags a proof that is awaiting review', async () => {
+    placeProjection.labels = new Map([[PLACE, { label: 'Sandton' }]]);
+    const withInvoice = {
+      ...campaignRow(10, 3),
+      invoice: { id: 501, invoiceNumber: 'PLI-1', amountDue: 1, amountPaid: 0, status: 'issued' },
+    };
+    harness.db = fakeDb([[advertiserA], [withInvoice], [{ invoiceId: 501 }]]).db;
+    const pending = await listMyCampaigns({ userId: 7 });
+    expect(pending[0]).toMatchObject({ placeName: 'Sandton', proofPending: true });
+
+    placeProjection.labels = new Map();
+    harness.db = fakeDb([[advertiserA], [withInvoice], []]).db;
+    const none = await listMyCampaigns({ userId: 7 });
+    expect(none[0]).toMatchObject({ placeName: null, proofPending: false });
   });
 
   it('a suspended or rejected advertiser sees nothing', async () => {

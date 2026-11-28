@@ -80,7 +80,11 @@ function PaymentPanel({ campaign }: { campaign: MyCampaign }) {
       {bank?.configurationMessage ? (
         <p className="text-xs text-amber-700">{bank.configurationMessage}</p>
       ) : null}
-      {canSubmit ? (
+      {campaign.proofPending ? (
+        <p className="font-medium" data-testid={`proof-received-${campaign.id}`}>
+          Proof received. Finance is reviewing it.
+        </p>
+      ) : canSubmit ? (
         <form className="space-y-2" onSubmit={onSubmit}>
           <p className="font-medium">Upload proof of payment</p>
           <Input
@@ -146,7 +150,7 @@ export default function BillboardCampaignsPage() {
                 <div className="flex flex-wrap items-center gap-3">
                   <div className="flex-1">
                     <p className="font-medium">
-                      {campaign.advertiserName} · {campaign.canonicalPlaceId}
+                      {campaign.advertiserName} · {campaign.placeName ?? 'Unnamed place'}
                     </p>
                     <p className="text-sm text-muted-foreground">
                       {String(campaign.startsAt)} to {String(campaign.endsAt)} (UTC)

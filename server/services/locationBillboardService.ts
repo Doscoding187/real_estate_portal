@@ -12,6 +12,7 @@ import {
   users,
 } from '../../drizzle/schema';
 import { getDb } from '../db';
+import { loadCanonicalPlaceSearchProjection } from './canonicalPlaceSearchService';
 import { PLACE_ID_REGEX } from '../../shared/placeAuthority';
 import { validateBillboardCtaUrl } from '../../shared/locationBillboardCta';
 import {
@@ -1222,7 +1223,46 @@ export async function listMyCampaigns(input: { userId: number; now?: Date }) {
     )
     .orderBy(desc(locationBillboardCampaigns.id));
   const now = input.now ?? new Date();
-  return rows.map(row => projectCampaignRow(row, now));
+
+  // Place names: the same canonical search projection the place search uses.
+  // A lookup failure leaves the name null (the page falls back to no name).
+  const placeNames = new Map<string, string>();
+  const placeIds = [...new Set(rows.map(row => row.campaign.canonicalPlaceId))];
+  if (placeIds.length) {
+    try {
+      const projection = await loadCanonicalPlaceSearchProjection(undefined, { placeIds });
+      for (const placeId of placeIds) {
+        const label = projection.labels.get(placeId)?.label;
+        if (label) placeNames.set(placeId, label);
+      }
+    } catch (error) {
+      console.error('[Billboard] Place name lookup failed', {
+        message: error instanceof Error ? error.message : 'unknown',
+      });
+    }
+  }
+
+  // A proof already awaiting finance review (submitted or under review).
+  const invoiceIds = rows.flatMap(row => (row.invoice ? [row.invoice.id] : []));
+  const pendingInvoiceIds = new Set<number>();
+  if (invoiceIds.length) {
+    const pending = await db
+      .select({ invoiceId: billingPayments.invoiceId })
+      .from(billingPayments)
+      .where(
+        and(
+          inArray(billingPayments.invoiceId, invoiceIds),
+          inArray(billingPayments.state, ['submitted', 'under_review']),
+        ),
+      );
+    for (const item of pending) pendingInvoiceIds.add(Number(item.invoiceId));
+  }
+
+  return rows.map(row => ({
+    ...projectCampaignRow(row, now),
+    placeName: placeNames.get(row.campaign.canonicalPlaceId) ?? null,
+    proofPending: row.invoice ? pendingInvoiceIds.has(Number(row.invoice.id)) : false,
+  }));
 }
 
 export async function getMyCampaign(input: { userId: number; campaignId: number; now?: Date }) {

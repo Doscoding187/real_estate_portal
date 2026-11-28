@@ -367,6 +367,14 @@ describe('commercial activation containment', () => {
       ).toThrow(/./);
     });
 
+    it('reports locationBillboardEnabled in the public status, separate from Launch Access', () => {
+      expect(getCommercialActivationStatus({})).toMatchObject({ locationBillboardEnabled: false });
+      const env = { ...base, PAID_MVP_ENABLED_PRODUCT_KEYS: 'location_billboard' };
+      const status = getCommercialActivationStatus(env);
+      expect(status.locationBillboardEnabled).toBe(true);
+      expect(Object.values(status.productAvailability).every(value => value === false)).toBe(true);
+    });
+
     it('accepts the three Launch Access keys with or without location_billboard', () => {
       const without = { ...base, PAID_MVP_ENABLED_PRODUCT_KEYS: three };
       const withBillboard = { ...base, PAID_MVP_ENABLED_PRODUCT_KEYS: `${three},location_billboard` };
