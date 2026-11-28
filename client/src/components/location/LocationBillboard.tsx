@@ -93,8 +93,11 @@ export function LocationBillboard({
 
   return (
     <section
-      className="location-billboard location-billboard--structured"
+      className={`location-billboard location-billboard--structured${
+        imageUrl ? '' : ' location-billboard--text-only'
+      }`}
       aria-label={`${label} advertisement for ${placeName}`}
+      data-layout={imageUrl ? 'with-image' : 'text-only'}
       data-commercial-surface="sponsored"
       data-testid={testId}
     >

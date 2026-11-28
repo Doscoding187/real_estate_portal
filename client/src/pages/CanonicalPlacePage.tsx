@@ -114,10 +114,6 @@ export default function CanonicalPlacePage() {
           }
         />
 
-        {isBroadPlace ? (
-          <LocationBillboardSlot canonicalPlaceId={place.placeId} placeName={place.label} />
-        ) : null}
-
         {isBroadPlace && guideMode ? (
           <section
             aria-labelledby="property-area-guide-title"
@@ -175,6 +171,11 @@ export default function CanonicalPlacePage() {
               </div>
             )}
           </section>
+        ) : null}
+
+        {/* After the first data section (the area guide), not at the bottom. */}
+        {isBroadPlace ? (
+          <LocationBillboardSlot canonicalPlaceId={place.placeId} placeName={place.label} />
         ) : null}
 
         {isBroadPlace ? (

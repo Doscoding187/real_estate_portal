@@ -59,6 +59,23 @@ describe('LocationBillboard', () => {
     );
   });
 
+  it('uses a single text-only column with no image area when there is no image', () => {
+    const { container } = render(
+      <LocationBillboard campaign={{ ...structured, imageUrl: null }} placeName="Sandton" />,
+    );
+    const card = screen.getByTestId('location-billboard');
+    expect(card).toHaveAttribute('data-layout', 'text-only');
+    expect(card).toHaveClass('location-billboard--text-only');
+    expect(container.querySelector('.location-billboard__image-wrap')).toBeNull();
+    expect(container.querySelector('img')).toBeNull();
+    expect(screen.getByTestId('location-billboard-disclosure')).toBeVisible();
+  });
+
+  it('keeps the image layout when an image exists', () => {
+    render(<LocationBillboard campaign={structured} placeName="Sandton" />);
+    expect(screen.getByTestId('location-billboard')).toHaveAttribute('data-layout', 'with-image');
+  });
+
   it('renders artwork without a heading', () => {
     render(<LocationBillboard campaign={artwork} placeName="Sandton" />);
     expect(screen.queryByRole('heading')).not.toBeInTheDocument();

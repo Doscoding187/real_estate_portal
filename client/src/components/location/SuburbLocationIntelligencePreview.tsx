@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import {
   ArrowRight,
@@ -57,6 +57,8 @@ type Props = {
   developmentsHref?: string;
   faqs: Array<{ question: string; answer: string }>;
   searchLocation: LocationNode;
+  /** Rendered directly after the market snapshot section (the sponsored billboard slot). */
+  afterMarketSnapshot?: ReactNode;
 };
 
 const INTENT_OPTIONS: Array<{
@@ -114,6 +116,7 @@ export function SuburbLocationIntelligencePreview({
   developmentsHref,
   faqs,
   searchLocation,
+  afterMarketSnapshot,
 }: Props) {
   const { place, stats, neighbourhoods, nearbyMarkets } = guide;
   const suburbName = place.name;
@@ -534,6 +537,8 @@ export function SuburbLocationIntelligencePreview({
             Listify supply, not every home or demand in {suburbName}.
           </p>
         </section>
+
+        {afterMarketSnapshot}
 
         <section
           id="suburb-discovery-neighbourhoods"

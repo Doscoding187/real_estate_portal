@@ -160,11 +160,13 @@ export default function SuburbGuidePage({ place, indexable, fallback }: SuburbGu
         buyEnabled={isHomepageHeroJourneyEnabled('buy')}
         rentEnabled={isHomepageHeroJourneyEnabled('rent')}
         developmentsEnabled={isHomepageHeroJourneyEnabled('developments')}
-      />
-      <LocationBillboardSlot
-        canonicalPlaceId={guide.place.id}
-        placeName={guide.place.name}
-        className="suburb-guide-rail pb-12"
+        afterMarketSnapshot={
+          <LocationBillboardSlot
+            canonicalPlaceId={guide.place.id}
+            placeName={guide.place.name}
+            className="suburb-discovery-billboard"
+          />
+        }
       />
     </SuburbGuideShell>
   );

@@ -71,6 +71,24 @@
   grid-area: disclosure;
 }
 
+/* No image: a single column with a readable measure and no empty image area. */
+.location-billboard--text-only {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    'copy'
+    'disclosure';
+}
+
+.location-billboard--text-only .location-billboard__copy {
+  max-width: 60ch;
+  padding: clamp(1.4rem, 3vw, 2.2rem) clamp(1.4rem, 4vw, 2.6rem);
+}
+
+.location-billboard--text-only .location-billboard__headline,
+.location-billboard--text-only .location-billboard__body {
+  max-width: 60ch;
+}
+
 .location-billboard__image-wrap {
   grid-area: image;
   min-width: 0;
