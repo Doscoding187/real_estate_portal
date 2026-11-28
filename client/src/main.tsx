@@ -15,6 +15,7 @@ import { AuthProvider } from './contexts/AuthContext';
 import { getLoginUrl } from './const';
 import { queryClient } from './lib/queryClient';
 import { primeLandAvailability } from './lib/landRuntime';
+import { primeCommercialAvailability } from './lib/commercialRuntime';
 import './index.css';
 import './styles/reduced-motion.css';
 
@@ -245,8 +246,11 @@ const trpcClient = trpc.createClient({
 
 import { EnvironmentBadge } from './components/EnvironmentBadge';
 
-// Land availability is decided by the server (off unless the local preview opts in).
-void primeLandAvailability(() => trpcClient.landPublic.status.query()).then(() =>
+// Land and Commercial availability are decided by the server (off unless the local preview opts in).
+void Promise.all([
+  primeLandAvailability(() => trpcClient.landPublic.status.query()),
+  primeCommercialAvailability(() => trpcClient.commercial.status.query()),
+]).then(() =>
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <HelmetProvider>

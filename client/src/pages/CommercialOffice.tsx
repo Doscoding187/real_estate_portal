@@ -2,7 +2,6 @@ import { Link } from 'wouter';
 import { useEffect, useMemo, useState } from 'react';
 import { trpc } from '@/lib/trpc';
 import { CanonicalPlaceSelector, type CanonicalPlaceSelection } from '@/components/location/CanonicalPlaceSelector';
-import { COMMERCIAL_CANONICAL_ASSIGNMENT_BLOCKER } from '@shared/commercial-domain';
 import { isCanonicalPlaceId } from '@shared/placeAuthority';
 
 const PAGE_SIZE = 24;
@@ -119,7 +118,31 @@ export default function CommercialOffice() {
   );
   const [page, setPage] = useState(Number(handoffParams.get('page')) || 0);
 
-  const allSpaces: any[] = [];
+  const numberParam = (value: string) => (value.trim() ? Number(value) : undefined);
+  const searchInput = {
+    canonicalPlaceId: canonicalPlaceId || '',
+    useTypes: useTypes.length ? useTypes : undefined,
+    minAreaM2: numberParam(minAreaM2),
+    maxAreaM2: numberParam(maxAreaM2),
+    maxMonthlyBudgetMinor: budget ? Math.round(Number(budget) * 100) : undefined,
+    availability: availability || undefined,
+    pricingMode: pricingMode || undefined,
+    fitOutCondition: fitOutCondition || undefined,
+    minParkingBays: numberParam(minParkingBays),
+    minEavesHeightM: numberParam(minEavesHeightM),
+    minPowerCapacityKva: numberParam(minPowerCapacityKva),
+    minLoadingDocks: numberParam(minLoadingDocks),
+    yardHardstand: yardHardstand || undefined,
+    extractionCapability: extractionCapability || undefined,
+    backupPower: backupPower || undefined,
+    backupWater: backupWater || undefined,
+    fibreConnectivity: fibreConnectivity || undefined,
+  };
+  // The server requires a canonical Place; no Place chosen means no search.
+  const results = trpc.commercial.search.useQuery(searchInput as any, {
+    enabled: !unsupportedLocationScope && Boolean(canonicalPlaceId),
+  });
+  const allSpaces: any[] = results.data || [];
   const totalResults = allSpaces.length;
   const pageCount = Math.max(1, Math.ceil(totalResults / PAGE_SIZE));
   const safePage = Math.min(page, pageCount - 1);
@@ -206,9 +229,6 @@ export default function CommercialOffice() {
         </p>
       ) : null}
 
-      <p role="status" className="rounded border border-sky-200 bg-sky-50 p-3 text-sm text-sky-950">
-        {COMMERCIAL_CANONICAL_ASSIGNMENT_BLOCKER}
-      </p>
 
       <section className="space-y-4 rounded border bg-slate-50 p-4" aria-label="Commercial filters">
         <div className="grid gap-3 md:grid-cols-4">
@@ -531,6 +551,20 @@ export default function CommercialOffice() {
           );
         })}
       </section>
+
+      {results.isError ? (
+        <p role="alert" className="rounded border border-rose-200 bg-rose-50 p-3 text-rose-900">
+          Commercial search is temporarily unavailable. Please try again.
+        </p>
+      ) : null}
+
+      {!canonicalPlaceId && !unsupportedLocationScope ? (
+        <p>Choose a city or suburb to see published Commercial spaces.</p>
+      ) : null}
+
+      {canonicalPlaceId && !unsupportedLocationScope && !results.isLoading && !results.isError && totalResults === 0 ? (
+        <p>No published Commercial spaces match these requirements.</p>
+      ) : null}
 
       {totalResults > PAGE_SIZE ? (
         <nav

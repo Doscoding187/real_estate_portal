@@ -16,9 +16,12 @@ import {
 import { getDb } from '../db';
 import { isLandVerticalAvailable } from '../../shared/landLaunchPolicy';
 import { excludeLandFromGenericListingWorkflow } from './landLaunchContainmentService';
+import { excludeCommercialFromGenericListingWorkflow } from './commercialWorkflowContainment';
+import { isCommercialVerticalAvailable } from '../../shared/commercialLaunchPolicy';
 import '../_core/landRuntime';
+import '../_core/commercialRuntime';
 
-export type AdminInboxKind = 'payment' | 'listing' | 'land' | 'development' | 'agent';
+export type AdminInboxKind = 'payment' | 'listing' | 'land' | 'commercial' | 'development' | 'agent';
 
 export type AdminInboxItem = {
   id: string;
@@ -125,7 +128,13 @@ export async function loadAdminInbox(): Promise<AdminInboxResult> {
       db
         .select({ count: sql<number>`COUNT(*)` })
         .from(listings)
-        .where(and(eq(listings.status, 'pending_review'), excludeLandFromGenericListingWorkflow())),
+        .where(
+          and(
+            eq(listings.status, 'pending_review'),
+            excludeLandFromGenericListingWorkflow(),
+            excludeCommercialFromGenericListingWorkflow(),
+          ),
+        ),
     ),
     countOf(
       db
@@ -143,6 +152,11 @@ export async function loadAdminInbox(): Promise<AdminInboxResult> {
   // Land is invisible here while the Land gate is off.
   const landEnabled = isLandVerticalAvailable();
   const landService = landEnabled ? await import('./landWorkflowService') : null;
+  // Commercial is invisible here while the Commercial gate is off.
+  const commercialService = isCommercialVerticalAvailable()
+    ? await import('./commercialSupplyService')
+    : null;
+  const pendingCommercial = commercialService ? await commercialService.commercialReviewQueue() : [];
   const [payments, pendingListings, pendingDevelopments, pendingAgents, pendingLand] = await Promise.all([
     db
       .select({
@@ -161,7 +175,13 @@ export async function loadAdminInbox(): Promise<AdminInboxResult> {
     db
       .select({ id: listings.id, title: listings.title, updatedAt: listings.updatedAt })
       .from(listings)
-      .where(and(eq(listings.status, 'pending_review'), excludeLandFromGenericListingWorkflow()))
+      .where(
+        and(
+          eq(listings.status, 'pending_review'),
+          excludeLandFromGenericListingWorkflow(),
+          excludeCommercialFromGenericListingWorkflow(),
+        ),
+      )
       .orderBy(listings.updatedAt)
       .limit(PER_SOURCE_LIMIT),
     db
@@ -224,6 +244,16 @@ export async function loadAdminInbox(): Promise<AdminInboxResult> {
       href: '/admin/approvals?tab=land',
     });
   }
+  for (const c of pendingCommercial.slice(0, PER_SOURCE_LIMIT)) {
+    push({
+      id: `commercial-${c.listingId}`,
+      kind: 'commercial',
+      title: `Commercial to review: ${c.title}`,
+      subtitle: 'Submitted for Commercial review',
+      at: c.submittedAt ?? null,
+      href: '/admin/approvals?tab=commercial',
+    });
+  }
   for (const d of pendingDevelopments) {
     push({
       id: `development-${d.id}`,
@@ -249,7 +279,14 @@ export async function loadAdminInbox(): Promise<AdminInboxResult> {
   const tLand = landService ? await landService.countLandAwaitingReviewer() : 0;
   return {
     items: sortInbox(items),
-    totals: { payment: tPay, listing: tListing, land: tLand, development: tDev, agent: tAgent },
+    totals: {
+      payment: tPay,
+      listing: tListing,
+      land: tLand,
+      commercial: commercialService ? await commercialService.countCommercialAwaitingReview() : 0,
+      development: tDev,
+      agent: tAgent,
+    },
     cap: PER_SOURCE_LIMIT,
   };
 }

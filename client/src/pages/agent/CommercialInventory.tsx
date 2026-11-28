@@ -3,6 +3,16 @@ import { Link } from 'wouter';
 import { AgentAppShell } from '@/components/agent/AgentAppShell';
 import { trpc } from '@/lib/trpc';
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import {
   COMMERCIAL_CONFIRMATION_SOURCE_LABELS,
   COMMERCIAL_CONFIRMATION_SOURCES,
   type CommercialConfirmationSource,
@@ -51,6 +61,11 @@ export default function CommercialInventory() {
   const uploadMedia = trpc.listing.uploadMedia.useMutation();
   const confirmMediaUpload = trpc.listing.confirmMediaUpload.useMutation();
   const [editingAvailabilityId, setEditingAvailabilityId] = useState<number | null>(null);
+  // Let / withdrawn are confirmed in-app before they take the space off the market.
+  const [pendingClose, setPendingClose] = useState<{
+    availabilityId: number;
+    state: 'occupied' | 'withdrawn';
+  } | null>(null);
   const [availabilityState, setAvailabilityState] = useState<
     'available_confirmed' | 'available_upcoming'
   >('available_confirmed');
@@ -245,6 +260,11 @@ export default function CommercialInventory() {
                     <span className="text-slate-500">Listing:</span>{' '}
                     {statusLabel(item.listing.status)} / {statusLabel(item.listing.approvalStatus)}
                   </p>
+                  {item.listing.status === 'rejected' && item.listing.rejectionReason ? (
+                    <p role="status" className="rounded border border-amber-200 bg-amber-50 p-2 md:col-span-2">
+                      <b>{item.listing.rejectionReason}</b>
+                    </p>
+                  ) : null}
                   <p>
                     <span className="text-slate-500">Last confirmed:</span>{' '}
                     {item.availability.confirmedAt?.slice(0, 10) || 'Not supplied'}
@@ -348,13 +368,10 @@ export default function CommercialInventory() {
                         className="rounded border border-slate-300 px-3 py-2 text-sm font-medium text-slate-800 disabled:opacity-50"
                         disabled={setAvailabilityStatus.isPending}
                         onClick={() =>
-                          setAvailabilityStatus.mutate({
-                            commercialAvailabilityId: item.availability.id,
-                            availabilityState: 'occupied',
-                          })
+                          setPendingClose({ availabilityId: item.availability.id, state: 'occupied' })
                         }
                       >
-                        Mark occupied
+                        Mark let
                       </button>
                     ) : null}
                     {availabilityStateValue !== 'withdrawn' ? (
@@ -363,10 +380,7 @@ export default function CommercialInventory() {
                         className="rounded border border-rose-300 px-3 py-2 text-sm font-medium text-rose-800 disabled:opacity-50"
                         disabled={setAvailabilityStatus.isPending}
                         onClick={() =>
-                          setAvailabilityStatus.mutate({
-                            commercialAvailabilityId: item.availability.id,
-                            availabilityState: 'withdrawn',
-                          })
+                          setPendingClose({ availabilityId: item.availability.id, state: 'withdrawn' })
                         }
                       >
                         Withdraw vacancy
@@ -507,6 +521,42 @@ export default function CommercialInventory() {
             );
           })}
         </section>
+
+        <AlertDialog
+          open={pendingClose !== null}
+          onOpenChange={open => {
+            if (!open) setPendingClose(null);
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                {pendingClose?.state === 'occupied' ? 'Mark this space as let?' : 'Withdraw this space?'}
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                It will leave Commercial search straight away and its page will say it is no longer
+                available. To list it again you must reconfirm its availability.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => {
+                  const close = pendingClose;
+                  setPendingClose(null);
+                  if (close) {
+                    setAvailabilityStatus.mutate({
+                      commercialAvailabilityId: close.availabilityId,
+                      availabilityState: close.state,
+                    });
+                  }
+                }}
+              >
+                {pendingClose?.state === 'occupied' ? 'Mark as let' : 'Withdraw'}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </main>
     </AgentAppShell>
   );

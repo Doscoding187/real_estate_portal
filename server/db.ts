@@ -123,6 +123,7 @@ import {
   excludeLandFromGenericPublicProjection,
   LandLaunchContainmentError,
 } from './services/landLaunchContainmentService';
+import { excludeCommercialFromGenericListingWorkflow } from './services/commercialWorkflowContainment';
 import { resolveMediaDeliveryUrl } from './_core/mediaStorage';
 import {
   assertCommercialAvailabilityFreshness,
@@ -3029,7 +3030,10 @@ export async function getApprovalQueue(status?: string) {
   const db = await getDb();
   if (!db) throw new Error('Database not available');
 
-  const conditions: SQL[] = [excludeLandFromGenericListingWorkflow()];
+  const conditions: SQL[] = [
+    excludeLandFromGenericListingWorkflow(),
+    excludeCommercialFromGenericListingWorkflow(),
+  ];
   if (status) conditions.push(eq(listingApprovalQueue.status, status as any));
 
   const query = db
@@ -4902,8 +4906,14 @@ export async function countPendingListings() {
   const result = await db
     .select({ count: count() })
     .from(listings)
-    // Counts exactly what the generic Listing Approvals list shows: Land has its own queue.
-    .where(and(eq(listings.status, 'pending_review'), excludeLandFromGenericListingWorkflow()));
+    // Counts exactly what the generic Listing Approvals list shows: Land and Commercial have their own queues.
+    .where(
+      and(
+        eq(listings.status, 'pending_review'),
+        excludeLandFromGenericListingWorkflow(),
+        excludeCommercialFromGenericListingWorkflow(),
+      ),
+    );
   return result[0]?.count ?? 0;
 }
 

@@ -37,6 +37,12 @@ case "$LAND_MODE" in
   on | off) ;;
   *) echo "PARITY_LAND must be on or off" >&2; exit 2 ;;
 esac
+# Commercial is on in the local preview only (explicit opt-in for the API process).
+COMMERCIAL_MODE="${PARITY_COMMERCIAL:-on}"
+case "$COMMERCIAL_MODE" in
+  on | off) ;;
+  *) echo "PARITY_COMMERCIAL must be on or off" >&2; exit 2 ;;
+esac
 OUTBOX_FILE="$STATE_DIR/outbox.jsonl"
 
 alive() { [ -f "$1" ] && kill -0 "$(cat "$1")" 2>/dev/null; }
@@ -89,6 +95,7 @@ case "${1:-status}" in
         PAID_MVP_RELEASE_ID=local-parity-pilot PAID_MVP_APPROVAL_REF=local-parity-only)
     fi
     if [ "$LAND_MODE" = "on" ]; then MODE_ENV+=(PROPERTY_LISTIFY_LOCAL_PARITY_LAND=1); fi
+    if [ "$COMMERCIAL_MODE" = "on" ]; then MODE_ENV+=(PROPERTY_LISTIFY_LOCAL_PARITY_COMMERCIAL=1); fi
     start_one api "$API_PID_FILE" "$API_PORT" \
       env NODE_ENV=development APP_ENV=development SKIP_FRONTEND=true PORT="$API_PORT" \
       APP_URL="$WEB_URL" FRONTEND_URL="$WEB_URL" "${MODE_ENV[@]}" \
@@ -125,6 +132,7 @@ case "${1:-status}" in
     (cd "$ROOT" && pnpm exec tsx scripts/preview/parityLoginSecret.ts --status)
     echo "launch mode (for next start): $LAUNCH_MODE"
     echo "land (for next start): $LAND_MODE"
+    echo "commercial (for next start): $COMMERCIAL_MODE"
     echo "API: $API_URL   WEB: $WEB_URL"
     ;;
   outbox)

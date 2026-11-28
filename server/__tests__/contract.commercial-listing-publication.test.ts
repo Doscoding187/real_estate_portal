@@ -25,17 +25,22 @@ describe('Commercial listing publication boundary', () => {
     expect(source).not.toContain('validateCommercialOfficeListingPricing');
   });
 
-  it('answers Commercial public reads with nothing found while authoring stays held', () => {
+  it('answers Commercial public reads with nothing found unless the Commercial gate is on', () => {
     const searchStart = commercialRouter.indexOf('  search: publicProcedure');
     const publicReads = commercialRouter.slice(searchStart);
     expect(commercialRouter).toContain('canonicalPlaceId');
-    expect(publicReads).toContain('.query(() => [] as never[])');
+    // Off: search is empty and detail is not found. On: the canonical-place service answers.
+    expect(publicReads).toContain('isCommercialVerticalEnabled() ? await searchPublicCommercial(input) : ([] as never[])');
+    expect(publicReads).toContain('isCommercialVerticalEnabled() ? await publicCommercialDetail(input.slug) : null');
     expect(publicReads).toContain("code: 'NOT_FOUND'");
     expect(publicReads).not.toContain('PRECONDITION_FAILED');
     expect(publicReads).not.toContain('requireCanonicalCommercialAssignments');
-    // Authoring remains held.
+    // Authoring and review stay held unless the gate is on.
     expect(commercialRouter).toContain('requireCanonicalCommercialAssignments');
+    expect(commercialRouter).toContain('function requireCommercialOn');
     expect(commercialRouter).toContain('PRECONDITION_FAILED');
+    // The retired legacy service stays retired; the rebuilt one is canonical-place only.
     expect(commercialRouter).not.toContain('commercialOfficeService');
+    expect(commercialRouter).toContain('commercialSupplyService');
   });
 });

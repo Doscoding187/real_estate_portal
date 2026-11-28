@@ -4,7 +4,9 @@ import AgentApprovals from './AgentApprovals';
 import ListingOversight from './ListingOversight';
 import DevelopmentOversight from './DevelopmentOversight';
 import LandReviewWorkspace from './LandReviewWorkspace';
+import CommercialReviewWorkspace from './CommercialReviewWorkspace';
 import { isLandVerticalAvailable } from '@shared/landLaunchPolicy';
+import { isCommercialVerticalAvailable } from '@shared/commercialLaunchPolicy';
 import { CheckCircle } from 'lucide-react';
 import { trpc } from '@/lib/trpc';
 
@@ -20,12 +22,16 @@ const UnifiedApprovalsPage = () => {
   const requestedTab = new URLSearchParams(useSearch()).get('tab');
   // Land is hidden entirely (tab, count, deep link) while the Land gate is off.
   const landOn = isLandVerticalAvailable();
+  // Same for Commercial.
+  const commercialOn = isCommercialVerticalAvailable();
   const activeTab =
     requestedTab === 'agents' ||
     requestedTab === 'developments' ||
-    (requestedTab === 'land' && landOn)
+    (requestedTab === 'land' && landOn) ||
+    (requestedTab === 'commercial' && commercialOn)
       ? requestedTab
       : 'listings';
+  const tabColumns = 3 + (landOn ? 1 : 0) + (commercialOn ? 1 : 0);
   // Same counts as the sidebar badge, so the tab and the badge always agree.
   const { data: counts } = trpc.admin.getAdminActionItems.useQuery(undefined, {
     refetchInterval: 30000,
@@ -47,7 +53,15 @@ const UnifiedApprovalsPage = () => {
         onValueChange={tab => setLocation(`/admin/approvals?tab=${tab}`)}
         className="w-full"
       >
-        <TabsList className={`grid w-full max-w-3xl ${landOn ? 'grid-cols-4' : 'grid-cols-3 max-w-2xl'}`}>
+        <TabsList
+          className={`grid w-full ${
+            tabColumns === 5
+              ? 'max-w-5xl grid-cols-5'
+              : tabColumns === 4
+                ? 'max-w-3xl grid-cols-4'
+                : 'max-w-2xl grid-cols-3'
+          }`}
+        >
           <TabsTrigger value="agents" aria-label="Agent Approvals">
             Agent Approvals
             <CountPill count={counts?.pendingAgentApprovals} />
@@ -66,6 +80,12 @@ const UnifiedApprovalsPage = () => {
               <CountPill count={counts?.pendingLandApprovals} />
             </TabsTrigger>
           )}
+          {commercialOn && (
+            <TabsTrigger value="commercial" aria-label="Commercial Approvals">
+              Commercial Approvals
+              <CountPill count={counts?.pendingCommercialApprovals} />
+            </TabsTrigger>
+          )}
         </TabsList>
         <TabsContent value="agents" className="mt-6">
           <AgentApprovals />
@@ -79,6 +99,11 @@ const UnifiedApprovalsPage = () => {
         {landOn && (
           <TabsContent value="land" className="mt-6">
             <LandReviewWorkspace embedded />
+          </TabsContent>
+        )}
+        {commercialOn && (
+          <TabsContent value="commercial" className="mt-6">
+            <CommercialReviewWorkspace />
           </TabsContent>
         )}
       </Tabs>

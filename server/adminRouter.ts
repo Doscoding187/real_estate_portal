@@ -64,6 +64,8 @@ import { getDiscoveryOpsReport } from './services/discoveryOpsReportService';
 import { excludeLandFromGenericListingWorkflow } from './services/landLaunchContainmentService';
 import { isLandVerticalAvailable } from '../shared/landLaunchPolicy';
 import './_core/landRuntime';
+import './_core/commercialRuntime';
+import { isCommercialVerticalAvailable } from '../shared/commercialLaunchPolicy';
 import { reconcileUnknownTransactionalEmail, transactionalEmailBacklog } from './services/transactionalEmailDeliveryService';
 import { getCommercialActivationOperatorStatus } from './services/commercialActivationPolicy';
 import { updateUserRoleWithAudit } from './services/superAdminRoleAuthority';
@@ -485,15 +487,20 @@ export const adminRouter = router({
       pendingListingApprovals: number;
       pendingDevelopmentApprovals: number;
       pendingLandApprovals: number;
+      pendingCommercialApprovals: number;
       flaggedItems: number;
     }> => {
-      const [agents, listings, developments, land] = await Promise.all([
+      const [agents, listings, developments, land, commercial] = await Promise.all([
         countPendingAgents(),
         countPendingListings(),
         countPendingDevelopments(),
         // Land stays invisible (count 0, no query) while the Land gate is off.
         isLandVerticalAvailable()
           ? import('./services/landWorkflowService').then(m => m.countLandAwaitingReviewer())
+          : Promise.resolve(0),
+        // Commercial likewise (count 0, no query) while its gate is off.
+        isCommercialVerticalAvailable()
+          ? import('./services/commercialSupplyService').then(m => m.countCommercialAwaitingReview())
           : Promise.resolve(0),
       ]);
 
@@ -502,6 +509,7 @@ export const adminRouter = router({
         pendingListingApprovals: listings,
         pendingDevelopmentApprovals: developments,
         pendingLandApprovals: land,
+        pendingCommercialApprovals: commercial,
         flaggedItems: 0, // Placeholder
       };
     },

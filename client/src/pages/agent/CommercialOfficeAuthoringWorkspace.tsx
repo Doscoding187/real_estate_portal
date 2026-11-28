@@ -5,7 +5,6 @@ import { trpc } from '@/lib/trpc';
 import { toast } from 'sonner';
 import { CanonicalPlaceSelector, type CanonicalPlaceSelection } from '@/components/location/CanonicalPlaceSelector';
 import {
-  COMMERCIAL_CANONICAL_ASSIGNMENT_BLOCKER,
   COMMERCIAL_CONFIRMATION_SOURCE_LABELS,
   COMMERCIAL_CONFIRMATION_SOURCES,
   type CommercialConfirmationSource,
@@ -527,7 +526,7 @@ export default function CommercialOfficeAuthoringWorkspace() {
             disabled={submit.isPending}
             onClick={() => submit.mutate({ listingId })}
           >
-            Submit through Listing review
+            Submit for Commercial review
           </button>
           <Link
             href={inventoryHref}
@@ -832,10 +831,6 @@ export default function CommercialOfficeAuthoringWorkspace() {
                 </div>
               ) : null}
 
-              <p role="status" className="rounded border border-sky-200 bg-sky-50 p-3 text-sm text-sky-950">
-                {COMMERCIAL_CANONICAL_ASSIGNMENT_BLOCKER}
-              </p>
-
               <p className="rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
                 Zoning and permitted-use evidence is never inferred from an asset or marketing
                 description. Confirm it with the advertiser until the governed zoning record is
@@ -847,11 +842,10 @@ export default function CommercialOfficeAuthoringWorkspace() {
 
         <button
           className="rounded bg-slate-900 px-4 py-2 text-white disabled:opacity-50"
-          disabled
+          disabled={create.isPending}
           onClick={save}
-          title={COMMERCIAL_CANONICAL_ASSIGNMENT_BLOCKER}
         >
-          Commercial authoring unavailable
+          Save Commercial draft
         </button>
       </main>
     </AgentAppShell>

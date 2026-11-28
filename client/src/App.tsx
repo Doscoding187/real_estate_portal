@@ -24,6 +24,7 @@ import { isLandPublicDiscoveryAvailable, isLandVerticalAvailable } from '@shared
 // Eager Imports (Critical Path)
 import Home from './pages/Home';
 import { HeldJourneyGate } from './pages/JourneyHeldPage';
+import { CommercialJourneyGate } from './components/commercial/CommercialJourneyGate';
 import { ApiAvailabilityGate } from './components/ApiAvailabilityBoundary';
 import JourneyComingSoonPage from './pages/JourneyComingSoonPage';
 import { RequireRole } from '@/components/RequireRole';
@@ -451,9 +452,9 @@ function Router() {
             </HeldJourneyGate>
           </Route>
           <Route path="/commercial">
-            <HeldJourneyGate journey="commercial">
+            <CommercialJourneyGate>
               <CommercialOffice />
-            </HeldJourneyGate>
+            </CommercialJourneyGate>
           </Route>
           <Route path="/shared-living">
             <HeldJourneyGate journey="shared_living">
@@ -478,9 +479,9 @@ function Router() {
             </HeldJourneyGate>
           </Route>
           <Route path="/commercial/:slug">
-            <HeldJourneyGate journey="commercial" detail>
+            <CommercialJourneyGate detail>
               <CommercialOfficeDetail />
-            </HeldJourneyGate>
+            </CommercialJourneyGate>
           </Route>
           <Route path="/development/:slug/unit/:unitId">
             <HeldJourneyGate journey="developments">

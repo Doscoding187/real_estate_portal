@@ -79,6 +79,8 @@ import {
 import { resolveCurrentAgencyMembershipForAgent } from './services/agencyMembershipService';
 import './_core/landRuntime';
 import { isLandVerticalAvailable } from '../shared/landLaunchPolicy';
+import './_core/commercialRuntime';
+import { isCommercialVerticalAvailable } from '../shared/commercialLaunchPolicy';
 import { assertLandListingEditable } from './services/landWorkflowService';
 import { LandLaunchContainmentError } from './services/landLaunchContainmentService';
 import { safeErrorSummary } from './_core/safeError';
@@ -197,6 +199,19 @@ async function assertListingMediaCustody(
   }
 
   if (isCommercialMarketingPropertyType(listing.propertyType)) {
+    if (isCommercialVerticalAvailable()) {
+      // Commercial media has a stricter active-link authority. Do not let the
+      // generic Listing content rule widen that specialised supplier boundary.
+      try {
+        const { assertCommercialMarketingMediaCustody } = await import(
+          './services/commercialSupplyService'
+        );
+        await assertCommercialMarketingMediaCustody({ listingId, userId: user.id });
+      } catch {
+        throw new TRPCError({ code: 'FORBIDDEN', message });
+      }
+      return listing;
+    }
     throw new TRPCError({
       code: 'PRECONDITION_FAILED',
       message: COMMERCIAL_CANONICAL_ASSIGNMENT_BLOCKER,

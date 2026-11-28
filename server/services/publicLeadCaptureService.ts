@@ -58,6 +58,8 @@ import {
 import { LAND_CANONICAL_ASSIGNMENT_BLOCKER } from '../../shared/land-domain';
 import { isLandVerticalAvailable } from '../../shared/landLaunchPolicy';
 import '../_core/landRuntime';
+import { isCommercialVerticalAvailable } from '../../shared/commercialLaunchPolicy';
+import '../_core/commercialRuntime';
 import { SHARED_LIVING_CANONICAL_ASSIGNMENT_BLOCKER } from '../../shared/sharedLivingDomain';
 import { safeErrorSummary } from '../_core/safeError';
 
@@ -297,6 +299,9 @@ function assertCanonicalLeadTarget(input: PublicLeadCaptureInput): void {
     // Land enquiries are accepted only while the Land vertical is available; the
     // listing itself is checked for approved, live, deliverable status in resolveLeadOwnership.
     if (!positiveId(input.commercialAvailabilityId) && isLandVerticalAvailable()) return;
+    // Commercial enquiries (listing + availability) are accepted only while the
+    // Commercial gate is on; the space itself is checked for approved, live status.
+    if (positiveId(input.commercialAvailabilityId) && isCommercialVerticalAvailable()) return;
     throw new TRPCError({
       code: 'PRECONDITION_FAILED',
       message: positiveId(input.commercialAvailabilityId)
@@ -931,6 +936,58 @@ export async function resolveLeadOwnership(
 
     const custody = await resolveVerifiedAgentCustody(database, directAgentId);
     return mapCustodyResolution({}, custody);
+  }
+
+  if (listingId && commercialAvailabilityId) {
+    // Commercial: custody is derived server-side from the approved, live space; the client never names a recipient.
+    const { resolvePublicCommercialLeadCustody } = await import('./commercialSupplyService');
+    const commercial = await resolvePublicCommercialLeadCustody({
+      listingId,
+      commercialAvailabilityId,
+    });
+    if (!commercial) {
+      throw new TRPCError({
+        code: 'NOT_FOUND',
+        message: 'Commercial space is not available for public enquiries.',
+      });
+    }
+    const agentId = positiveId(commercial.agentId);
+    const agencyId = positiveId(commercial.agencyId);
+    const recipientId = agentId ?? agencyId;
+    const commercialContext = {
+      commercialAssetId: commercial.commercialAssetId,
+      commercialSpaceId: commercial.commercialSpaceId,
+      commercialAvailabilityId: commercial.commercialAvailabilityId,
+    };
+    const eligibility = await isRecipientCommerciallyDeliverable(agentId || null, agencyId || null);
+    if (!recipientId || !eligibility.eligible) {
+      return {
+        listingId,
+        agentId: undefined,
+        agencyId: undefined,
+        supplyOrigin: 'customer_managed',
+        leadCustody: 'attention_required',
+        recipientType: 'manual',
+        recipientId: null,
+        leadDeliveryMethod: 'manual',
+        reason: !recipientId
+          ? 'The Commercial marketing listing has no deliverable supplier recipient.'
+          : eligibility.reason,
+        commercialContext,
+      };
+    }
+    return {
+      listingId,
+      agentId: agentId ?? undefined,
+      agencyId: agencyId ?? undefined,
+      supplyOrigin: 'customer_managed',
+      leadCustody: 'verified_customer_recipient',
+      recipientType: agentId ? 'agent' : 'agency',
+      recipientId,
+      leadDeliveryMethod: 'crm_export',
+      reason: null,
+      commercialContext,
+    };
   }
 
   if (listingId) {

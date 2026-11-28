@@ -8,6 +8,7 @@ type PreviewEnvironment = Record<string, string | undefined>;
 export const LOCAL_PARITY_PREVIEW_ENV = 'PROPERTY_LISTIFY_LOCAL_PARITY_PREVIEW';
 export const LOCAL_PARITY_PILOT_ENV = 'PROPERTY_LISTIFY_LOCAL_PARITY_PILOT';
 export const LOCAL_PARITY_LAND_ENV = 'PROPERTY_LISTIFY_LOCAL_PARITY_LAND';
+export const LOCAL_PARITY_COMMERCIAL_ENV = 'PROPERTY_LISTIFY_LOCAL_PARITY_COMMERCIAL';
 
 const HOSTED_MARKERS = [
   'RAILWAY_ENVIRONMENT',
@@ -104,4 +105,15 @@ export function isLocalParityLandActive(
   resolveTarget?: (env: PreviewEnvironment) => LocalAuthorityTarget | null,
 ): boolean {
   return isLocalParityPreviewActive(environment, resolveTarget) && environment[LOCAL_PARITY_LAND_ENV] === '1';
+}
+
+/** Commercial on in the local preview only: preview gate AND explicit commercial opt-in. */
+export function isLocalParityCommercialActive(
+  environment: PreviewEnvironment = process.env,
+  resolveTarget?: (env: PreviewEnvironment) => LocalAuthorityTarget | null,
+): boolean {
+  return (
+    isLocalParityPreviewActive(environment, resolveTarget) &&
+    environment[LOCAL_PARITY_COMMERCIAL_ENV] === '1'
+  );
 }

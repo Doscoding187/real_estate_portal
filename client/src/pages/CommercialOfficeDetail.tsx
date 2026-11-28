@@ -84,6 +84,23 @@ export default function CommercialOfficeDetail() {
       </main>
     );
 
+  if (space.unavailable)
+    return (
+      <main className="mx-auto max-w-4xl space-y-4 p-6">
+        <Link href="/commercial" className="text-sky-700">
+          ← Commercial leasing
+        </Link>
+        <h1 className="text-2xl font-semibold">{space.title}</h1>
+        {space.canonicalPlace?.label ? (
+          <p className="text-sm text-slate-600">{space.canonicalPlace.label}</p>
+        ) : null}
+        <p role="status" className="rounded border bg-white p-4 text-slate-700">
+          This space is no longer available ({String(space.availability?.label || '').toLowerCase()}).
+          Browse current opportunities.
+        </p>
+      </main>
+    );
+
   const parking = specificationByCode(space, 'parking_bays');
   const contextCodes = [
     'building_grade',
@@ -120,7 +137,7 @@ export default function CommercialOfficeDetail() {
           {space.asset.name} · {space.space.identifier} ·{' '}
           {Number(space.space.rentableAreaM2).toLocaleString('en-ZA')} m²
         </p>
-        <p className="mt-1 text-sm text-slate-600">{space.asset.suburb || space.asset.city}</p>
+        <p className="mt-1 text-sm text-slate-600">{space.canonicalPlace?.label}</p>
         <p className="mt-3 font-medium">
           {space.availability.label}
           {space.availability.occupationDate ? ` ${space.availability.occupationDate}` : ''}

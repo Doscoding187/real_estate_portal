@@ -1,13 +1,15 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { resolveSearchPlace, discoverPlaces } = vi.hoisted(() => ({
+const { resolveSearchPlace, discoverPlaces, commercialSearch } = vi.hoisted(() => ({
   resolveSearchPlace: vi.fn(),
   discoverPlaces: vi.fn(),
+  commercialSearch: vi.fn(),
 }));
 
 vi.mock('@/lib/trpc', () => ({
   trpc: {
+    commercial: { search: { useQuery: commercialSearch } },
     placeAuthority: {
       resolveSearchPlace: { useQuery: resolveSearchPlace },
       discover: { useQuery: discoverPlaces },
@@ -34,6 +36,8 @@ describe('Commercial leasing Place authority', () => {
         canonicalPath: '/gauteng/johannesburg/sandton',
       },
     });
+    commercialSearch.mockReset();
+    commercialSearch.mockReturnValue({ data: [], isLoading: false, isError: false });
     discoverPlaces.mockReset();
     discoverPlaces.mockReturnValue({ data: { results: [] }, isLoading: false });
   });
@@ -46,7 +50,12 @@ describe('Commercial leasing Place authority', () => {
     );
     render(<CommercialOffice />);
 
-    expect(screen.getByText(/Commercial search and authoring are waiting for/)).toBeInTheDocument();
+    // The search runs only with a canonical Place, and sends that Place id.
+    expect(commercialSearch).toHaveBeenCalledWith(
+      expect.objectContaining({ canonicalPlaceId: sandtonId, minAreaM2: 80 }),
+      expect.objectContaining({ enabled: true }),
+    );
+    expect(screen.getByText(/No published Commercial spaces match/)).toBeInTheDocument();
     await waitFor(() => {
       expect(resolveSearchPlace).toHaveBeenCalledWith(
         { placeId: sandtonId },
@@ -70,6 +79,10 @@ describe('Commercial leasing Place authority', () => {
       expect(screen.getByRole('alert')).toHaveTextContent('retired text or numeric geography');
       expect(resolveSearchPlace).toHaveBeenCalledWith(
         { placeId: '' },
+        expect.objectContaining({ enabled: false }),
+      );
+      expect(commercialSearch).toHaveBeenCalledWith(
+        expect.anything(),
         expect.objectContaining({ enabled: false }),
       );
     },
