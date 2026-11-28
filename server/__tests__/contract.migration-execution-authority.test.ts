@@ -577,13 +577,12 @@ describe('migration execution authority', () => {
       '0199_services_provider_projects.sql',
       '0200_services_provider_credentials.sql',
       '0201_create_location_billboard_advertisers.sql',
-      '0202_billable_accounts_add_advertiser_owner.sql',
-      '0203_create_location_billboard_slots.sql',
-      '0204_create_location_billboard_campaigns.sql',
-      '0205_create_location_billboard_click_events.sql',
+      '0202_create_location_billboard_slots.sql',
+      '0203_create_location_billboard_campaigns.sql',
+      '0204_create_location_billboard_click_events.sql',
     ]);
     expect(executionManifest.expectedHead).toBe(
-      '0205_create_location_billboard_click_events.sql',
+      '0204_create_location_billboard_click_events.sql',
     );
     expect(archivedSqlFiles.length).toBeGreaterThan(0);
     expect(activeSqlFiles.some(file => file.includes('_archived'))).toBe(false);

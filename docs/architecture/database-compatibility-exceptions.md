@@ -909,7 +909,7 @@ Removal workstream: single canonical Place authority — application-wide geogra
 ## DBX-LOCATION-BILLBOARD-ADVERTISER-OWNER-2026-11-27
 
 Exception ID: DBX-LOCATION-BILLBOARD-ADVERTISER-OWNER-2026-11-27
-Status: PROPOSED — awaiting Edward approval; authoring only; database application NOT authorized.
+Status: WITHDRAWN (not used) on 2026-11-28. Reason: the self-serve billboard design bills advertisers through their existing agency, agent or developer billable account, so no `advertiser` owner kind is added to `billable_accounts` and migration 0202_billable_accounts_add_advertiser_owner.sql was deleted. Retained as a historical record only; no exception is in force.
 Owner: Property Listify senior product engineering
 Approved by Edward on: not yet approved.
 Business reason: the operator-assisted Location Billboard pilot must invoice advertisers through the existing billing authority (billable accounts, invoices, manual EFT proof and finance verification) instead of a parallel billing model. This requires one exceptional ALTER of `billable_accounts` to admit an advertiser owner kind.

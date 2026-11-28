@@ -16,6 +16,8 @@ import {
 } from 'drizzle-orm/mysql-core';
 import { sql } from 'drizzle-orm';
 import { users } from './core';
+import { agencies, agents } from './agencies';
+import { developerOrganisations } from './developerIdentity';
 import { place } from './placeAuthority';
 import { billingInvoices } from './billing';
 
@@ -36,6 +38,10 @@ export const LOCATION_BILLBOARD_ADVERTISER_STATUS_VALUES = [
   'suspended',
   'rejected',
 ] as const;
+
+export const LOCATION_BILLBOARD_OWNER_KIND_VALUES = ['agency', 'agent', 'developer'] as const;
+
+export const LOCATION_BILLBOARD_BOOKING_SOURCE_VALUES = ['operator', 'self_serve'] as const;
 
 export const LOCATION_BILLBOARD_SLOT_STATUS_VALUES = ['enabled', 'disabled'] as const;
 
@@ -62,6 +68,13 @@ export const locationBillboardAdvertisers = mysqlTable(
   'location_billboard_advertisers',
   {
     id: int().autoincrement().primaryKey(),
+    ownerKind: mysqlEnum('owner_kind', LOCATION_BILLBOARD_OWNER_KIND_VALUES).notNull(),
+    agencyId: int('agency_id').references(() => agencies.id, { onDelete: 'restrict' }),
+    agentId: int('agent_id').references(() => agents.id, { onDelete: 'restrict' }),
+    developerOrganisationId: int('developer_organisation_id').references(
+      () => developerOrganisations.id,
+      { onDelete: 'restrict' },
+    ),
     businessName: varchar('business_name', { length: 255 }).notNull(),
     category: mysqlEnum('category', LOCATION_BILLBOARD_ADVERTISER_CATEGORY_VALUES).notNull(),
     primaryUserId: int('primary_user_id')
@@ -82,8 +95,17 @@ export const locationBillboardAdvertisers = mysqlTable(
     updatedAt: timestamp('updated_at', { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
   },
   table => [
+    unique('uq_lb_advertisers_agency').on(table.agencyId),
+    unique('uq_lb_advertisers_agent').on(table.agentId),
+    unique('uq_lb_advertisers_developer_organisation').on(table.developerOrganisationId),
     index('idx_location_billboard_advertisers_primary_user').on(table.primaryUserId),
     index('idx_location_billboard_advertisers_status').on(table.status),
+    check(
+      'chk_lb_advertisers_exactly_one_owner',
+      sql.raw(
+        "(`owner_kind` = 'agency' AND `agency_id` IS NOT NULL AND `agent_id` IS NULL AND `developer_organisation_id` IS NULL) OR (`owner_kind` = 'agent' AND `agency_id` IS NULL AND `agent_id` IS NOT NULL AND `developer_organisation_id` IS NULL) OR (`owner_kind` = 'developer' AND `agency_id` IS NULL AND `agent_id` IS NULL AND `developer_organisation_id` IS NOT NULL)",
+      ),
+    ),
   ],
 );
 
@@ -92,12 +114,20 @@ export const locationBillboardSlots = mysqlTable('location_billboard_slots', {
     .primaryKey()
     .references(() => place.placeId, { onDelete: 'restrict', onUpdate: 'restrict' }),
   status: mysqlEnum('status', LOCATION_BILLBOARD_SLOT_STATUS_VALUES).default('disabled').notNull(),
+  priceMinor: int('price_minor', { unsigned: true }),
+  currency: char('currency', { length: 3 }).default('ZAR').notNull(),
   createdByUserId: int('created_by_user_id')
     .notNull()
     .references(() => users.id, { onDelete: 'restrict' }),
   createdAt: timestamp('created_at', { mode: 'string' }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
-});
+},
+table => [
+  check(
+    'chk_lb_slots_enabled_requires_price',
+    sql.raw("`status` <> 'enabled' OR `price_minor` > 0"),
+  ),
+]);
 
 export const locationBillboardCampaigns = mysqlTable(
   'location_billboard_campaigns',
@@ -119,7 +149,10 @@ export const locationBillboardCampaigns = mysqlTable(
     endsAt: datetime('ends_at', { mode: 'string' }),
     quoteAmountCents: int('quote_amount_cents'),
     quoteCurrency: char('quote_currency', { length: 3 }).default('ZAR').notNull(),
-    quoteExpiresAt: datetime('quote_expires_at', { mode: 'string' }),
+    holdExpiresAt: datetime('hold_expires_at', { mode: 'string' }),
+    bookingSource: mysqlEnum('booking_source', LOCATION_BILLBOARD_BOOKING_SOURCE_VALUES)
+      .default('operator')
+      .notNull(),
     invoiceId: int('invoice_id').references(() => billingInvoices.id, { onDelete: 'restrict' }),
     creativeType: mysqlEnum('creative_type', LOCATION_BILLBOARD_CREATIVE_TYPE_VALUES),
     creative: json('creative'),
