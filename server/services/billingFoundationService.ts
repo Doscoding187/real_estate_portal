@@ -3304,7 +3304,12 @@ export async function reviewManualPayment(input: {
     const isLocationBillboardInvoice =
       invoice.ownerType === 'advertiser' &&
       invoice.commercialTermKind === LOCATION_BILLBOARD_COMMERCIAL_TERM_KIND;
-    if (invoice.ownerType === 'advertiser' && !isLocationBillboardInvoice) {
+    // Fail closed: the settlement/plan skip below applies only to a pure
+    // billboard invoice, which carries neither a plan nor a subscription.
+    if (
+      invoice.ownerType === 'advertiser' &&
+      (!isLocationBillboardInvoice || invoice.planId != null || invoice.subscriptionId != null)
+    ) {
       throw new TRPCError({
         code: 'PRECONDITION_FAILED',
         message: 'Advertiser invoices are limited to the location billboard product.',

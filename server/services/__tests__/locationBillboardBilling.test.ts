@@ -1,20 +1,30 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { billingInvoices, locationBillboardCampaigns } from '../../../drizzle/schema';
 
-const harness = vi.hoisted(() => ({ db: null as any, enabled: true }));
+const harness = vi.hoisted(() => ({
+  db: null as any,
+  enabled: true,
+  /** Optional per-call answers for isLocationBillboardEnabled, consumed first. */
+  enabledSequence: [] as boolean[],
+  settlementAdmission: vi.fn(),
+}));
 
 vi.mock('../../db', () => ({ getDb: async () => harness.db }));
 vi.mock('../commercialActivationPolicy', async importOriginal => {
   const original = await importOriginal<typeof import('../commercialActivationPolicy')>();
   return {
     ...original,
-    isLocationBillboardEnabled: () => harness.enabled,
+    isLocationBillboardEnabled: () =>
+      harness.enabledSequence.length ? harness.enabledSequence.shift()! : harness.enabled,
     requireLocationBillboardSalesOpen: () => undefined,
+    requirePaidMvpOwnerAdmissionForSettlement: (...args: unknown[]) =>
+      harness.settlementAdmission(...args),
   };
 });
 
 import {
   createLocationBillboardInvoice,
+  reviewManualPayment,
   submitLocationBillboardPaymentProof,
 } from '../billingFoundationService';
 
@@ -73,7 +83,89 @@ const advertiser = { id: 3, status: 'approved' };
 
 beforeEach(() => {
   harness.enabled = true;
+  harness.enabledSequence = [];
+  harness.settlementAdmission.mockReset();
   harness.db = null;
+});
+
+describe('reviewManualPayment: advertiser invoice gating', () => {
+  const invoiceRow = (patch: object = {}) => ({
+    id: 501,
+    ownerType: 'advertiser',
+    ownerId: 3,
+    billableAccountId: 9,
+    planId: null,
+    subscriptionId: null,
+    commercialTermKind: 'location_billboard',
+    status: 'submitted',
+    amountDue: 100000,
+    amountPaid: 0,
+    ...patch,
+  });
+  const paymentRow = { id: 7, invoiceId: 501, state: 'under_review', amount: 100000 };
+  const script = (invoice: object) => [
+    [{ ownerType: 'advertiser', ownerId: 3 }], // payment lookup
+    [], // advertiser lock
+    [{ id: 9 }], // billable account
+    [{ payment: paymentRow, invoice }], // payment + invoice
+    [], // invoice lock
+    [invoice], // invoice re-read
+    [], // payment lock
+    [paymentRow], // payment re-read
+  ];
+  const approve = () =>
+    reviewManualPayment({
+      actorUser: admin,
+      paymentId: 7,
+      decision: 'approve',
+      note: 'checked',
+      verifiedAmount: 100000,
+    });
+
+  it('(a) refuses a billboard invoice when the billboard product is disabled', async () => {
+    // Passes the early gate once, then reports disabled at the product check.
+    harness.enabledSequence = [true, false];
+    harness.db = fakeDb(script(invoiceRow())).db;
+    await expect(approve()).rejects.toMatchObject({
+      code: 'PRECONDITION_FAILED',
+      message: expect.stringMatching(/billboard product is not enabled/),
+    });
+    expect(harness.settlementAdmission).not.toHaveBeenCalled();
+  });
+
+  it('(b) does not apply Launch Access owner admission to an enabled billboard invoice', async () => {
+    harness.db = fakeDb(script(invoiceRow())).db;
+    // The scripted data stops short of a full settlement; only the gate matters.
+    const outcome = await approve().then(
+      () => null,
+      error => error as { message?: string },
+    );
+    expect(harness.settlementAdmission).not.toHaveBeenCalled();
+    expect(outcome?.message ?? '').not.toMatch(
+      /not enabled|limited to the location billboard|Launch Access/,
+    );
+  });
+
+  it('(c) refuses an advertiser invoice that is not a location billboard invoice', async () => {
+    harness.db = fakeDb(script(invoiceRow({ commercialTermKind: 'paid_launch_access' }))).db;
+    await expect(approve()).rejects.toMatchObject({
+      code: 'PRECONDITION_FAILED',
+      message: 'Advertiser invoices are limited to the location billboard product.',
+    });
+    expect(harness.settlementAdmission).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a plan', { planId: 4 }],
+    ['a subscription', { subscriptionId: 8 }],
+  ])('fails closed when a billboard invoice carries %s', async (_label, patch) => {
+    harness.db = fakeDb(script(invoiceRow(patch))).db;
+    await expect(approve()).rejects.toMatchObject({
+      code: 'PRECONDITION_FAILED',
+      message: 'Advertiser invoices are limited to the location billboard product.',
+    });
+    expect(harness.settlementAdmission).not.toHaveBeenCalled();
+  });
 });
 
 describe('createLocationBillboardInvoice', () => {

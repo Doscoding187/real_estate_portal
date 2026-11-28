@@ -60,9 +60,9 @@ const creativeSchema = z.discriminatedUnion('type', [
   z
     .object({
       type: z.literal('structured'),
-      headline: z.string().max(80),
-      body: z.string().max(240),
-      ctaLabel: z.string().max(30),
+      headline: z.string().trim().min(1).max(70),
+      body: z.string().trim().min(1).max(160),
+      ctaLabel: z.string().trim().min(1).max(30),
       imageKey: z.string().min(1).max(255).nullish(),
     })
     .strict(),

@@ -117,7 +117,9 @@ async function requireDb() {
       const value = Reflect.get(target, prop, target);
       if (prop === 'transaction' && typeof value === 'function') {
         return (...args: unknown[]) =>
-          runWithLockRetry(() => (value as (...a: unknown[]) => Promise<unknown>).apply(target, args));
+          runWithLockRetry(() =>
+            (value as (...a: unknown[]) => Promise<unknown>).apply(target, args),
+          );
       }
       return typeof value === 'function' ? value.bind(target) : value;
     },
@@ -656,8 +658,8 @@ function normaliseCreative(input: BillboardCreativeInput) {
   return {
     type: 'structured' as const,
     value: {
-      headline: boundedText(input.headline, 'Headline', 80),
-      body: boundedText(input.body, 'Body', 240),
+      headline: boundedText(input.headline, 'Headline', 70),
+      body: boundedText(input.body, 'Body', 160),
       ctaLabel: boundedText(input.ctaLabel, 'Button label', 30),
       imageKey: input.imageKey || null,
     },
@@ -1189,7 +1191,12 @@ export async function listCampaignsForOperator(input: { actor: Actor; now?: Date
  * advertiser is pending_review or approved. A user never sees another
  * advertiser's rows; an unknown or foreign campaign id is NOT_FOUND.
  */
-export async function listMyCampaigns(input: { userId: number; now?: Date }) {
+export async function listMyCampaigns(input: {
+  userId: number;
+  now?: Date;
+  /** Narrow to one campaign (still scoped to this user's advertisers in SQL). */
+  campaignId?: number;
+}) {
   const db = await requireDb();
   const advertisers = await db
     .select()
@@ -1216,9 +1223,14 @@ export async function listMyCampaigns(input: { userId: number; now?: Date }) {
     )
     .leftJoin(billingInvoices, eq(billingInvoices.id, locationBillboardCampaigns.invoiceId))
     .where(
-      inArray(
-        locationBillboardCampaigns.advertiserId,
-        readable.map(a => a.id),
+      and(
+        inArray(
+          locationBillboardCampaigns.advertiserId,
+          readable.map(a => a.id),
+        ),
+        input.campaignId === undefined
+          ? undefined
+          : eq(locationBillboardCampaigns.id, input.campaignId),
       ),
     )
     .orderBy(desc(locationBillboardCampaigns.id));
@@ -1227,7 +1239,9 @@ export async function listMyCampaigns(input: { userId: number; now?: Date }) {
   // Place names: the same canonical search projection the place search uses.
   // A lookup failure leaves the name null (the page falls back to no name).
   const placeNames = new Map<string, string>();
-  const placeIds = [...new Set(rows.map(row => row.campaign.canonicalPlaceId))];
+  const placeIds: string[] = Array.from(
+    new Set<string>(rows.map(row => String(row.campaign.canonicalPlaceId))),
+  );
   if (placeIds.length) {
     try {
       const projection = await loadCanonicalPlaceSearchProjection(undefined, { placeIds });
@@ -1266,7 +1280,12 @@ export async function listMyCampaigns(input: { userId: number; now?: Date }) {
 }
 
 export async function getMyCampaign(input: { userId: number; campaignId: number; now?: Date }) {
-  const mine = await listMyCampaigns({ userId: input.userId, now: input.now });
+  // Fetch only this campaign (and resolve its place name and proof state only).
+  const mine = await listMyCampaigns({
+    userId: input.userId,
+    now: input.now,
+    campaignId: input.campaignId,
+  });
   const found = mine.find(row => row.id === input.campaignId);
   if (!found) fail('NOT_FOUND', 'Campaign not found.');
   return found;

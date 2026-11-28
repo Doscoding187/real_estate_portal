@@ -87,6 +87,18 @@ describe('BillboardsAdminPage creative editor', () => {
     expect(editor.queryByText('Upload an image to preview.')).not.toBeInTheDocument();
   });
 
+  it('structured limits match the server (70/160/30) and the copy is required', async () => {
+    const { user, editor } = await openEditor();
+    await user.selectOptions(editor.getByLabelText('Type'), 'structured');
+    expect(editor.getByLabelText('Headline (70 max)')).toHaveAttribute('maxlength', '70');
+    expect(editor.getByLabelText('Supporting copy (160 max)')).toHaveAttribute('maxlength', '160');
+    expect(editor.getByLabelText('Button label (30 max)')).toHaveAttribute('maxlength', '30');
+    await user.type(editor.getByLabelText('Headline (70 max)'), 'Spring launch');
+    await user.type(editor.getByLabelText('Button label (30 max)'), 'View');
+    await user.type(editor.getByLabelText('Destination (https only)'), 'https://example.org/x');
+    expect(editor.getByRole('button', { name: 'Submit creative' })).toBeDisabled();
+  });
+
   it('artwork is not submittable without an image', async () => {
     const { user, editor } = await openEditor();
     await user.type(editor.getByLabelText('Alt text'), 'Banner');

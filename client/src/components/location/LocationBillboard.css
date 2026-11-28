@@ -190,6 +190,14 @@
       'disclosure';
   }
 
+  /* Text-only stays a single column with no image area (must follow the rule above). */
+  .location-billboard--structured.location-billboard--text-only {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'copy'
+      'disclosure';
+  }
+
   .location-billboard__copy {
     padding: 1.4rem;
   }

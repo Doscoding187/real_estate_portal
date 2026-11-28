@@ -587,6 +587,23 @@ describe('creative', () => {
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
   });
 
+  it.each([
+    ['headline over 70', { headline: 'h'.repeat(71) }],
+    ['body over 160', { body: 'b'.repeat(161) }],
+    ['empty body', { body: '   ' }],
+    ['label over 30', { ctaLabel: 'c'.repeat(31) }],
+  ])('rejects a structured creative with %s', async (_label, patch) => {
+    harness.db = fakeDb([]).db;
+    await expect(
+      setCreative({
+        actor: admin,
+        campaignId: 10,
+        creative: { type: 'structured', headline: 'H', body: 'B', ctaLabel: 'Go', ...patch },
+        ctaUrl: 'https://example.com',
+      }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+  });
+
   it('changing an approved creative sends it back to submitted and clears the approver', async () => {
     const { db, ops } = fakeDb([[{ ...baseCampaign }], [], []]);
     harness.db = db;

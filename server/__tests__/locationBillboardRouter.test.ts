@@ -75,6 +75,24 @@ describe('locationBillboard.admin authorization', () => {
   });
 });
 
+describe('locationBillboard.admin.setCreative structured limits', () => {
+  const call = (creative: Record<string, unknown>) =>
+    callerFor({ id: 1, role: 'super_admin' }).locationBillboard.admin.setCreative({
+      campaignId: 1,
+      ctaUrl: 'https://example.com',
+      creative: { type: 'structured', headline: 'H', body: 'B', ctaLabel: 'Go', ...creative },
+    } as never);
+
+  it.each([
+    ['headline over 70', { headline: 'h'.repeat(71) }],
+    ['body over 160', { body: 'b'.repeat(161) }],
+    ['label over 30', { ctaLabel: 'c'.repeat(31) }],
+    ['empty body', { body: '  ' }],
+  ])('rejects %s', async (_label, patch) => {
+    await expect(call(patch)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+  });
+});
+
 describe('locationBillboard.mine', () => {
   it('requires a signed-in user', async () => {
     await expect(callerFor(null).locationBillboard.mine.listCampaigns()).rejects.toMatchObject({
