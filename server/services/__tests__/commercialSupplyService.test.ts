@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
+  assertCommercialResubmittable,
+  parseCommercialRejectionReasons,
   availabilityPresentation,
   canManageCommercialMarketingListing,
   commercialMarketingMediaPlacement,
@@ -230,6 +232,116 @@ describe('commercial media placement', () => {
   });
 });
 
+describe('commercial resubmission after rejection', () => {
+  it('reads reasons whether stored as an array, a string or a double-encoded string', () => {
+    expect(parseCommercialRejectionReasons(['rejected'])).toEqual(['rejected']);
+    expect(parseCommercialRejectionReasons('["rejected"]')).toEqual(['rejected']);
+    expect(parseCommercialRejectionReasons(JSON.stringify(JSON.stringify(['rejected'])))).toEqual([
+      'rejected',
+    ]);
+    expect(parseCommercialRejectionReasons(null)).toEqual([]);
+  });
+
+  it('a hard-rejected listing cannot be resubmitted but request-changes can', () => {
+    expect(() =>
+      assertCommercialResubmittable({ status: 'rejected', rejectionReasons: '["rejected"]' }),
+    ).toThrow(/cannot be resubmitted/);
+    expect(() =>
+      assertCommercialResubmittable({ status: 'rejected', rejectionReasons: ['rejected'] }),
+    ).toThrow(/cannot be resubmitted/);
+    expect(() =>
+      assertCommercialResubmittable({ status: 'rejected', rejectionReasons: '["changes_requested"]' }),
+    ).not.toThrow();
+    expect(() => assertCommercialResubmittable({ status: 'draft', rejectionReasons: null })).not.toThrow();
+  });
+});
+
+describe('commercial boundaries (source contracts)', () => {
+  const read = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
+
+  it('generic approve and reject refuse commercial listings, gate on or off', () => {
+    const db = read('server/db.ts');
+    expect(db.match(/source !== 'commercial_review'/g)?.length).toBe(2);
+    const router = read('server/listingRouter.ts');
+    const guard = router.slice(router.indexOf('async function assertGenericListingRouteAvailable'));
+    expect(guard.slice(0, 400)).toContain('isCommercialMarketingPropertyType(listing.propertyType)');
+    expect(read('server/services/commercialSupplyService.ts')).toContain("'commercial_review'");
+  });
+
+  it('commercial submission skips the residential rental-terms check', () => {
+    expect(read('server/db.ts')).toContain(
+      "if (!isCanonicalCommercial && String((transitionListing as any).action) === 'rent')",
+    );
+  });
+
+  it('let and withdraw are refused unless the space is live', () => {
+    const service = read('server/services/commercialSupplyService.ts');
+    expect(service).toContain("owned.listing.status !== 'published'");
+    expect(service).toContain('Only a live (approved and published) space');
+  });
+});
+
+describe('commercial review queue count equals list length', () => {
+  it('counts exactly the queue rows, de-duplicated, with an orphan flagged needs-link', async () => {
+    vi.resetModules();
+    const listing = (id: number) => ({
+      id,
+      title: `L${id}`,
+      description: '',
+      updatedAt: '2026-11-28 08:00:00',
+      city: 'Sandton',
+      province: 'Gauteng',
+    });
+    const linked = {
+      listing: listing(1),
+      availability: {
+        id: 5,
+        pricingMode: 'componentised',
+        vatTreatment: 'excluded',
+        availabilityState: 'available_confirmed',
+        reconfirmationDueAt: future,
+        occupationDate: null,
+        confirmationSource: 'broker',
+        confirmationSourceLabel: null,
+        lastConfirmedAt: past,
+      },
+      space: { spaceClass: 'office', identifier: 'S1', rentableAreaM2: '100' },
+      asset: { name: 'A' },
+      agentFirstName: 'A',
+      agentLastName: 'B',
+    };
+    const orphan = { listing: listing(2), availability: null, space: null, asset: null };
+    const rows = [linked, orphan, { ...orphan, listing: listing(1) }];
+    // The review-row query is the only one that orders; every other select returns nothing.
+    const query = (result: unknown[]): any => {
+      const node: any = new Proxy(
+        {},
+        {
+          get: (_target, prop) =>
+            prop === 'then'
+              ? (resolve: (value: unknown[]) => void) => resolve(result)
+              : prop === 'orderBy'
+                ? () => query(rows)
+                : () => node,
+        },
+      );
+      return node;
+    };
+    vi.doMock('../../db-connection', async importOriginal => ({
+      ...(await importOriginal<any>()),
+      getDb: async () => ({ select: () => query([]) }),
+    }));
+    const service = await import('../commercialSupplyService');
+    const count = await service.countCommercialAwaitingReview();
+    const queue = await service.commercialReviewQueue();
+    expect(count).toBe(2);
+    expect(queue).toHaveLength(count);
+    expect(queue.find(item => item.listingId === 2)?.needsLink).toBe(true);
+    expect(queue.find(item => item.listingId === 1)?.needsLink).toBe(false);
+    vi.doUnmock('../../db-connection');
+  });
+});
+
 describe('commercial review counts', () => {
   const source = readFileSync(
     resolve(process.cwd(), 'server/services/commercialSupplyService.ts'),
@@ -238,8 +350,8 @@ describe('commercial review counts', () => {
 
   it('the review list, the count and every decision use one awaiting-review condition', () => {
     const uses = source.match(/commercialAwaitingReviewCondition\(\)/g) ?? [];
-    // definition + count + list + decision guard
-    expect(uses.length).toBeGreaterThanOrEqual(4);
+    // definition + shared row loader (list and count) + decision guard
+    expect(uses.length).toBeGreaterThanOrEqual(3);
     expect(source).toContain("eq(listings.status, 'pending_review')");
   });
 

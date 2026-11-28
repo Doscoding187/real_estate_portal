@@ -340,6 +340,7 @@ export default function CommercialInventory() {
                   </section>
                 ) : null}
 
+                {item.listing.status === 'published' ? (
                 <section className="mt-5 border-t pt-5" aria-label="Availability lifecycle">
                   <h3 className="font-semibold">Availability lifecycle</h3>
                   <p className="mt-1 text-sm text-slate-600">
@@ -393,6 +394,7 @@ export default function CommercialInventory() {
                     </p>
                   ) : null}
                 </section>
+                ) : null}
 
                 {!isEditing ? (
                   <button

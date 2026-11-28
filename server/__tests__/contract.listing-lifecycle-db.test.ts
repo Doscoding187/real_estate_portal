@@ -700,7 +700,7 @@ describe('approveListing (lower-level)', () => {
     // never refreshed or replaced.
     fakeDb.setNextSelectResult([{ id: 9901 }]);
 
-    await approveListing(listingId, 1);
+    await approveListing(listingId, 1, undefined, 'commercial_review');
 
     expect(fakeDb.calls.filter(c => c.type === 'insert' && c.table === 'properties')).toHaveLength(
       0,
@@ -755,7 +755,9 @@ describe('approveListing (lower-level)', () => {
     fakeDb.setNextSelectResult([commercialAvailabilityRow(availabilityId, spaceId)]);
     fakeDb.setNextSelectResult([commercialEconomicsRow(availabilityId)]);
 
-    await expect(approveListing(listingId, 1)).rejects.toThrow(
+    // The generic approval path never publishes Commercial; only the Commercial review does.
+    await expect(approveListing(listingId, 1)).rejects.toThrow('Commercial Approvals queue');
+    await expect(approveListing(listingId, 1, undefined, 'commercial_review')).rejects.toThrow(
       'Commercial publication requires the Listing action to be rent.',
     );
     expect(

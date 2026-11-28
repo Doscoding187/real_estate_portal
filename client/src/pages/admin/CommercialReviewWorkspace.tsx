@@ -66,6 +66,12 @@ export default function CommercialReviewWorkspace() {
             <CardTitle>{item.title}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4 text-sm">
+            {item.needsLink ? (
+              <p role="alert" className="rounded border border-amber-200 bg-amber-50 p-2 text-amber-900">
+                Needs link: this listing has no active asset, space and availability record. It cannot be
+                approved until it is relinked. You can still request changes or reject it.
+              </p>
+            ) : null}
             <div className="grid gap-2 md:grid-cols-2">
               <p>
                 <b>Place:</b> {item.locality}, {item.province}
@@ -74,15 +80,20 @@ export default function CommercialReviewWorkspace() {
                 <b>Supplier:</b> {item.agentName || 'Agency principal'}
               </p>
               <p>
-                <b>Space:</b> {words(item.useType)} · {item.assetName} · {item.spaceIdentifier} ·{' '}
-                {Number(item.rentableAreaM2).toLocaleString('en-ZA')} m²
+                <b>Space:</b>{' '}
+                {item.needsLink
+                  ? 'Not linked'
+                  : `${words(item.useType ?? '')} · ${item.assetName} · ${item.spaceIdentifier} · ${Number(
+                      item.rentableAreaM2,
+                    ).toLocaleString('en-ZA')} m²`}
               </p>
               <p>
-                <b>Availability:</b> {item.availability.label}
-                {item.availability.occupationDate ? ` ${String(item.availability.occupationDate).slice(0, 10)}` : ''}
+                <b>Availability:</b> {item.availability?.label ?? 'Not linked'}
+                {item.availability?.occupationDate ? ` ${String(item.availability.occupationDate).slice(0, 10)}` : ''}
               </p>
               <p>
-                <b>Pricing:</b> {words(item.pricingMode)} · VAT {words(item.vatTreatment)}
+                <b>Pricing:</b>{' '}
+                {item.pricingMode ? `${words(item.pricingMode)} · VAT ${words(item.vatTreatment ?? 'unknown')}` : 'Not linked'}
               </p>
               <p>
                 <b>Marketing media:</b> {item.marketing.completedMediaCount} confirmed
@@ -110,7 +121,10 @@ export default function CommercialReviewWorkspace() {
               aria-label={`Reason for ${item.title}`}
             />
             <div className="flex flex-wrap gap-2">
-              <Button disabled={review.isPending} onClick={() => act(item.listingId, 'approve')}>
+              <Button
+                disabled={review.isPending || item.needsLink}
+                onClick={() => act(item.listingId, 'approve')}
+              >
                 Approve
               </Button>
               <Button

@@ -134,6 +134,9 @@ import {
   isCommercialSpaceClass,
   COMMERCIAL_PUBLIC_JOURNEY_HANDOFF_MESSAGE,
 } from '../shared/commercial-domain';
+
+export const COMMERCIAL_GENERIC_APPROVAL_MESSAGE =
+  'Commercial listings are reviewed in the Commercial Approvals queue, not the generic listing workflow.';
 import {
   commercialLeadContextCandidateIds,
   loadCommercialLeadContexts,
@@ -2516,7 +2519,9 @@ export async function submitListingForReview(listingId: number, database?: any) 
   if (pricingIssues.length > 0) {
     throw new Error(pricingIssues.map(issue => issue.message).join(' '));
   }
-  if (String((transitionListing as any).action) === 'rent') {
+  // Commercial leases are validated by the Commercial readiness checks (place,
+  // space, availability, pricing with explicit VAT, media), not the residential rental terms.
+  if (!isCanonicalCommercial && String((transitionListing as any).action) === 'rent') {
     const rentalTermsIssues = validateRentalTerms((listing as any)?.propertyDetails?.rentalTerms, {
       mode: 'publish',
     });
@@ -3510,7 +3515,7 @@ export async function approveListing(
   listingId: number,
   reviewedBy: number,
   notes?: string,
-  source: 'admin_approval' | 'fast_track' = 'admin_approval',
+  source: 'admin_approval' | 'fast_track' | 'commercial_review' = 'admin_approval',
   database?: any,
 ) {
   const db = database || (await getDb());
@@ -3530,6 +3535,10 @@ export async function approveListing(
   const listing = await getListingById(listingId, db);
   if (!listing) throw new Error('Listing not found');
   await assertNotDedicatedLandWorkflowListing(db, listingId, listing);
+  // Commercial listings are approved only through the Commercial review queue.
+  if (isCommercialMarketingPropertyType(listing.propertyType) && source !== 'commercial_review') {
+    throw new Error(COMMERCIAL_GENERIC_APPROVAL_MESSAGE);
+  }
 
   if (listing.status === 'published' || listing.status === 'approved') {
     throw new Error('Listing is already published');
@@ -3787,6 +3796,7 @@ export async function rejectListing(
   reason: string,
   reasons?: string[],
   note?: string,
+  source: 'admin_approval' | 'commercial_review' = 'admin_approval',
 ) {
   const db = await getDb();
   if (!db) throw new Error('Database not available');
@@ -3794,6 +3804,9 @@ export async function rejectListing(
   const listing = await getListingById(listingId);
   if (!listing) throw new Error('Listing not found');
   await assertNotDedicatedLandWorkflowListing(db, listingId, listing);
+  if (isCommercialMarketingPropertyType(listing.propertyType) && source !== 'commercial_review') {
+    throw new Error(COMMERCIAL_GENERIC_APPROVAL_MESSAGE);
+  }
   if (listing.status !== 'pending_review') {
     throw new Error(`Listing cannot be rejected from status "${listing.status}"`);
   }

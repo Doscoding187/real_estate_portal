@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gte, inArray, lte, or, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lte, or, type SQL } from 'drizzle-orm';
 import {
   agencies,
   agents,
@@ -697,6 +697,37 @@ async function loadOwnedByAvailability(
 
 const HARD_REJECTED_MARKER = 'rejected';
 
+/**
+ * The reasons column is JSON, but the rejection writer stores an already
+ * stringified array, so it can read back as a string (even twice encoded).
+ */
+export function parseCommercialRejectionReasons(value: unknown): string[] {
+  let current: unknown = value;
+  for (let depth = 0; depth < 3 && typeof current === 'string'; depth += 1) {
+    const text = current.trim();
+    if (!text) return [];
+    try {
+      current = JSON.parse(text);
+    } catch {
+      return [text];
+    }
+  }
+  return Array.isArray(current) ? current.map(String).filter(Boolean) : [];
+}
+
+/** A rejected listing can be resubmitted after "request changes" but never after a hard reject. */
+export function assertCommercialResubmittable(listing: {
+  status?: unknown;
+  rejectionReasons?: unknown;
+}): void {
+  if (
+    listing.status === 'rejected' &&
+    parseCommercialRejectionReasons(listing.rejectionReasons).includes(HARD_REJECTED_MARKER)
+  ) {
+    throw new Error('This listing was rejected and cannot be resubmitted. Create a new draft instead.');
+  }
+}
+
 export async function submitCommercialForReview(input: { listingId: number; userId: number }) {
   requireCommercialVerticalAvailable('Commercial submission');
   const db = await database();
@@ -715,14 +746,7 @@ export async function submitCommercialForReview(input: { listingId: number; user
     !isPublicCommercialAvailabilityDiscoverable(row.availability)
   )
     throw new Error('Commercial marketing listing was not found or is not owned by this supplier.');
-  const rejectionReasons = row.listing.rejectionReasons as unknown;
-  if (
-    row.listing.status === 'rejected' &&
-    Array.isArray(rejectionReasons) &&
-    rejectionReasons.includes(HARD_REJECTED_MARKER)
-  ) {
-    throw new Error('This listing was rejected and cannot be resubmitted. Create a new draft instead.');
-  }
+  assertCommercialResubmittable(row.listing);
   assertCommercialAvailabilityFreshness(row.availability as any);
   assertCommercialSpaceAreas({
     rentableAreaM2: row.space.rentableAreaM2 == null ? null : Number(row.space.rentableAreaM2),
@@ -833,6 +857,10 @@ export async function setCommercialAvailabilityStatus(input: CommercialAvailabil
   const db = await database();
   const scope = await resolveManagementScope(db, input.userId);
   const owned = await loadOwnedByAvailability(db, scope, input.commercialAvailabilityId);
+  // A space waiting for review (or not yet approved) cannot be closed: it would sit in the review queue as unavailable.
+  if (owned.listing.status !== 'published') {
+    throw new Error('Only a live (approved and published) space can be marked let, withdrawn or under offer.');
+  }
   await db
     .update(commercialAvailabilities)
     .set(update)
@@ -945,28 +973,15 @@ export async function myCommercialInventoryForAuthor(userId: number) {
 
 /** One definition of "awaiting review", shared by the list and the counts. */
 export function commercialAwaitingReviewCondition(): SQL {
-  return and(
-    eq(listings.propertyType, 'commercial'),
-    eq(listings.status, 'pending_review'),
-    eq(commercialAvailabilityListingLinks.linkStatus, 'active'),
-  ) as SQL;
+  return and(eq(listings.propertyType, 'commercial'), eq(listings.status, 'pending_review')) as SQL;
 }
 
-export async function countCommercialAwaitingReview(): Promise<number> {
-  const db = await database();
-  const [result] = await db
-    .select({ count: count() })
-    .from(listings)
-    .innerJoin(
-      commercialAvailabilityListingLinks,
-      eq(commercialAvailabilityListingLinks.listingId, listings.id),
-    )
-    .where(commercialAwaitingReviewCondition());
-  return Number(result?.count ?? 0);
-}
-
-export async function commercialReviewQueue() {
-  const db = await database();
+/**
+ * The single query behind both the list and the count. Left joins keep an
+ * orphan pending listing (no active link) visible, flagged "needs link"; one
+ * row per listing.
+ */
+async function loadAwaitingReviewRows(db: Database) {
   const rows = await db
     .select({
       listing: listings,
@@ -977,27 +992,49 @@ export async function commercialReviewQueue() {
       agentLastName: agents.lastName,
     })
     .from(listings)
-    .innerJoin(
+    .leftJoin(
       commercialAvailabilityListingLinks,
-      eq(commercialAvailabilityListingLinks.listingId, listings.id),
+      and(
+        eq(commercialAvailabilityListingLinks.listingId, listings.id),
+        eq(commercialAvailabilityListingLinks.linkStatus, 'active'),
+      ),
     )
-    .innerJoin(
+    .leftJoin(
       commercialAvailabilities,
       eq(commercialAvailabilityListingLinks.commercialAvailabilityId, commercialAvailabilities.id),
     )
-    .innerJoin(commercialSpaces, eq(commercialAvailabilities.commercialSpaceId, commercialSpaces.id))
-    .innerJoin(commercialAssets, eq(commercialSpaces.commercialAssetId, commercialAssets.id))
+    .leftJoin(commercialSpaces, eq(commercialAvailabilities.commercialSpaceId, commercialSpaces.id))
+    .leftJoin(commercialAssets, eq(commercialSpaces.commercialAssetId, commercialAssets.id))
     .leftJoin(agents, eq(listings.agentId, agents.id))
     .where(commercialAwaitingReviewCondition())
     .orderBy(listings.updatedAt);
+  const seen = new Set<number>();
+  return rows.filter(row => {
+    const id = Number(row.listing.id);
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+}
+
+export async function countCommercialAwaitingReview(): Promise<number> {
+  const db = await database();
+  return (await loadAwaitingReviewRows(db)).length;
+}
+
+export async function commercialReviewQueue() {
+  const db = await database();
+  const rows = await loadAwaitingReviewRows(db);
 
   return Promise.all(
     rows.map(async row => {
       const [economics, media] = await Promise.all([
-        db
-          .select()
-          .from(commercialAvailabilityEconomics)
-          .where(eq(commercialAvailabilityEconomics.commercialAvailabilityId, row.availability.id)),
+        row.availability
+          ? db
+              .select()
+              .from(commercialAvailabilityEconomics)
+              .where(eq(commercialAvailabilityEconomics.commercialAvailabilityId, row.availability.id))
+          : Promise.resolve([] as any[]),
         db.select().from(listingMedia).where(eq(listingMedia.listingId, row.listing.id)),
       ]);
       return {
@@ -1005,17 +1042,19 @@ export async function commercialReviewQueue() {
         title: row.listing.title,
         description: row.listing.description,
         submittedAt: row.listing.updatedAt,
+        // No active asset/space/availability link: it cannot be approved until relinked.
+        needsLink: !row.availability || !row.space || !row.asset,
         agentName: [row.agentFirstName, row.agentLastName].filter(Boolean).join(' ') || null,
         locality: row.listing.city,
         province: row.listing.province,
-        assetName: row.asset.name,
-        useType: row.space.spaceClass,
-        spaceIdentifier: row.space.identifier,
-        rentableAreaM2: row.space.rentableAreaM2,
-        pricingMode: row.availability.pricingMode,
-        vatTreatment: row.availability.vatTreatment,
-        availability: availabilityPresentation(row.availability),
-        economics: economics.map(item => ({
+        assetName: row.asset?.name ?? null,
+        useType: row.space?.spaceClass ?? null,
+        spaceIdentifier: row.space?.identifier ?? null,
+        rentableAreaM2: row.space?.rentableAreaM2 ?? null,
+        pricingMode: row.availability?.pricingMode ?? null,
+        vatTreatment: row.availability?.vatTreatment ?? null,
+        availability: row.availability ? availabilityPresentation(row.availability) : null,
+        economics: economics.map((item: any) => ({
           componentCode: item.componentCode,
           valueState: item.valueState,
           chargeBasis: item.chargeBasis,
@@ -1039,28 +1078,29 @@ export async function reviewCommercialListing(input: {
   const [pending] = await db
     .select({ id: listings.id })
     .from(listings)
-    .innerJoin(
-      commercialAvailabilityListingLinks,
-      eq(commercialAvailabilityListingLinks.listingId, listings.id),
-    )
     .where(and(eq(listings.id, input.listingId), commercialAwaitingReviewCondition()))
     .limit(1);
   if (!pending) throw new Error('This listing is not waiting for Commercial review.');
   if (input.action === 'approve') {
-    await listingDb.approveListing(input.listingId, input.reviewerUserId, input.reason);
+    await listingDb.approveListing(
+      input.listingId,
+      input.reviewerUserId,
+      input.reason,
+      'commercial_review',
+    );
     return { success: true };
   }
   const reason = input.reason?.trim();
   if (!reason) throw new Error('Give the supplier a specific reason.');
-  if (input.action === 'request_changes') {
-    await listingDb.rejectListing(input.listingId, input.reviewerUserId, `Changes requested: ${reason}`, [
-      'changes_requested',
-    ], reason);
-  } else {
-    await listingDb.rejectListing(input.listingId, input.reviewerUserId, `Rejected: ${reason}`, [
-      HARD_REJECTED_MARKER,
-    ], reason);
-  }
+  const reasonCode = input.action === 'request_changes' ? 'changes_requested' : HARD_REJECTED_MARKER;
+  await listingDb.rejectListing(
+    input.listingId,
+    input.reviewerUserId,
+    `${input.action === 'request_changes' ? 'Changes requested' : 'Rejected'}: ${reason}`,
+    [reasonCode],
+    reason,
+    'commercial_review',
+  );
   return { success: true };
 }
 

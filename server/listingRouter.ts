@@ -109,6 +109,13 @@ async function assertGenericListingRouteAvailable(
   listingId: number,
   listing: Record<string, unknown>,
 ) {
+  // Commercial has its own review queue; generic lifecycle routes never act on it (gate on or off).
+  if (isCommercialMarketingPropertyType(listing.propertyType)) {
+    throw new TRPCError({
+      code: 'PRECONDITION_FAILED',
+      message: db.COMMERCIAL_GENERIC_APPROVAL_MESSAGE,
+    });
+  }
   try {
     const database = await db.getDb();
     if (!database) {
