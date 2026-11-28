@@ -4,7 +4,7 @@
   "historyTable": "sql_migration_history",
   "attemptTable": "sql_migration_attempts",
   "lockName": "property_listify_manifest_migrations",
-  "expectedHead": "0205_create_location_billboard_click_events.sql",
+  "expectedHead": "0204_create_location_billboard_click_events.sql",
   "migrations": [
     {
       "sequence": 0,
@@ -2116,7 +2116,7 @@
     {
       "sequence": 201,
       "filename": "0201_create_location_billboard_advertisers.sql",
-      "checksum": "cc4e8acfcbe56e49054ad37af3678e42c9952d1ffebf9dd8729e4f52f43afdd7",
+      "checksum": "7d8820687d7d726eacb321aa0cf7c2318b71f551bcdb6e244ddfc3cc2c1fddfe",
       "parent": "0200_services_provider_credentials.sql",
       "parentChecksum": "0bc2057f3da1e826792155efea1bf8b921d448ccc9c9f3859664236f783bdb87",
       "kind": "ddl",
@@ -2125,41 +2125,30 @@
     },
     {
       "sequence": 202,
-      "filename": "0202_billable_accounts_add_advertiser_owner.sql",
-      "checksum": "ff683c0f5565dd60e69788dea6028ffa258d047c6a45fe6f87d7ac5602e6bbdb",
+      "filename": "0202_create_location_billboard_slots.sql",
+      "checksum": "c58ae2f1bbf4e7682e4e5fa0feb764f5ae9ad0721e9be50f72e579346d51cad7",
       "parent": "0201_create_location_billboard_advertisers.sql",
-      "parentChecksum": "cc4e8acfcbe56e49054ad37af3678e42c9952d1ffebf9dd8729e4f52f43afdd7",
-      "kind": "exceptional",
-      "statementPolicy": "approved-exception",
-      "requiredReferenceDataVersion": null,
-      "approvalReference": "DBX-LOCATION-BILLBOARD-ADVERTISER-OWNER-2026-11-27"
+      "parentChecksum": "7d8820687d7d726eacb321aa0cf7c2318b71f551bcdb6e244ddfc3cc2c1fddfe",
+      "kind": "ddl",
+      "statementPolicy": "single-ddl",
+      "requiredReferenceDataVersion": null
     },
     {
       "sequence": 203,
-      "filename": "0203_create_location_billboard_slots.sql",
-      "checksum": "f8db230acf7cd139c7777045176d54e5fa9188868b81cad44f85975709ea5725",
-      "parent": "0202_billable_accounts_add_advertiser_owner.sql",
-      "parentChecksum": "ff683c0f5565dd60e69788dea6028ffa258d047c6a45fe6f87d7ac5602e6bbdb",
+      "filename": "0203_create_location_billboard_campaigns.sql",
+      "checksum": "767da04a91c6398ae68183631551795ba404c567da569572bcdd9d2feb793144",
+      "parent": "0202_create_location_billboard_slots.sql",
+      "parentChecksum": "c58ae2f1bbf4e7682e4e5fa0feb764f5ae9ad0721e9be50f72e579346d51cad7",
       "kind": "ddl",
       "statementPolicy": "single-ddl",
       "requiredReferenceDataVersion": null
     },
     {
       "sequence": 204,
-      "filename": "0204_create_location_billboard_campaigns.sql",
-      "checksum": "861266887a9a57f812bae23cb59f5db7a9f818adc2a4009bd52be5c71ee7be02",
-      "parent": "0203_create_location_billboard_slots.sql",
-      "parentChecksum": "f8db230acf7cd139c7777045176d54e5fa9188868b81cad44f85975709ea5725",
-      "kind": "ddl",
-      "statementPolicy": "single-ddl",
-      "requiredReferenceDataVersion": null
-    },
-    {
-      "sequence": 205,
-      "filename": "0205_create_location_billboard_click_events.sql",
+      "filename": "0204_create_location_billboard_click_events.sql",
       "checksum": "7d5c778c8be93a69b9fd9b5f8db8e136fdd14b407fd29e15c7a55986984af0d1",
-      "parent": "0204_create_location_billboard_campaigns.sql",
-      "parentChecksum": "861266887a9a57f812bae23cb59f5db7a9f818adc2a4009bd52be5c71ee7be02",
+      "parent": "0203_create_location_billboard_campaigns.sql",
+      "parentChecksum": "767da04a91c6398ae68183631551795ba404c567da569572bcdd9d2feb793144",
       "kind": "ddl",
       "statementPolicy": "single-ddl",
       "requiredReferenceDataVersion": null

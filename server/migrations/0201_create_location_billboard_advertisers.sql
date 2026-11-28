@@ -1,5 +1,9 @@
 CREATE TABLE `location_billboard_advertisers` (
   `id` int AUTO_INCREMENT NOT NULL,
+  `owner_kind` enum('agency','agent','developer') NOT NULL,
+  `agency_id` int NULL,
+  `agent_id` int NULL,
+  `developer_organisation_id` int NULL,
   `business_name` varchar(255) NOT NULL,
   `category` enum('developer','agency','agent','property_services','finance','home_improvement','security','lifestyle_other') NOT NULL,
   `primary_user_id` int NOT NULL,
@@ -11,9 +15,16 @@ CREATE TABLE `location_billboard_advertisers` (
   `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT `location_billboard_advertisers_id` PRIMARY KEY(`id`),
+  CONSTRAINT `uq_lb_advertisers_agency` UNIQUE(`agency_id`),
+  CONSTRAINT `uq_lb_advertisers_agent` UNIQUE(`agent_id`),
+  CONSTRAINT `uq_lb_advertisers_developer_organisation` UNIQUE(`developer_organisation_id`),
   INDEX `idx_location_billboard_advertisers_primary_user` (`primary_user_id`),
   INDEX `idx_location_billboard_advertisers_status` (`status`),
+  CONSTRAINT `fk_lb_advertisers_agency` FOREIGN KEY (`agency_id`) REFERENCES `agencies`(`id`) ON DELETE restrict ON UPDATE no action,
+  CONSTRAINT `fk_lb_advertisers_agent` FOREIGN KEY (`agent_id`) REFERENCES `agents`(`id`) ON DELETE restrict ON UPDATE no action,
+  CONSTRAINT `fk_lb_advertisers_developer_organisation` FOREIGN KEY (`developer_organisation_id`) REFERENCES `developer_organisations`(`id`) ON DELETE restrict ON UPDATE no action,
   CONSTRAINT `fk_lb_advertisers_primary_user` FOREIGN KEY (`primary_user_id`) REFERENCES `users`(`id`) ON DELETE restrict ON UPDATE no action,
   CONSTRAINT `fk_lb_advertisers_reviewed_by` FOREIGN KEY (`reviewed_by_user_id`) REFERENCES `users`(`id`) ON DELETE set null ON UPDATE no action,
-  CONSTRAINT `fk_lb_advertisers_created_by` FOREIGN KEY (`created_by_user_id`) REFERENCES `users`(`id`) ON DELETE restrict ON UPDATE no action
+  CONSTRAINT `fk_lb_advertisers_created_by` FOREIGN KEY (`created_by_user_id`) REFERENCES `users`(`id`) ON DELETE restrict ON UPDATE no action,
+  CONSTRAINT `chk_lb_advertisers_exactly_one_owner` CHECK ((`owner_kind` = 'agency' AND `agency_id` IS NOT NULL AND `agent_id` IS NULL AND `developer_organisation_id` IS NULL) OR (`owner_kind` = 'agent' AND `agency_id` IS NULL AND `agent_id` IS NOT NULL AND `developer_organisation_id` IS NULL) OR (`owner_kind` = 'developer' AND `agency_id` IS NULL AND `agent_id` IS NULL AND `developer_organisation_id` IS NOT NULL))
 );

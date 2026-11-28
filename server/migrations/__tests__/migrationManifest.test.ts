@@ -326,7 +326,7 @@ describe('canonical migration manifest', () => {
     expect(historicalCompatibilityApproved.map(entry => entry.statementCount)).toEqual([
       4, 15, 3, 3, 3, 4, 3, 3, 3, 3,
     ]);
-    expect(manifest.expectedHead.filename).toBe('0205_create_location_billboard_click_events.sql');
+    expect(manifest.expectedHead.filename).toBe('0204_create_location_billboard_click_events.sql');
   });
 
   it('plans the identity-and-custody migration chain from the integrated 0007 head', () => {
@@ -342,11 +342,11 @@ describe('canonical migration manifest', () => {
         checksum: item.checksum,
       })),
       acceptedOldHead: currentIntegratedHead.filename,
-      expectedNewHead: '0205_create_location_billboard_click_events.sql',
+      expectedNewHead: '0204_create_location_billboard_click_events.sql',
     });
 
     expect(plan.acceptedOldHead).toBe('0007_paid_launch_access_invoice_term.sql');
-    expect(plan.pending).toHaveLength(198);
+    expect(plan.pending).toHaveLength(197);
     expect(plan.pending.map(item => item.filename)).toEqual([
       '0008_developer_organisations.sql',
       '0009_developer_organisation_memberships.sql',
@@ -542,12 +542,11 @@ describe('canonical migration manifest', () => {
       '0199_services_provider_projects.sql',
       '0200_services_provider_credentials.sql',
       '0201_create_location_billboard_advertisers.sql',
-      '0202_billable_accounts_add_advertiser_owner.sql',
-      '0203_create_location_billboard_slots.sql',
-      '0204_create_location_billboard_campaigns.sql',
-      '0205_create_location_billboard_click_events.sql',
+      '0202_create_location_billboard_slots.sql',
+      '0203_create_location_billboard_campaigns.sql',
+      '0204_create_location_billboard_click_events.sql',
     ]);
-    expect(plan.expectedNewHead).toBe('0205_create_location_billboard_click_events.sql');
+    expect(plan.expectedNewHead).toBe('0204_create_location_billboard_click_events.sql');
   });
 
   it('accepts an isolated 0000 -> 0001 -> 0002 progression in ancestry order', () => {
