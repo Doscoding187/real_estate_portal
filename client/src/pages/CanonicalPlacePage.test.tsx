@@ -14,6 +14,9 @@ vi.mock('@/lib/trpc', () => ({
   trpc: {
     placeAuthority: { resolveCanonicalUrl: { useQuery: resolveCanonicalUrl } },
     landPublic: { guideAreas: { useQuery: landGuideAreas } },
+    locationBillboard: {
+      public: { getForPlace: { useQuery: () => ({ data: null, isLoading: false }) } },
+    },
     properties: {
       guideAreas: { useQuery: propertyGuideAreas },
       searchDevelopments: { useQuery: searchDevelopments },
