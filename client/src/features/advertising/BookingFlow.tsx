@@ -11,6 +11,7 @@ import {
   endDayKeyFor,
   formatDayLong,
   formatRand,
+  startsAtIsoFor,
   type AdvertisingOwnerKind,
 } from './advertisingUtils';
 
@@ -56,6 +57,7 @@ export function BookingFlow({
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [place, setPlace] = useState<{ canonicalPlaceId: string; label: string } | null>(null);
   const [search, setSearch] = useState('');
+  const [proofSent, setProofSent] = useState(false);
   const bookable = trpc.locationBillboard.workspace.bookablePlaces.useQuery(
     { query: search.trim() || undefined },
     { retry: false },
@@ -95,7 +97,11 @@ export function BookingFlow({
           ) : null}
           <p className="mt-1 text-sm text-emerald-900">{HOLD_RULE_TEXT}</p>
         </div>
-        <PaymentPanel campaign={campaign} bank={bankDetails} />
+        <PaymentPanel
+          campaign={{ ...campaign, proofPending: campaign.proofPending || proofSent }}
+          bank={bankDetails}
+          onSubmitted={() => setProofSent(true)}
+        />
         <Button asChild>
           <Link href={`${base}/${campaign.id}`}>Next: add your advert</Link>
         </Button>
@@ -239,7 +245,8 @@ export function BookingFlow({
                 book.mutate({
                   ownerContext,
                   canonicalPlaceId: data.canonicalPlaceId,
-                  startsAt: `${startDay}T00:00:00.000Z`,
+                  // 00:00 Africa/Johannesburg of the chosen day (22:00 UTC the day before).
+                  startsAt: startsAtIsoFor(startDay),
                 })
               }
             >

@@ -26,8 +26,11 @@ vi.mock('../services/commercialActivationPolicy', async importOriginal => {
 
 import { getDb } from '../db-connection';
 import {
-  activateCampaign,
   approveCreative,
+  createDraft,
+  issueInvoice,
+  quoteCampaign,
+  setCreative,
   bookAdvertising,
   cancelAdvertisingBooking,
   getAdvertisingAvailability,
@@ -46,7 +49,11 @@ import {
   reviewManualPayment,
   submitLocationBillboardPaymentProof,
 } from '../services/billingFoundationService';
-import { addBusinessDaysSast } from '../../shared/locationBillboardPolicy';
+import {
+  addBusinessDaysSast,
+  startOfSastDay,
+  toLocationBillboardDbUtc,
+} from '../../shared/locationBillboardPolicy';
 
 /**
  * Self-serve advertising journey on a real database. Runs only against a LOCAL
@@ -519,10 +526,17 @@ describeWithLocalDb('advertising self-serve journey (real DB)', () => {
     });
     expect(await getDeliverableCampaign(placeId, inWindowA)).toBeNull();
 
+    // Payment is already verified, so approving the creative completes the pair:
+    // the campaign is scheduled automatically (its start is 45 days away).
     await approveCreative({ actor: operator, campaignId: campaignA });
-    await scheduleCampaign({ actor: operator, campaignId: campaignA, now: inWindowA });
-    await activateCampaign({ actor: operator, campaignId: campaignA, now: inWindowA });
+    expect(await getMyCampaign({ user: ownerA.user, campaignId: campaignA })).toMatchObject({
+      status: 'scheduled',
+    });
+    await expect(
+      scheduleCampaign({ actor: operator, campaignId: campaignA, now: inWindowA }),
+    ).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
 
+    // Once the window opens, the first delivery read promotes it to active.
     expect(await getDeliverableCampaign(placeId, inWindowA)).toMatchObject({
       campaignId: campaignA,
       canonicalPlaceId: placeId,
@@ -605,5 +619,171 @@ describeWithLocalDb('advertising self-serve journey (real DB)', () => {
       status: 'cancelled',
       cancelReason: 'cancelled_by_advertiser',
     });
+  });
+
+  it('stores a start date as 00:00 SAST and allows booking today at 01:00 and 23:30 SAST', async ctx => {
+    if (!placeId || !campaignA) return ctx.skip();
+    const todaySast = startOfSastDay(new Date());
+    // The picker sends the chosen SAST day; the server stores 00:00 SAST.
+    for (const offsetMinutes of [60, 23 * 60 + 30]) {
+      const now = new Date(todaySast.getTime() + offsetMinutes * 60 * 1000);
+      const booked = await bookAdvertising({
+        user: ownerC.user,
+        ownerContext: { kind: 'agency', ownerId: ownerC.agencyId },
+        canonicalPlaceId: placeId,
+        // UTC midnight of the SAST date is the same SAST day (02:00 SAST).
+        startsAt: new Date(todaySast.getTime() + 2 * 60 * 60 * 1000),
+        now,
+      });
+      expect(booked.campaign.startsAt).toBe(toLocationBillboardDbUtc(todaySast));
+      expect(booked.campaign.endsAt).toBe(
+        toLocationBillboardDbUtc(new Date(todaySast.getTime() + 30 * DAY_MS)),
+      );
+      await cancelAdvertisingBooking({ user: ownerC.user, campaignId: booked.campaign.id });
+    }
+    // Yesterday (SAST) is still refused.
+    await expect(
+      bookAdvertising({
+        user: ownerC.user,
+        ownerContext: { kind: 'agency', ownerId: ownerC.agencyId },
+        canonicalPlaceId: placeId,
+        startsAt: new Date(todaySast.getTime() - DAY_MS),
+        now: new Date(todaySast.getTime() + 60 * 60 * 1000),
+      }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+  });
+
+  it('goes live automatically when the creative is approved before payment is verified', async ctx => {
+    if (!placeId || !campaignA) return ctx.skip();
+    const db = await getDb();
+    if (!db) throw new Error('Database not available');
+    const todaySast = startOfSastDay(new Date());
+    const booked = await bookAdvertising({
+      user: ownerB.user,
+      ownerContext: { kind: 'agency', ownerId: ownerB.agencyId },
+      canonicalPlaceId: placeId,
+      startsAt: new Date(todaySast.getTime() + 2 * 60 * 60 * 1000),
+    });
+    const id = booked.campaign.id;
+    await submitAdvertisingCreative({
+      user: ownerB.user,
+      campaignId: id,
+      creative: {
+        type: 'structured',
+        headline: 'Order two',
+        body: 'Creative first',
+        ctaLabel: 'Go',
+      },
+      ctaUrl: 'https://www.example.org/order-two',
+    });
+    await approveCreative({ actor: operator, campaignId: id });
+    expect(await getMyCampaign({ user: ownerB.user, campaignId: id })).toMatchObject({
+      status: 'invoiced',
+    });
+
+    const bytes = Buffer.from('%PDF-1.4 order two proof');
+    const proof = await submitLocationBillboardPaymentProof({
+      user: ownerB.user,
+      invoiceId: booked.campaign.invoice!.id,
+      amount: PRICE,
+      bankReference: `LBS2-${tag.slice(0, 8)}`,
+      payerName: 'Order Two',
+      file: {
+        filename: 'proof.pdf',
+        mimeType: 'application/pdf',
+        sizeBytes: bytes.length,
+        contentBase64: bytes.toString('base64'),
+      },
+    });
+    await reviewManualPayment({
+      actorUser: operator,
+      paymentId: proof.paymentId,
+      decision: 'approve',
+      note: 'Order two reconciliation',
+      verifiedAmount: PRICE,
+      bankPaymentReference: `BANK2-${tag.slice(0, 8)}`,
+    });
+
+    expect(await getMyCampaign({ user: ownerB.user, campaignId: id })).toMatchObject({
+      status: 'active',
+    });
+    expect(await getDeliverableCampaign(placeId)).toMatchObject({ campaignId: id });
+    // Both automatic transitions are audited as system actions.
+    const audits = await db
+      .select({ action: managerialAuditLogs.action, metadata: managerialAuditLogs.metadata })
+      .from(managerialAuditLogs)
+      .where(
+        and(
+          eq(managerialAuditLogs.targetType, 'location_billboard_campaign'),
+          eq(managerialAuditLogs.targetId, id),
+          inArray(managerialAuditLogs.action, [
+            'location_billboard.campaign_scheduled',
+            'location_billboard.campaign_activated',
+          ]),
+        ),
+      );
+    expect(audits).toHaveLength(2);
+    for (const row of audits) expect(row.metadata).toMatchObject({ system: true, automatic: true });
+  });
+
+  it('leaves an operator campaign on its manual flow after payment and creative', async ctx => {
+    if (!placeId || !campaignA) return ctx.skip();
+    const db = await getDb();
+    if (!db) throw new Error('Database not available');
+    const [advertiser] = await db
+      .select({ id: locationBillboardAdvertisers.id })
+      .from(locationBillboardAdvertisers)
+      .where(eq(locationBillboardAdvertisers.agencyId, ownerA.agencyId))
+      .limit(1);
+    const draft = await createDraft({
+      actor: operator,
+      advertiserId: Number(advertiser.id),
+      canonicalPlaceId: placeId,
+      startsAt: new Date(startOfToday + 300 * DAY_MS),
+    });
+    await quoteCampaign({
+      actor: operator,
+      campaignId: draft.id,
+      amountCents: PRICE,
+      holdExpiresAt: new Date(Date.now() + 7 * DAY_MS),
+    });
+    const invoiced = await issueInvoice({ actor: operator, campaignId: draft.id });
+    const bytes = Buffer.from('%PDF-1.4 operator proof');
+    const proof = await submitLocationBillboardPaymentProof({
+      user: ownerA.user,
+      invoiceId: invoiced.invoiceId,
+      amount: PRICE,
+      bankReference: `LBS3-${tag.slice(0, 8)}`,
+      payerName: 'Operator Flow',
+      file: {
+        filename: 'proof.pdf',
+        mimeType: 'application/pdf',
+        sizeBytes: bytes.length,
+        contentBase64: bytes.toString('base64'),
+      },
+    });
+    await reviewManualPayment({
+      actorUser: operator,
+      paymentId: proof.paymentId,
+      decision: 'approve',
+      note: 'Operator reconciliation',
+      verifiedAmount: PRICE,
+      bankPaymentReference: `BANK3-${tag.slice(0, 8)}`,
+    });
+    await setCreative({
+      actor: operator,
+      campaignId: draft.id,
+      creative: { type: 'structured', headline: 'Op', body: 'Operator copy', ctaLabel: 'Go' },
+      ctaUrl: 'https://www.example.org/operator',
+    });
+    await approveCreative({ actor: operator, campaignId: draft.id });
+
+    const [row] = await db
+      .select({ status: locationBillboardCampaigns.status })
+      .from(locationBillboardCampaigns)
+      .where(eq(locationBillboardCampaigns.id, draft.id))
+      .limit(1);
+    expect(row.status).toBe('invoiced');
+    await scheduleCampaign({ actor: operator, campaignId: draft.id });
   });
 });

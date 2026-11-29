@@ -40,6 +40,9 @@ vi.mock('../billingFoundationService', () => ({
   })),
   getManualEftBankDetails: () => ({ configured: true }),
 }));
+// The lazy promote is exercised on the real DB (advertising.selfServe.integration);
+// here it must not consume scripted query results.
+vi.mock('../locationBillboardPromotion', () => ({ promoteStartedSelfServe: async () => 0 }));
 vi.mock('../advertisingOwnerAccess', async importOriginal => ({
   ...(await importOriginal<typeof import('../advertisingOwnerAccess')>()),
   resolveAdvertisingContexts: async () => harness.contexts,
@@ -646,7 +649,14 @@ describe('creative', () => {
     await expect(approveCreative({ actor: admin, campaignId: 10 })).rejects.toMatchObject({
       code: 'CONFLICT',
     });
-    const { db, ops } = fakeDb([[{ ...baseCampaign, creativeStatus: 'submitted' }], [], []]);
+    // Locked campaign, update, audit, then the auto-advance re-lock (an operator
+    // campaign is left alone).
+    const { db, ops } = fakeDb([
+      [{ ...baseCampaign, creativeStatus: 'submitted' }],
+      [],
+      [],
+      [{ ...baseCampaign, creativeStatus: 'approved', bookingSource: 'operator' }],
+    ]);
     harness.db = db;
     await approveCreative({ actor: { id: 5, role: 'super_admin' }, campaignId: 10 });
     expect(ops.find(o => o.kind === 'update')?.values).toMatchObject({
@@ -838,8 +848,9 @@ describe('self-serve booking', () => {
     expect(campaignInsert?.values).toMatchObject({
       advertiserId: 3,
       bookingSource: 'self_serve',
-      startsAt: '2026-12-15 00:00:00',
-      endsAt: '2027-01-14 00:00:00',
+      // 15 Dec means 00:00 SAST, stored as 22:00 UTC the day before.
+      startsAt: '2026-12-14 22:00:00',
+      endsAt: '2027-01-13 22:00:00',
     });
     const quote = ops.find(o => o.kind === 'update' && o.values?.status === 'quoted');
     // Price snapshot = slot price; hold = Wed 2 Dec + 3 business days = Mon 7 Dec (same time).

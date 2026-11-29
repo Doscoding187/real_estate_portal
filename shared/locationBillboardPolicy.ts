@@ -80,6 +80,18 @@ export const LOCATION_BILLBOARD_HOLD_BUSINESS_DAYS = 3;
 const SAST_OFFSET_MS = 2 * 60 * 60 * 1000;
 
 /**
+ * 00:00 Africa/Johannesburg (UTC+2, no DST) of the SAST calendar day that
+ * contains `value`. A self-serve start date means this instant, so a booking
+ * for 28 Nov is stored as 22:00 UTC on 27 Nov.
+ */
+export function startOfSastDay(value: Date): Date {
+  if (!Number.isFinite(value.getTime())) throw new Error('Invalid date.');
+  const local = value.getTime() + SAST_OFFSET_MS;
+  const dayStart = local - (((local % 86_400_000) + 86_400_000) % 86_400_000);
+  return new Date(dayStart - SAST_OFFSET_MS);
+}
+
+/**
  * Adds whole business days (Mon-Fri) in SAST (UTC+2, no DST), keeping the time
  * of day. Public holidays are not modelled. Booked on a weekend, the first
  * business day counted is the following Monday.

@@ -23,8 +23,11 @@ export type BankDetails = RouterOutputs['locationBillboard']['mine']['getCampaig
 export function PaymentPanel({
   campaign,
   bank: suppliedBank,
+  onSubmitted,
 }: {
   campaign: PayableAdvert;
+  /** Called after a proof is accepted, so a caller holding static data can show "received". */
+  onSubmitted?: () => void;
   /** Bank details already loaded by the caller (book result, advert detail). */
   bank?: BankDetails;
 }) {
@@ -41,6 +44,7 @@ export function PaymentPanel({
         utils.locationBillboard.workspace.invalidate(),
       ]);
       toast.success('Proof submitted. Finance will review it.');
+      onSubmitted?.();
     },
     onError: error => toast.error(error.message),
   });

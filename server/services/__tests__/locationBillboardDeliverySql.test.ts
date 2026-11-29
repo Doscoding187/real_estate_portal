@@ -8,6 +8,8 @@ vi.mock('../commercialActivationPolicy', () => ({
   requireLocationBillboardSalesOpen: () => undefined,
 }));
 vi.mock('../billingFoundationService', () => ({ createLocationBillboardInvoice: vi.fn() }));
+// The lazy promote runs its own query; this test pins only the delivery gate query.
+vi.mock('../locationBillboardPromotion', () => ({ promoteStartedSelfServe: async () => 0 }));
 
 import { getDeliverableCampaign } from '../locationBillboardService';
 

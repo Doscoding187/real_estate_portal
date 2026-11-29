@@ -27,6 +27,7 @@ import {
   LOCATION_BILLBOARD_HOLD_BUSINESS_DAYS,
   addBusinessDaysSast,
   locationBillboardTierForScope,
+  startOfSastDay,
   buildLocationBillboardWindow,
   canTransitionLocationBillboardCampaign,
   canUserReadLocationBillboardAdvertiser,
@@ -58,6 +59,7 @@ import {
   type AdvertisingUser,
 } from './advertisingOwnerAccess';
 import { resolveCurrentAgencyMembershipForAgent } from './agencyMembershipService';
+import { promoteStartedSelfServe } from './locationBillboardPromotion';
 import { isBillboardMediaKey } from '../_core/mediaStorage';
 import { resolveBillboardImageUrl } from './locationBillboardMedia';
 
@@ -939,6 +941,8 @@ export async function approveCreative(input: { actor: Actor; campaignId: number 
       before: { creativeStatus: campaign.creativeStatus },
       after: { creativeStatus: 'approved' },
     });
+    // Self-serve: if payment is already verified, go live without admin clicks.
+    await autoAdvanceSelfServeCampaign(tx, campaign.id);
     return { id: campaign.id, creativeStatus: 'approved' as const };
   });
 }
@@ -1103,6 +1107,74 @@ export const activateCampaign = (input: { actor: Actor; campaignId: number; now?
     requireWindowOpen: true,
   });
 
+const AUTOMATIC = { system: true, automatic: true } as const;
+
+/**
+ * Self-serve only. Called inside the transaction of whichever step completes
+ * the pair (payment verified, creative approved): invoiced -> scheduled when
+ * every readiness rule holds, then scheduled -> active when the window has
+ * started. A future start stays scheduled until promoteStartedSelfServeCampaigns
+ * runs. Operator campaigns are never touched. Audited as a system action.
+ */
+export async function autoAdvanceSelfServeCampaign(tx: Tx, campaignId: number, now = new Date()) {
+  if (!isLocationBillboardEnabled()) return null;
+  const campaign = await lockCampaign(tx, campaignId);
+  if (campaign.bookingSource !== 'self_serve') return null;
+  const system = { id: campaign.createdByUserId };
+  let current = campaign;
+  if (current.status === 'invoiced') {
+    const readiness = await readinessFor(tx, current, now);
+    const block = locationBillboardScheduleBlock({
+      status: 'invoiced',
+      creativeStatus: current.creativeStatus,
+      ...readiness,
+    });
+    if (block) return { status: current.status };
+    await transition(tx, {
+      actor: system,
+      campaign: current,
+      to: 'scheduled',
+      action: 'location_billboard.campaign_scheduled',
+      metadata: { ...AUTOMATIC },
+    });
+    current = { ...current, status: 'scheduled' };
+  }
+  if (current.status === 'scheduled') {
+    const startsAt = fromLocationBillboardDbUtc(current.startsAt);
+    const endsAt = fromLocationBillboardDbUtc(current.endsAt);
+    if (startsAt && endsAt && startsAt <= now && endsAt > now) {
+      const readiness = await readinessFor(tx, current, now);
+      const block = locationBillboardReadinessBlock({
+        creativeStatus: current.creativeStatus,
+        ...readiness,
+      });
+      if (!block) {
+        await transition(tx, {
+          actor: system,
+          campaign: current,
+          to: 'active',
+          action: 'location_billboard.campaign_activated',
+          metadata: { ...AUTOMATIC },
+        });
+        current = { ...current, status: 'active' };
+      }
+    }
+  }
+  return { status: current.status };
+}
+
+/**
+ * Lazy, idempotent, race-safe promote of scheduled self-serve campaigns whose
+ * window has started. A conditional UPDATE decides the winner, so concurrent
+ * readers promote and audit each campaign once.
+ */
+export async function promoteStartedSelfServeCampaigns(
+  input: { now?: Date; canonicalPlaceId?: string } = {},
+) {
+  if (!isLocationBillboardEnabled()) return 0;
+  return promoteStartedSelfServe(await requireDb(), input);
+}
+
 export const pauseCampaign = (input: { actor: Actor; campaignId: number }) =>
   runStateChange({ ...input, to: 'paused', action: 'location_billboard.campaign_paused' });
 
@@ -1161,6 +1233,8 @@ export async function getDeliverableCampaign(
     if (typeof canonicalPlaceId !== 'string' || !PLACE_ID_REGEX.test(canonicalPlaceId)) return null;
     const db = await getDb();
     if (!db) return null;
+    // A scheduled self-serve campaign whose window has opened goes live here.
+    await promoteStartedSelfServeCampaigns({ now, canonicalPlaceId });
     const nowDb = toLocationBillboardDbUtc(now);
     const rows = await db
       .select({
@@ -1252,6 +1326,7 @@ export async function getDeliverableCampaignById(
     }
     const db = await getDb();
     if (!db) return { deliverable: null, canonicalPlaceId: null };
+    await promoteStartedSelfServeCampaigns({ now });
     const [row] = await db
       .select({ placeId: locationBillboardCampaigns.canonicalPlaceId })
       .from(locationBillboardCampaigns)
@@ -1404,6 +1479,13 @@ export async function listMyCampaigns(input: {
   ownerContext?: { kind: 'agency' | 'agent' | 'developer'; ownerId: number };
 }) {
   const db = await requireDb();
+  try {
+    await promoteStartedSelfServeCampaigns({ now: input.now });
+  } catch (error) {
+    console.error('[Billboard] Lazy promote failed', {
+      message: error instanceof Error ? error.message : 'unknown',
+    });
+  }
   const contexts = (await resolveAdvertisingContexts(db, input.user)).filter(
     context =>
       !input.ownerContext ||
@@ -1799,16 +1881,17 @@ export async function bookAdvertising(input: {
   if (!PLACE_ID_REGEX.test(input.canonicalPlaceId)) fail('BAD_REQUEST', 'Invalid place id.');
   if (!Number.isFinite(input.startsAt.getTime())) fail('BAD_REQUEST', 'Invalid start date.');
   const now = input.now ?? new Date();
-  const startOfTodayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-  if (input.startsAt.getTime() < startOfTodayUtc) {
+  // A self-serve start date means 00:00 Africa/Johannesburg of that SAST day.
+  const sastStart = startOfSastDay(input.startsAt);
+  if (sastStart.getTime() < startOfSastDay(now).getTime()) {
     fail('BAD_REQUEST', 'The start date cannot be in the past.');
   }
   const latestStart = new Date(now.getTime());
   latestStart.setUTCMonth(latestStart.getUTCMonth() + AVAILABILITY_MONTHS);
-  if (input.startsAt.getTime() > latestStart.getTime()) {
+  if (sastStart.getTime() > latestStart.getTime()) {
     fail('BAD_REQUEST', `Bookings open up to ${AVAILABILITY_MONTHS} months ahead.`);
   }
-  const window = buildLocationBillboardWindow(input.startsAt);
+  const window = buildLocationBillboardWindow(sastStart);
   await expireStaleHolds({ now });
   const db = await requireDb();
 

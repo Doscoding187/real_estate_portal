@@ -10,8 +10,30 @@ import {
   fromLocationBillboardDbUtc,
   isTerminalLocationBillboardStatus,
   locationBillboardScheduleBlock,
+  startOfSastDay,
   toLocationBillboardDbUtc,
 } from './locationBillboardPolicy';
+
+describe('startOfSastDay', () => {
+  it('is 00:00 SAST (22:00 UTC the day before) of the SAST day', () => {
+    // 28 Nov 01:00 SAST = 27 Nov 23:00 UTC
+    expect(startOfSastDay(new Date('2026-11-27T23:00:00Z'))).toEqual(
+      new Date('2026-11-27T22:00:00Z'),
+    );
+    // 28 Nov 23:30 SAST = 28 Nov 21:30 UTC
+    expect(startOfSastDay(new Date('2026-11-28T21:30:00Z'))).toEqual(
+      new Date('2026-11-27T22:00:00Z'),
+    );
+    // The boundary instant belongs to the new day.
+    expect(startOfSastDay(new Date('2026-11-28T22:00:00Z'))).toEqual(
+      new Date('2026-11-28T22:00:00Z'),
+    );
+    // UTC midnight is 02:00 SAST the same date.
+    expect(startOfSastDay(new Date('2026-11-28T00:00:00Z'))).toEqual(
+      new Date('2026-11-27T22:00:00Z'),
+    );
+  });
+});
 
 const now = new Date('2026-12-01T10:00:00Z');
 const ready = {

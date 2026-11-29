@@ -37,16 +37,17 @@ export function AvailabilityCalendar({
   today?: Date;
 }) {
   const todayKey = toDayKey(today);
-  const first = dayKeyToDate(todayKey);
+  const firstYear = Number(todayKey.slice(0, 4));
+  const firstMonth = Number(todayKey.slice(5, 7)) - 1;
   const [offset, setOffset] = useState(0);
-  const year = first.getUTCFullYear() + Math.floor((first.getUTCMonth() + offset) / 12);
-  const month = (((first.getUTCMonth() + offset) % 12) + 12) % 12;
+  const year = firstYear + Math.floor((firstMonth + offset) / 12);
+  const month = (((firstMonth + offset) % 12) + 12) % 12;
 
   const lastKey = useMemo(() => {
-    const last = new Date(first.getTime());
+    const last = dayKeyToDate(todayKey);
     last.setUTCMonth(last.getUTCMonth() + MONTHS_AHEAD);
     return toDayKey(last);
-  }, [first]);
+  }, [todayKey]);
 
   const cells = useMemo(() => {
     const firstOfMonth = new Date(Date.UTC(year, month, 1));

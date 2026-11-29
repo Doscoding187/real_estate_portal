@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import { startsAtIsoFor, toDayKey, formatDayLong } from './advertisingUtils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
@@ -25,7 +26,14 @@ vi.mock('@/lib/trpc', () => ({
     locationBillboard: {
       mine: {
         getCampaign: { useQuery: () => ({ data: undefined }) },
-        submitPaymentProof: { useMutation: () => ({ mutateAsync: vi.fn(), isPending: false }) },
+        submitPaymentProof: {
+          useMutation: (options?: { onSuccess?: () => Promise<void> | void }) => ({
+            mutateAsync: async () => {
+              await options?.onSuccess?.();
+            },
+            isPending: false,
+          }),
+        },
       },
       workspace: {
         context: {
@@ -228,8 +236,9 @@ describe('unavailable reasons', () => {
 
 describe('calendar', () => {
   const booked = [
-    { startsAt: '2030-01-10 00:00:00', endsAt: '2030-02-09 00:00:00', kind: 'booked' as const },
-    { startsAt: '2030-01-03 00:00:00', endsAt: '2030-01-05 00:00:00', kind: 'held' as const },
+    // Stored instants: 00:00 SAST is 22:00 UTC the day before.
+    { startsAt: '2030-01-09 22:00:00', endsAt: '2030-02-08 22:00:00', kind: 'booked' as const },
+    { startsAt: '2030-01-02 22:00:00', endsAt: '2030-01-04 22:00:00', kind: 'held' as const },
   ];
   const today = new Date('2030-01-01T08:00:00Z');
 
@@ -310,7 +319,7 @@ describe('book flow', () => {
     expect(state.bookInput).toEqual({
       ownerContext: { kind: 'agent', ownerId: 5 },
       canonicalPlaceId: PLACE,
-      startsAt: `${firstFree.dataset.day}T00:00:00.000Z`,
+      startsAt: new Date(`${firstFree.dataset.day}T00:00:00+02:00`).toISOString(),
     });
     const success = within(screen.getByTestId('book-success'));
     expect(success.getByText('INV-9')).toBeInTheDocument();
@@ -323,6 +332,65 @@ describe('book flow', () => {
       'href',
       '/agent/advertising/7',
     );
+  });
+});
+
+describe('book success proof upload', () => {
+  it('shows "Proof received" instead of the form after a proof is submitted', async () => {
+    state.availability = {
+      data: {
+        canonicalPlaceId: PLACE,
+        placeName: 'Sandton',
+        tier: 'suburb',
+        priceCents: 450000,
+        currency: 'ZAR',
+        termDays: 30,
+        from: '2030-01-01T00:00:00.000Z',
+        to: '2031-01-01T00:00:00.000Z',
+        booked: [],
+      },
+      isError: false,
+      isLoading: false,
+    };
+    state.bookResult = { campaign: advert(), bankDetails: BANK };
+    state.bookable = [
+      {
+        canonicalPlaceId: PLACE,
+        placeName: 'Sandton',
+        tier: 'suburb',
+        priceCents: 450000,
+        currency: 'ZAR',
+      },
+    ];
+    render(<BookingFlow base="/agent/advertising" ownerContext={{ kind: 'agent', ownerId: 5 }} />);
+    fireEvent.click(within(screen.getByTestId('bookable-places')).getByRole('button'));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    fireEvent.click(
+      Array.from(document.querySelectorAll<HTMLButtonElement>('[data-day]')).find(
+        b => !b.disabled,
+      )!,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm booking' }));
+
+    const input = screen.getByLabelText('Proof of payment file');
+    fireEvent.change(input, {
+      target: { files: [new File(['%PDF-1.4'], 'proof.pdf', { type: 'application/pdf' })] },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Submit proof/ }));
+    expect(await screen.findByTestId('proof-received-7')).toHaveTextContent(
+      'Proof received. Finance is reviewing it.',
+    );
+    expect(screen.queryByLabelText('Proof of payment file')).not.toBeInTheDocument();
+  });
+});
+
+describe('SAST dates', () => {
+  it('maps a start day to 00:00 SAST (22:00 UTC the day before) and displays SAST dates', () => {
+    expect(startsAtIsoFor('2026-11-28')).toBe('2026-11-27T22:00:00.000Z');
+    expect(toDayKey(new Date('2026-11-27T22:00:00Z'))).toBe('2026-11-28');
+    expect(toDayKey(new Date('2026-11-28T21:59:00Z'))).toBe('2026-11-28');
+    expect(formatDayLong('2026-11-27 22:00:00')).toMatch(/28 .*2026/);
   });
 });
 

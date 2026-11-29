@@ -3726,6 +3726,21 @@ export async function reviewManualPayment(input: {
       },
     });
 
+    if (isLocationBillboardInvoice && invoicePaid && !invoiceWasAlreadyPaid) {
+      // Self-serve: payment is now verified. If the creative is already approved
+      // the campaign goes live in this same transaction (no admin clicks).
+      const [campaignRow] = await tx
+        .select({ id: locationBillboardCampaigns.id })
+        .from(locationBillboardCampaigns)
+        .where(eq(locationBillboardCampaigns.invoiceId, invoice.id))
+        .limit(1);
+      if (campaignRow) {
+        // Lazy import: locationBillboardService itself imports this module.
+        const { autoAdvanceSelfServeCampaign } = await import('./locationBillboardService');
+        await autoAdvanceSelfServeCampaign(tx, Number(campaignRow.id));
+      }
+    }
+
     if (invoice.ownerType === 'agency' && !isLocationBillboardInvoice) {
       await notifyAgencyUsers(tx, {
         agencyId: invoice.ownerId,

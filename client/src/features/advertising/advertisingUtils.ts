@@ -30,14 +30,21 @@ export function parseDbUtc(value: string | Date | null | undefined): Date | null
   return Number.isFinite(parsed.getTime()) ? parsed : null;
 }
 
-/** 'YYYY-MM-DD' (UTC calendar day) for a Date. */
+const SAST_OFFSET_MS = 2 * 60 * 60 * 1000;
+
+/** 'YYYY-MM-DD' (SAST calendar day, Africa/Johannesburg) for a Date. */
 export function toDayKey(date: Date): string {
-  return date.toISOString().slice(0, 10);
+  return new Date(date.getTime() + SAST_OFFSET_MS).toISOString().slice(0, 10);
 }
 
-/** Start of a UTC calendar day from 'YYYY-MM-DD'. */
+/** The instant a SAST day starts: 00:00 Africa/Johannesburg, i.e. 22:00 UTC the day before. */
 export function dayKeyToDate(dayKey: string): Date {
-  return new Date(`${dayKey}T00:00:00.000Z`);
+  return new Date(`${dayKey}T00:00:00.000+02:00`);
+}
+
+/** The ISO instant the server stores for a self-serve start day. */
+export function startsAtIsoFor(dayKey: string): string {
+  return dayKeyToDate(dayKey).toISOString();
 }
 
 /** The auto end date: start + 30 days (the term is a fixed 30 days). */
@@ -85,7 +92,7 @@ export function formatDayLong(value: string | Date | null | undefined): string {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
-    timeZone: 'UTC',
+    timeZone: 'Africa/Johannesburg',
   });
 }
 
