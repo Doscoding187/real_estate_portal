@@ -174,14 +174,6 @@ export const locationBillboardCampaigns = mysqlTable(
     creativeReviewedAt: datetime('creative_reviewed_at', { mode: 'string' }),
     creativeRejectionReason: varchar('creative_rejection_reason', { length: 1000 }),
     ctaUrl: varchar('cta_url', { length: 2048 }),
-    destinationKind: mysqlEnum('destination_kind', LOCATION_BILLBOARD_DESTINATION_KIND_VALUES)
-      .default('external')
-      .notNull(),
-    destinationEntityType: mysqlEnum(
-      'destination_entity_type',
-      LOCATION_BILLBOARD_DESTINATION_ENTITY_TYPE_VALUES,
-    ),
-    destinationEntityId: int('destination_entity_id'),
     statusChangedByUserId: int('status_changed_by_user_id').references(() => users.id, {
       onDelete: 'restrict',
     }),
@@ -191,6 +183,16 @@ export const locationBillboardCampaigns = mysqlTable(
       .references(() => users.id, { onDelete: 'restrict' }),
     createdAt: timestamp('created_at', { mode: 'string' }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+    // Added by migration 0205 (ALTER ... ADD COLUMN appends): keep these last so
+    // the declared ordinals match the applied table.
+    destinationKind: mysqlEnum('destination_kind', LOCATION_BILLBOARD_DESTINATION_KIND_VALUES)
+      .default('external')
+      .notNull(),
+    destinationEntityType: mysqlEnum(
+      'destination_entity_type',
+      LOCATION_BILLBOARD_DESTINATION_ENTITY_TYPE_VALUES,
+    ),
+    destinationEntityId: int('destination_entity_id'),
   },
   table => [
     unique('uq_location_billboard_campaigns_invoice').on(table.invoiceId),
