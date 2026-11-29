@@ -5,7 +5,7 @@ import { type CanonicalPlaceSelection } from '@/components/location/CanonicalPla
 import { isCanonicalPlaceId } from '@shared/placeAuthority';
 import { finiteNumber } from '@/lib/commercialMoney';
 import {
-  commercialAllInLine,
+  commercialAllInFragment,
   commercialCardBadges,
   commercialCardFacts,
   commercialImageCount,
@@ -117,14 +117,19 @@ function commercialCardData(space: any): ListingResultCardData {
     title: space.title || space.space.identifier,
     location: space.canonicalPlace?.label || 'Location not assigned to an admitted Place',
     price: 0,
-    priceLine: price.line,
+    priceLine: {
+      rent: price.line.rent,
+      muted:
+        [price.line.muted, commercialAllInFragment(space.costPassport, monthlyRentMinor(space))]
+          .filter(Boolean)
+          .join(' · ') || undefined,
+    },
     image: primaryCommercialImage(space),
     imageCount: commercialImageCount(space),
     badges: commercialCardBadges(space),
     facts,
     description: typeof space.description === 'string' ? space.description.trim() : undefined,
     commercialHighlights: highlights,
-    allIn: commercialAllInLine(space.costPassport, monthlyRentMinor(space)) ?? undefined,
     // The public record carries the building, not a named advertiser, so the footer names the
     // building honestly rather than inventing a lister.
     advertiser: { name: space.asset?.name || 'Commercial space', role: 'Building' },

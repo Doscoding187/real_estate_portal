@@ -83,8 +83,6 @@ export interface ListingResultCardData {
   priceTags?: ReadonlyArray<string>;
   /** Up to three known highlights shown as chips under the facts. */
   commercialHighlights?: ReadonlyArray<{ key: string; icon: CommercialFactIcon; label: string }>;
-  /** Single all-in cost line; `title` carries the full plain-language list of open costs. */
-  allIn?: { text: string; unknownNote?: string; muted?: boolean; title: string };
   /**
    * Commercial single price line: prominent rent plus a muted remainder. When set, the card
    * shows title, location, then this line, instead of the price on top.
@@ -467,7 +465,9 @@ export function ListingResultCard({ data }: { data: ListingResultCardData }) {
           )}
 
           {description && data.facts && (
-            <p className="mt-2 line-clamp-2 pr-3 text-[13px] leading-5 text-muted-foreground">
+            <p
+              className={`mt-2 ${data.commercialHighlights && data.commercialHighlights.length > 0 ? 'line-clamp-2' : 'line-clamp-3'} pr-3 text-[13px] leading-5 text-muted-foreground`}
+            >
               {description}
             </p>
           )}
@@ -494,33 +494,24 @@ export function ListingResultCard({ data }: { data: ListingResultCardData }) {
           )}
 
           {data.commercialHighlights && data.commercialHighlights.length > 0 && (
-            <div className="mt-2.5 flex flex-wrap gap-1.5" aria-label="Space highlights">
+            <div className="mt-4 flex flex-wrap gap-2" aria-label="Property highlights">
               {data.commercialHighlights.map(highlight => {
                 const HighlightIcon = COMMERCIAL_FACT_ICONS[highlight.icon];
                 return (
                   <span
                     key={highlight.key}
-                    className="flex max-w-full items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700"
+                    className="flex max-w-[220px] items-center gap-1.5 truncate rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700"
                     title={highlight.label}
                   >
-                    <HighlightIcon className="h-3.5 w-3.5 shrink-0 text-blue-600" aria-hidden="true" />
+                    <HighlightIcon
+                      className="h-3.5 w-3.5 shrink-0 text-blue-600"
+                      aria-hidden="true"
+                    />
                     <span className="truncate">{highlight.label}</span>
                   </span>
                 );
               })}
             </div>
-          )}
-
-          {data.allIn && (
-            <p
-              className={`mt-2.5 truncate text-[12px] ${data.allIn.muted ? 'font-normal text-slate-500' : 'font-semibold text-slate-700'}`}
-              title={data.allIn.title}
-            >
-              {data.allIn.text}
-              {data.allIn.unknownNote && (
-                <span className="ml-1 font-normal text-slate-500">{data.allIn.unknownNote}</span>
-              )}
-            </p>
           )}
 
           {description && !data.facts && (

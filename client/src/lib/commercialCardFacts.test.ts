@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  commercialAllInFragment,
   commercialAllInLine,
   commercialCardBadges,
   commercialCardFacts,
@@ -243,6 +244,22 @@ describe('commercialCardBadges and commercialImageCount', () => {
       }),
     ).toBe(2);
     expect(commercialImageCount({})).toBe(0);
+  });
+});
+
+describe('commercialAllInFragment', () => {
+  it('returns the muted all-in fragment only when the figure differs from the rent', () => {
+    const passport = { monthlyMinimumMinor: 4_200_000, monthlyMaximumMinor: 4_200_000 };
+    expect(flat(commercialAllInFragment(passport, 3_750_000))).toBe('all-in ≈ R 42 000');
+    expect(commercialAllInFragment(passport, 4_200_000)).toBeUndefined();
+  });
+
+  it('never returns a fragment for unknown or zero totals, or for open costs alone', () => {
+    expect(commercialAllInFragment({}, 100)).toBeUndefined();
+    expect(
+      commercialAllInFragment({ monthlyMinimumMinor: 0, monthlyMaximumMinor: 0 }, 100),
+    ).toBeUndefined();
+    expect(commercialAllInFragment({ unknownComponentCodes: ['utilities'] }, 100)).toBeUndefined();
   });
 });
 

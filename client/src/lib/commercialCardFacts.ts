@@ -250,6 +250,27 @@ export function commercialAllInLine(
   return { text: 'All-in estimate to confirm', muted: true, title: 'All-in estimate to confirm' };
 }
 
+/**
+ * Muted card fragment "all-in ≈ R 42 000", only when a monthly all-in figure is known and differs
+ * from the rent. Never a cost line on its own, and never "costs to confirm".
+ */
+export function commercialAllInFragment(
+  costPassport: any,
+  monthlyRentMinor?: number,
+): string | undefined {
+  const min = costPassport?.monthlyMinimumMinor;
+  const max = costPassport?.monthlyMaximumMinor;
+  if ((min == null && max == null) || !(Number(max ?? min) > 0)) return undefined;
+  if (
+    monthlyRentMinor !== undefined &&
+    Number(min ?? max) === monthlyRentMinor &&
+    Number(max ?? min) === monthlyRentMinor
+  ) {
+    return undefined;
+  }
+  return `all-in ≈ ${moneyRange(min, max).replace('–', ' – ')}`;
+}
+
 export type CommercialPriceBlock = {
   primary: string;
   /** Derived figure, VAT note and lease tag, joined; undefined when there is nothing to add. */

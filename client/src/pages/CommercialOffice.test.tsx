@@ -198,14 +198,62 @@ describe('Commercial leasing results page (residential results layout)', () => {
     expect(within(officeCard).getByText('1.2 bays / 100 m²')).toBeInTheDocument();
     expect(screen.getAllByText('Sandton Gate')).toHaveLength(2);
     expect(screen.getAllByText('Building')).toHaveLength(2);
-    // One all-in line per card, with the unknown-cost count; no long paragraph.
-    expect(within(officeCard).getByText(/All-in ≈ R\s?50\s?000/)).toBeInTheDocument();
-    expect(within(officeCard).getByText('· 1 cost to confirm')).toBeInTheDocument();
-    expect(within(warehouseCard).getByText('All-in estimate to confirm')).toBeInTheDocument();
+    // No cost line on the card; the all-in figure is folded into the muted price line only when
+    // it differs from the rent.
+    expect(within(officeCard).getByText(/all-in ≈ R\s?50\s?000/)).toBeInTheDocument();
+    expect(screen.queryByText(/costs? to confirm/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/All-in estimate/i)).not.toBeInTheDocument();
+    expect(within(warehouseCard).queryByText(/all-in/i)).not.toBeInTheDocument();
     // Unknown costs are never shown as R0.
     expect(screen.queryByText(/R\s0(\s|$)/)).not.toBeInTheDocument();
     // Unknown docks are not shown as a "to confirm" chip.
     expect(within(warehouseCard).queryByText(/Docks/)).not.toBeInTheDocument();
+  });
+
+  it('renders highlights with the residential chip markup and clamps the description to 2 lines, or 3 without highlights', () => {
+    const withHighlights = {
+      ...spaceWithRent,
+      description: 'A bright floor with views.',
+      specifications: [
+        { specificationCode: 'backup_power', valueState: 'known', booleanValue: 1 },
+        { specificationCode: 'fibre_connectivity', valueState: 'known', booleanValue: 1 },
+      ],
+    };
+    const withoutHighlights = {
+      ...spaceWithoutRent,
+      description: 'A large warehouse bay.',
+    };
+    commercialSearch.mockReturnValue({
+      data: [withHighlights, withoutHighlights],
+      isLoading: false,
+      isError: false,
+    });
+    window.history.replaceState({}, '', `/commercial?canonicalPlaceId=${sandtonId}`);
+    render(<CommercialOffice />);
+    const officeCard = screen
+      .getByRole('link', { name: 'View space: Open-plan office floor' })
+      .closest('article') as HTMLElement;
+    const warehouseCard = screen
+      .getByRole('link', { name: 'View space: Warehouse bay' })
+      .closest('article') as HTMLElement;
+
+    const group = within(officeCard).getByLabelText('Property highlights');
+    expect(group).toHaveClass('mt-4', 'flex', 'flex-wrap', 'gap-2');
+    const chip = within(group).getByText('Backup power').closest('span[title]') as HTMLElement;
+    expect(chip).toHaveClass(
+      'max-w-[220px]',
+      'rounded-full',
+      'border-slate-200',
+      'bg-slate-50',
+      'px-2.5',
+      'py-1',
+      'text-[11px]',
+    );
+    expect(within(group).getByText('Fibre')).toBeInTheDocument();
+    expect(within(officeCard).getByText('A bright floor with views.')).toHaveClass('line-clamp-2');
+
+    expect(within(warehouseCard).queryByLabelText('Property highlights')).not.toBeInTheDocument();
+    expect(within(warehouseCard).getByText('A large warehouse bay.')).toHaveClass('line-clamp-3');
   });
 
   it('shows the commercial filter set in the toolbar and a More filters section', () => {
