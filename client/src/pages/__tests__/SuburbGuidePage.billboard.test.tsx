@@ -132,6 +132,9 @@ describe('SuburbGuidePage billboard placement', () => {
     // Overlay site navbar replaces the search navbar; breadcrumb moves into the title band.
     expect(screen.getByTestId('enhanced-navbar')).toHaveAttribute('data-overlay', 'true');
     expect(screen.queryByTestId('listing-navbar')).toBeNull();
+    expect(screen.getByTestId('suburb-guide-page')).toHaveClass(
+      'suburb-guide-page--billboard-hero',
+    );
     const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
     const titleBand = screen.getByTestId('suburb-titleband');
     expect(titleBand).toContainElement(crumbs);
@@ -182,6 +185,9 @@ describe('SuburbGuidePage billboard placement', () => {
     expect(container.querySelector('#suburb-discovery-path')).not.toHaveAttribute('data-hero');
     expect(screen.getByTestId('listing-navbar')).toBeTruthy();
     expect(screen.queryByTestId('enhanced-navbar')).toBeNull();
+    expect(screen.getByTestId('suburb-guide-page')).not.toHaveClass(
+      'suburb-guide-page--billboard-hero',
+    );
     const plainCrumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
     const plainHero = container.querySelector('.suburb-discovery-hero') as Node;
     expect(

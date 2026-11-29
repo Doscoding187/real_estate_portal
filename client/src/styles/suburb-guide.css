@@ -5,6 +5,13 @@
   color: #14283d;
 }
 
+/* Billboard hero: the clear overlay navbar (>=1280px) sits on the image, which starts at y=0. */
+@media (min-width: 1280px) {
+  .suburb-guide-page.suburb-guide-page--billboard-hero {
+    padding-top: 0;
+  }
+}
+
 .suburb-guide-rail {
   width: min(100% - 2rem, 1240px);
   margin-inline: auto;

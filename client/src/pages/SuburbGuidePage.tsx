@@ -178,7 +178,10 @@ function SuburbGuideShell({
   billboardMode?: boolean;
 }) {
   return (
-    <div className="suburb-guide-page">
+    <div
+      className={`suburb-guide-page${billboardMode ? ' suburb-guide-page--billboard-hero' : ''}`}
+      data-testid="suburb-guide-page"
+    >
       {billboardMode ? <EnhancedNavbar overlay /> : <ListingNavbar neutralSearch />}
       {children}
       <Footer />
