@@ -201,7 +201,8 @@ describe('catalogue', () => {
       'href',
       '/agent/advertising/book',
     );
-    expect(screen.getByTestId('catalogue-preview-disclosure')).toHaveTextContent('Sponsored');
+    expect(screen.queryByTestId('catalogue-preview-disclosure')).toBeNull();
+    expect(screen.getByTestId('catalogue-preview').textContent).not.toMatch(/sponsored/i);
     // The sample is inert: no link, so nothing can reach the click endpoint.
     const previewEl = screen.getByTestId('catalogue-preview');
     expect(previewEl.querySelector('a')).toBeNull();
@@ -673,14 +674,15 @@ describe('creative editor', () => {
       bottom: '10%',
       left: '10%',
     });
-    // The preview is inert and keeps the disclosure.
+    // The preview is inert and has no disclosure bar or Sponsored wording.
     const preview = screen.getByTestId('advert-preview-9');
     expect(preview.querySelector('[href]')).toBeNull();
-    expect(screen.getByTestId('advert-preview-9-disclosure')).toHaveTextContent('Sponsored');
+    expect(screen.queryByTestId('advert-preview-9-disclosure')).toBeNull();
+    expect(preview.textContent).not.toMatch(/sponsored/i);
     expect(preview.querySelector('source')).toHaveAttribute('srcset', 'blob:preview');
   });
 
-  it('shows the help panel with sizes, the Canva tip and the Sponsored reminder', () => {
+  it('shows the help panel with sizes, and the Canva tip, with no Sponsored mention', () => {
     render(
       <AdvertCreativeEditor
         advert={{
@@ -697,7 +699,7 @@ describe('creative editor', () => {
     expect(help.getByText(/1600 x 500 px \(16:5\)/)).toBeInTheDocument();
     expect(help.getByText(/1080 x 1350 px \(4:5\)/)).toBeInTheDocument();
     expect(help.getByText(/start from a custom size of 1600 x 500 px/)).toBeInTheDocument();
-    expect(help.getByText(/We add the "Sponsored" label/)).toBeInTheDocument();
+    expect(help.queryByText(/sponsored/i)).toBeNull();
   });
 
   it('warns when the linked page is no longer published, and notes a legacy text advert', () => {

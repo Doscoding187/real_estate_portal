@@ -106,6 +106,7 @@ describe('SuburbGuidePage billboard placement', () => {
     expect(snapshot?.nextElementSibling).toBe(slot);
     expect(slot.nextElementSibling).toBe(neighbourhoods);
     expect(container.querySelectorAll('[data-commercial-surface="sponsored"]')).toHaveLength(1);
+    expect(slot.textContent).not.toMatch(/sponsored/i);
   });
 
   it('renders nothing extra when there is no campaign', () => {

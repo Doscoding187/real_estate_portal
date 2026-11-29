@@ -41,7 +41,14 @@ describe('LocationBillboardSlot', () => {
         clickHref: '/api/billboard/click/3',
       },
     };
-    render(<LocationBillboardSlot canonicalPlaceId="p1" placeName="Sandton" />);
-    expect(screen.getByText('by Acme')).toBeVisible();
+    const { container } = render(
+      <LocationBillboardSlot canonicalPlaceId="p1" placeName="Sandton" />,
+    );
+    expect(screen.getByTestId('location-billboard-cta')).toHaveAttribute(
+      'aria-label',
+      'Visit Acme',
+    );
+    expect(screen.queryByText(/sponsored/i)).toBeNull();
+    expect(container.textContent).not.toMatch(/sponsored/i);
   });
 });

@@ -1,4 +1,4 @@
-/* Sponsored location billboard: a calm editorial card, not a banner.
+/* Location billboard: a calm editorial card, not a banner.
    Colours follow the suburb guide tokens (navy #14283d / #102c49, warm gold accent). */
 .location-billboard {
   position: relative;
@@ -10,35 +10,6 @@
   border-radius: 1.1rem;
   background: #102c49;
   box-shadow: 0 1.1rem 2.8rem rgb(16 44 73 / 14%);
-}
-
-/* Disclosure is part of the card, always visible, never hover-only. */
-.location-billboard__disclosure {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  margin: 0;
-  padding: 0.55rem 1rem;
-  background: #0b2037;
-  color: #d4e0ec;
-  font-size: 0.74rem;
-  line-height: 1.2;
-}
-
-.location-billboard__sponsored {
-  padding: 0.28rem 0.55rem;
-  border: 1px solid rgb(244 206 138 / 60%);
-  border-radius: 999px;
-  color: #f4ce8a;
-  font-size: 0.64rem;
-  font-weight: 800;
-  letter-spacing: 0.09em;
-  line-height: 1;
-  text-transform: uppercase;
-}
-
-.location-billboard__by {
-  font-weight: 650;
 }
 
 .location-billboard--artwork {
@@ -69,21 +40,13 @@
 .location-billboard--structured {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(18rem, 0.85fr);
-  grid-template-areas:
-    'image copy'
-    'disclosure disclosure';
-}
-
-.location-billboard--structured .location-billboard__disclosure {
-  grid-area: disclosure;
+  grid-template-areas: 'image copy';
 }
 
 /* No image: a single column with a readable measure and no empty image area. */
 .location-billboard--text-only {
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas:
-    'copy'
-    'disclosure';
+  grid-template-areas: 'copy';
 }
 
 .location-billboard--text-only .location-billboard__copy {
@@ -193,16 +156,13 @@
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       'image'
-      'copy'
-      'disclosure';
+      'copy';
   }
 
   /* Text-only stays a single column with no image area (must follow the rule above). */
   .location-billboard--structured.location-billboard--text-only {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      'copy'
-      'disclosure';
+    grid-template-areas: 'copy';
   }
 
   .location-billboard__copy {

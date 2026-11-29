@@ -1,8 +1,5 @@
 import { ArrowRight } from 'lucide-react';
-import {
-  BILLBOARD_CLICK_PATH_PREFIX,
-  BILLBOARD_DISCLOSURE_LABEL,
-} from '@shared/locationBillboardPolicy';
+import { BILLBOARD_CLICK_PATH_PREFIX } from '@shared/locationBillboardPolicy';
 import './LocationBillboard.css';
 
 /** The server-built public shape (locationBillboard.public.getForPlace). */
@@ -42,7 +39,7 @@ export function isBillboardClickHref(value: string | null | undefined): value is
   );
 }
 
-/** The sponsored link, or an inert span (no href) in preview mode. */
+/** The paid link (rel="sponsored"), or an inert span (no href) in preview mode. */
 function Anchor({
   preview,
   href,
@@ -84,27 +81,17 @@ export function LocationBillboard({
   if (campaign.creativeType === 'artwork' && !imageUrl) return null;
 
   const href = campaign.clickHref;
-  const label = BILLBOARD_DISCLOSURE_LABEL;
-
-  const disclosure = (
-    <p className="location-billboard__disclosure" data-testid={`${testId}-disclosure`}>
-      <span className="location-billboard__sponsored">{label}</span>
-      <span className="location-billboard__by">by {advertiser}</span>
-    </p>
-  );
-
   const external = campaign.external !== false;
   const mobileImageUrl = campaign.mobileImageUrl?.trim();
 
   if (campaign.creativeType === 'artwork') {
     // The WHOLE designed image is the link: no headline, copy or button overlay.
-    // The disclosure is a compact, always-visible bar under the image.
     return (
       <section
         className={`location-billboard location-billboard--artwork${
           mobileImageUrl ? ' location-billboard--has-mobile' : ''
         }`}
-        aria-label={`${label} advertisement for ${placeName}`}
+        aria-label={`Billboard for ${placeName}`}
         data-commercial-surface="sponsored"
         data-testid={testId}
       >
@@ -113,7 +100,7 @@ export function LocationBillboard({
           external={external}
           className="location-billboard__artwork-link"
           href={href}
-          aria-label={`${label}: ${advertiser}`}
+          aria-label={`Visit ${advertiser}`}
           data-testid={`${testId}-cta`}
         >
           <picture>
@@ -121,7 +108,7 @@ export function LocationBillboard({
             <img
               className="location-billboard__artwork"
               src={imageUrl}
-              alt={campaign.altText?.trim() || `${label} advertisement for ${advertiser}`}
+              alt={campaign.altText?.trim() || advertiser}
               width={1600}
               height={500}
               loading="lazy"
@@ -129,7 +116,6 @@ export function LocationBillboard({
             />
           </picture>
         </Anchor>
-        {disclosure}
       </section>
     );
   }
@@ -142,7 +128,7 @@ export function LocationBillboard({
       className={`location-billboard location-billboard--structured${
         imageUrl ? '' : ' location-billboard--text-only'
       }`}
-      aria-label={`${label} advertisement for ${placeName}`}
+      aria-label={`Billboard for ${placeName}`}
       data-layout={imageUrl ? 'with-image' : 'text-only'}
       data-commercial-surface="sponsored"
       data-testid={testId}
@@ -175,7 +161,6 @@ export function LocationBillboard({
           <ArrowRight size={17} aria-hidden="true" />
         </Anchor>
       </div>
-      {disclosure}
     </section>
   );
 }

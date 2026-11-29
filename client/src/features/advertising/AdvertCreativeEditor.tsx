@@ -81,7 +81,6 @@ function HelpPanel() {
           Keep important text inside the central safe area (about 10% margin on every edge, shown as
           the dashed box on the preview).
         </li>
-        <li>We add the &quot;Sponsored&quot; label for you. Do not draw it in your design.</li>
       </ul>
     </aside>
   );

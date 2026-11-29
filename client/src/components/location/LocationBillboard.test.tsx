@@ -36,10 +36,11 @@ describe('LocationBillboard', () => {
   it.each([
     ['structured', structured],
     ['artwork', artwork],
-  ])('always shows the Sponsored label and advertiser (%s)', (_name, campaign) => {
-    render(<LocationBillboard campaign={campaign} placeName="Sandton" />);
-    expect(screen.getByText('Sponsored')).toBeVisible();
-    expect(screen.getByText('by Legacy Living')).toBeVisible();
+  ])('shows no visible Sponsored text and keeps the commercial marker (%s)', (_name, campaign) => {
+    const { container } = render(<LocationBillboard campaign={campaign} placeName="Sandton" />);
+    expect(screen.queryByText(/sponsored/i)).toBeNull();
+    expect(container.textContent).not.toMatch(/sponsored/i);
+    expect(screen.queryByTestId('location-billboard-disclosure')).toBeNull();
     expect(screen.getByTestId('location-billboard')).toHaveAttribute(
       'data-commercial-surface',
       'sponsored',
@@ -68,7 +69,8 @@ describe('LocationBillboard', () => {
     expect(card).toHaveClass('location-billboard--text-only');
     expect(container.querySelector('.location-billboard__image-wrap')).toBeNull();
     expect(container.querySelector('img')).toBeNull();
-    expect(screen.getByTestId('location-billboard-disclosure')).toBeVisible();
+    expect(screen.queryByTestId('location-billboard-disclosure')).toBeNull();
+    expect(card.textContent).not.toMatch(/sponsored/i);
   });
 
   it('keeps the image layout when an image exists', () => {
@@ -76,8 +78,8 @@ describe('LocationBillboard', () => {
     expect(screen.getByTestId('location-billboard')).toHaveAttribute('data-layout', 'with-image');
   });
 
-  it('image billboard: the whole image is the link, with the disclosure always visible', () => {
-    render(<LocationBillboard campaign={artwork} placeName="Sandton" />);
+  it('image billboard: the whole image is the link and no Sponsored wording is shown', () => {
+    const { container } = render(<LocationBillboard campaign={artwork} placeName="Sandton" />);
     const link = screen.getByTestId('location-billboard-cta');
     expect(link.tagName).toBe('A');
     expect(link).toHaveAttribute('href', artwork.clickHref);
@@ -86,10 +88,13 @@ describe('LocationBillboard', () => {
     // No headline, copy or button overlay.
     expect(screen.queryByRole('heading')).not.toBeInTheDocument();
     expect(link.textContent).toBe('');
-    const bar = screen.getByTestId('location-billboard-disclosure');
-    expect(bar).toBeVisible();
-    expect(bar).toHaveTextContent('Sponsored');
-    expect(bar).toHaveTextContent(`by ${artwork.advertiserName}`);
+    expect(screen.queryByText(/sponsored/i)).toBeNull();
+    expect(container.textContent).not.toMatch(/sponsored/i);
+    expect(link.getAttribute('aria-label')).not.toMatch(/sponsored/i);
+    expect(screen.getByRole('img').getAttribute('alt')).not.toMatch(/sponsored/i);
+    expect(screen.getByTestId('location-billboard').getAttribute('aria-label')).not.toMatch(
+      /sponsored/i,
+    );
     // Explicit size (no layout shift) and lazy loading.
     const image = screen.getByRole('img');
     expect(image).toHaveAttribute('width', '1600');
@@ -113,6 +118,17 @@ describe('LocationBillboard', () => {
     expect(plain.container.querySelector('picture source')).toBeNull();
   });
 
+  it('artwork with a mobile image shows no visible Sponsored text', () => {
+    const { container } = render(
+      <LocationBillboard
+        campaign={{ ...artwork, mobileImageUrl: 'https://cdn.test/mobile.jpg' }}
+        placeName="Sandton"
+      />,
+    );
+    expect(screen.queryByText(/sponsored/i)).toBeNull();
+    expect(container.textContent).not.toMatch(/sponsored/i);
+  });
+
   it('opens an external destination in a new tab and an internal one in the same tab', () => {
     const { unmount } = render(
       <LocationBillboard campaign={{ ...artwork, external: true }} placeName="Sandton" />,
@@ -125,13 +141,14 @@ describe('LocationBillboard', () => {
     expect(link).toHaveAttribute('rel', 'sponsored noopener noreferrer');
   });
 
-  it('preview mode renders no link at all and keeps the disclosure', () => {
+  it('preview mode renders no link at all and no Sponsored wording', () => {
     const { container } = render(
       <LocationBillboard campaign={artwork} placeName="Sandton" preview />,
     );
     expect(container.querySelector('a')).toBeNull();
     expect(container.querySelector('[href]')).toBeNull();
-    expect(screen.getByTestId('location-billboard-disclosure')).toBeVisible();
+    expect(screen.queryByText(/sponsored/i)).toBeNull();
+    expect(container.textContent).not.toMatch(/sponsored/i);
   });
 
   it('renders artwork without a heading', () => {
@@ -158,13 +175,14 @@ describe('LocationBillboard', () => {
     expect(screen.queryByTestId('location-billboard')).not.toBeInTheDocument();
   });
 
-  it('renders a structured billboard without an image (headline, CTA, disclosure)', () => {
-    render(<LocationBillboard campaign={{ ...structured, imageUrl: null }} placeName="Sandton" />);
-    expect(screen.getByText('Find your place in Sandton.')).toBeInTheDocument();
-    expect(screen.getByTestId('location-billboard-cta')).toBeInTheDocument();
-    expect(screen.getByTestId('location-billboard-disclosure')).toHaveTextContent(
-      'by Legacy Living',
+  it('renders a structured billboard without an image (brand, headline, CTA)', () => {
+    const { container } = render(
+      <LocationBillboard campaign={{ ...structured, imageUrl: null }} placeName="Sandton" />,
     );
+    expect(screen.getByText('Find your place in Sandton.')).toBeInTheDocument();
+    expect(screen.getByText('Legacy Living')).toBeInTheDocument();
+    expect(screen.getByTestId('location-billboard-cta')).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/sponsored/i);
     expect(document.querySelector('img')).toBeNull();
   });
 });
