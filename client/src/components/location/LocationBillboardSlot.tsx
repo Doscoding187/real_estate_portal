@@ -1,5 +1,18 @@
 import { trpc } from '@/lib/trpc';
-import { LocationBillboard } from './LocationBillboard';
+import { LocationBillboard, type LocationBillboardCampaign } from './LocationBillboard';
+
+/**
+ * The single deliverable billboard for exactly this canonical place, or null while
+ * loading, on error or when there is none (a billboard problem never breaks a page).
+ */
+export function useLocationBillboard(canonicalPlaceId: string): LocationBillboardCampaign | null {
+  const query = trpc.locationBillboard.public.getForPlace.useQuery(
+    { canonicalPlaceId },
+    { enabled: Boolean(canonicalPlaceId), retry: false, staleTime: 60_000 },
+  );
+  if (query.isLoading || query.isError || !query.data) return null;
+  return query.data as LocationBillboardCampaign;
+}
 
 /**
  * Fetches the single deliverable billboard for exactly this canonical place.
@@ -16,14 +29,11 @@ export function LocationBillboardSlot({
   /** Wrapper class; the suburb guide passes its rail so the card matches the content column. */
   className?: string;
 }) {
-  const query = trpc.locationBillboard.public.getForPlace.useQuery(
-    { canonicalPlaceId },
-    { enabled: Boolean(canonicalPlaceId), retry: false, staleTime: 60_000 },
-  );
-  if (query.isLoading || query.isError || !query.data) return null;
+  const campaign = useLocationBillboard(canonicalPlaceId);
+  if (!campaign) return null;
   return (
     <div className={className} data-testid="location-billboard-slot">
-      <LocationBillboard campaign={query.data} placeName={placeName} />
+      <LocationBillboard campaign={campaign} placeName={placeName} />
     </div>
   );
 }

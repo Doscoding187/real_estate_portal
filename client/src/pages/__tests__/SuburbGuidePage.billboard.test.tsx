@@ -94,30 +94,74 @@ const campaign = {
 describe('SuburbGuidePage billboard placement', () => {
   afterEach(cleanup);
 
-  it('sits directly after the market snapshot and before the neighbourhoods section', () => {
+  const artworkCampaign = {
+    ...campaign,
+    creativeType: 'artwork',
+    headline: null,
+    ctaLabel: null,
+    altText: 'Legacy Living in Linden',
+    imageUrl: 'https://cdn.test/hero.jpg',
+  };
+
+  it('artwork campaign becomes the hero: one link, no skyline, H1 kept, before the snapshot', () => {
+    state.guide = guide;
+    state.billboard = artworkCampaign;
+    const { container } = render(
+      <SuburbGuidePage place={resolved} indexable={false} fallback={<p>fallback</p>} />,
+    );
+    const hero = screen.getByTestId('location-billboard-hero');
+    expect(hero.tagName).toBe('HEADER');
+    const link = screen.getByTestId('location-billboard-hero-cta');
+    expect(link).toHaveAttribute('href', '/api/billboard/click/7');
+    expect(link).toHaveAttribute('rel', 'sponsored noopener noreferrer');
+    expect(hero).toContainElement(link);
+    expect(hero.querySelectorAll('img')).toHaveLength(1);
+    expect(container.querySelector('.suburb-discovery-hero')).toBeNull();
+    expect(screen.getByRole('heading', { level: 1, name: 'Explore Linden' })).toBeTruthy();
+    // Rendered once, and before the market snapshot section.
+    expect(container.querySelectorAll('[data-commercial-surface="sponsored"]')).toHaveLength(1);
+    const snapshot = container.querySelector('#suburb-discovery-snapshot') as Node;
+    expect(hero.compareDocumentPosition(snapshot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The title band sits between the intent card and the snapshot.
+    const intent = container.querySelector('#suburb-discovery-path') as Node;
+    const band = screen.getByTestId('suburb-titleband');
+    expect(intent.compareDocumentPosition(band) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(band.compareDocumentPosition(snapshot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(hero.textContent).not.toMatch(/sponsored/i);
+    expect(container.textContent).not.toMatch(/sponsored/i);
+    // No mid-page mount any more.
+    expect(container.querySelector('[data-testid="location-billboard-slot"]')).toBeNull();
+    expect(container.querySelector('#suburb-discovery-snapshot')?.nextElementSibling).toBe(
+      container.querySelector('#suburb-discovery-neighbourhoods'),
+    );
+  });
+
+  it('a structured campaign keeps the normal hero and renders its card after the intent card', () => {
     state.guide = guide;
     state.billboard = campaign;
     const { container } = render(
       <SuburbGuidePage place={resolved} indexable={false} fallback={<p>fallback</p>} />,
     );
-    const snapshot = container.querySelector('#suburb-discovery-snapshot');
-    const slot = screen.getByTestId('location-billboard-slot');
-    const neighbourhoods = container.querySelector('#suburb-discovery-neighbourhoods');
-    expect(snapshot?.nextElementSibling).toBe(slot);
-    expect(slot.nextElementSibling).toBe(neighbourhoods);
+    expect(screen.queryByTestId('location-billboard-hero')).toBeNull();
+    expect(container.querySelector('.suburb-discovery-hero')).not.toBeNull();
+    const card = screen.getByTestId('location-billboard');
+    const intent = container.querySelector('#suburb-discovery-path') as Node;
+    const snapshot = container.querySelector('#suburb-discovery-snapshot') as Node;
+    expect(intent.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(card.compareDocumentPosition(snapshot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(container.querySelectorAll('[data-commercial-surface="sponsored"]')).toHaveLength(1);
-    expect(slot.textContent).not.toMatch(/sponsored/i);
+    expect(card.textContent).not.toMatch(/sponsored/i);
   });
 
-  it('renders nothing extra when there is no campaign', () => {
+  it('renders the unchanged hero and no billboard when there is no campaign', () => {
     state.guide = guide;
     state.billboard = null;
     const { container } = render(
       <SuburbGuidePage place={resolved} indexable={false} fallback={<p>fallback</p>} />,
     );
-    expect(container.querySelector('[data-testid="location-billboard-slot"]')).toBeNull();
-    expect(container.querySelector('#suburb-discovery-snapshot')?.nextElementSibling).toBe(
-      container.querySelector('#suburb-discovery-neighbourhoods'),
-    );
+    expect(container.querySelector('.suburb-discovery-hero')).not.toBeNull();
+    expect(container.querySelector('[data-commercial-surface="sponsored"]')).toBeNull();
+    expect(container.querySelector('[data-testid="suburb-titleband"]')).toBeNull();
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
   });
 });

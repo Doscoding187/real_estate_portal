@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import {
   LocationBillboard,
+  LocationBillboardHero,
   isBillboardClickHref,
   type LocationBillboardCampaign,
 } from './LocationBillboard';
@@ -26,6 +27,64 @@ const artwork: LocationBillboardCampaign = {
   ctaLabel: null,
   altText: 'Legacy Living residences in Sandton',
 };
+
+describe('LocationBillboardHero', () => {
+  it('makes the whole hero one link with the sponsored rel and no Sponsored text', () => {
+    const { container } = render(<LocationBillboardHero campaign={artwork} />);
+    const hero = screen.getByTestId('location-billboard-hero');
+    const link = screen.getByTestId('location-billboard-hero-cta');
+    expect(hero).toContainElement(link);
+    expect(link).toHaveAttribute('href', artwork.clickHref);
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'sponsored noopener noreferrer');
+    expect(link).toHaveAttribute('aria-label', 'Visit Legacy Living');
+    expect(link).toContainElement(screen.getByRole('img'));
+    expect(container.querySelectorAll('a')).toHaveLength(1);
+    expect(screen.getByRole('img')).toHaveAttribute('alt', 'Legacy Living residences in Sandton');
+    expect(container.textContent).toBe('');
+    expect(screen.queryByText(/sponsored/i)).toBeNull();
+    expect(hero).toHaveAttribute('data-commercial-surface', 'sponsored');
+  });
+
+  it('opens an internal destination in the same tab and falls back to the advertiser as alt', () => {
+    render(<LocationBillboardHero campaign={{ ...artwork, external: false, altText: null }} />);
+    const link = screen.getByTestId('location-billboard-hero-cta');
+    expect(link).not.toHaveAttribute('target');
+    expect(link).toHaveAttribute('rel', 'sponsored noopener noreferrer');
+    expect(screen.getByRole('img')).toHaveAttribute('alt', 'Legacy Living');
+  });
+
+  it('renders the mobile source only when one is supplied', () => {
+    const { container, unmount } = render(
+      <LocationBillboardHero
+        campaign={{ ...artwork, mobileImageUrl: 'https://cdn.test/mobile.jpg' }}
+      />,
+    );
+    expect(container.querySelector('picture source')).toHaveAttribute(
+      'srcset',
+      'https://cdn.test/mobile.jpg',
+    );
+    expect(container.querySelector('picture source')).toHaveAttribute(
+      'media',
+      '(max-width: 640px)',
+    );
+    expect(screen.getByTestId('location-billboard-hero')).toHaveClass(
+      'location-billboard-hero--has-mobile',
+    );
+    unmount();
+    const plain = render(<LocationBillboardHero campaign={artwork} />);
+    expect(plain.container.querySelector('picture source')).toBeNull();
+  });
+
+  it('renders nothing for a structured campaign or a bad click path', () => {
+    const a = render(<LocationBillboardHero campaign={structured} />);
+    expect(a.container.firstChild).toBeNull();
+    const b = render(
+      <LocationBillboardHero campaign={{ ...artwork, clickHref: 'https://x.test/' }} />,
+    );
+    expect(b.container.firstChild).toBeNull();
+  });
+});
 
 describe('LocationBillboard', () => {
   it('renders nothing for a null campaign', () => {

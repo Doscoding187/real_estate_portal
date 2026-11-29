@@ -2,7 +2,15 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LAND_VERTICAL_LAUNCH_STATE } from '@shared/landLaunchPolicy';
 
-const { resolveCanonicalUrl, landGuideAreas, propertyGuideAreas, metaControl, searchDevelopments } = vi.hoisted(() => ({
+const {
+  resolveCanonicalUrl,
+  landGuideAreas,
+  propertyGuideAreas,
+  metaControl,
+  searchDevelopments,
+  billboardState,
+} = vi.hoisted(() => ({
+  billboardState: { data: null as unknown },
   searchDevelopments: vi.fn(),
   resolveCanonicalUrl: vi.fn(),
   landGuideAreas: vi.fn(),
@@ -15,7 +23,9 @@ vi.mock('@/lib/trpc', () => ({
     placeAuthority: { resolveCanonicalUrl: { useQuery: resolveCanonicalUrl } },
     landPublic: { guideAreas: { useQuery: landGuideAreas } },
     locationBillboard: {
-      public: { getForPlace: { useQuery: () => ({ data: null, isLoading: false }) } },
+      public: {
+        getForPlace: { useQuery: () => ({ data: billboardState.data, isLoading: false }) },
+      },
     },
     properties: {
       guideAreas: { useQuery: propertyGuideAreas },
@@ -88,8 +98,35 @@ describe('Canonical Place area guides', () => {
 
   afterEach(() => {
     launchState.enabled = originalLaunchState;
+    billboardState.data = null;
     cleanup();
     vi.clearAllMocks();
+  });
+
+  it('renders the billboard right after the header, before the area guide', () => {
+    billboardState.data = {
+      id: 7,
+      advertiserName: 'Legacy Living',
+      creativeType: 'artwork',
+      headline: null,
+      body: null,
+      ctaLabel: null,
+      altText: 'Legacy Living',
+      imageUrl: '/media/legacy.png',
+      clickHref: '/api/billboard/click/7',
+    };
+    window.history.replaceState({}, '', '/gauteng/johannesburg?mode=sale');
+    const { container } = render(<CanonicalPlacePage />);
+    const slot = screen.getByTestId('location-billboard-slot');
+    const guide = container.querySelector('#property-area-guide-title');
+    expect(guide).not.toBeNull();
+    expect(slot.compareDocumentPosition(guide as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const heading = screen.getByRole('heading', { name: 'Johannesburg' });
+    expect(heading.compareDocumentPosition(slot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByTestId('location-billboard-cta')).toHaveAttribute(
+      'href',
+      '/api/billboard/click/7',
+    );
   });
 
   describe('Land area guide', () => {

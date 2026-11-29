@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from 'react';
 import { ListingNavbar } from '@/components/ListingNavbar';
 import { Footer } from '@/components/Footer';
-import { LocationBillboardSlot } from '@/components/location/LocationBillboardSlot';
+import { useLocationBillboard } from '@/components/location/LocationBillboardSlot';
 import { MetaControl } from '@/components/seo/MetaControl';
 import { SuburbLocationIntelligencePreview } from '@/components/location/SuburbLocationIntelligencePreview';
 import { trpc, type RouterOutputs } from '@/lib/trpc';
@@ -95,6 +95,7 @@ export default function SuburbGuidePage({ place, indexable, fallback }: SuburbGu
     { retry: false, staleTime: 300_000 },
   );
   const guide = guideQuery.data;
+  const billboard = useLocationBillboard(place.placeId);
   const origin = typeof window === 'undefined' ? '' : window.location.origin;
 
   const faqs = useMemo(() => (guide ? buildFaqs(guide) : []), [guide]);
@@ -160,13 +161,7 @@ export default function SuburbGuidePage({ place, indexable, fallback }: SuburbGu
         buyEnabled={isHomepageHeroJourneyEnabled('buy')}
         rentEnabled={isHomepageHeroJourneyEnabled('rent')}
         developmentsEnabled={isHomepageHeroJourneyEnabled('developments')}
-        afterMarketSnapshot={
-          <LocationBillboardSlot
-            canonicalPlaceId={guide.place.id}
-            placeName={guide.place.name}
-            className="suburb-discovery-billboard"
-          />
-        }
+        billboard={billboard}
       />
     </SuburbGuideShell>
   );

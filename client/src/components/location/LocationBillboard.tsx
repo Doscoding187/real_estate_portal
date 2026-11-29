@@ -68,6 +68,65 @@ function Anchor({
   );
 }
 
+/** True when the campaign can render as the page hero: a deliverable artwork campaign. */
+export function isHeroBillboard(
+  campaign: LocationBillboardCampaign | null | undefined,
+): campaign is LocationBillboardCampaign {
+  return Boolean(
+    campaign &&
+    campaign.creativeType === 'artwork' &&
+    campaign.imageUrl?.trim() &&
+    campaign.advertiserName?.trim() &&
+    isBillboardClickHref(campaign.clickHref),
+  );
+}
+
+/**
+ * The advertiser's designed image as the page hero banner: no shade and no text over it,
+ * and the WHOLE hero is one link. Link, rel and click-href rules live here with the card.
+ */
+export function LocationBillboardHero({
+  campaign,
+  testId = 'location-billboard-hero',
+}: {
+  campaign: LocationBillboardCampaign;
+  testId?: string;
+}) {
+  if (!isHeroBillboard(campaign)) return null;
+  const advertiser = campaign.advertiserName.trim();
+  const imageUrl = campaign.imageUrl!.trim();
+  const mobileImageUrl = campaign.mobileImageUrl?.trim();
+  return (
+    <header
+      className={`location-billboard-hero${mobileImageUrl ? ' location-billboard-hero--has-mobile' : ''}`}
+      data-commercial-surface="sponsored"
+      data-testid={testId}
+    >
+      <Anchor
+        preview={false}
+        external={campaign.external !== false}
+        className="location-billboard-hero__link"
+        href={campaign.clickHref}
+        aria-label={`Visit ${advertiser}`}
+        data-testid={`${testId}-cta`}
+      >
+        <picture>
+          {mobileImageUrl ? <source media="(max-width: 640px)" srcSet={mobileImageUrl} /> : null}
+          <img
+            className="location-billboard-hero__image"
+            src={imageUrl}
+            alt={campaign.altText?.trim() || advertiser}
+            width={1600}
+            height={500}
+            fetchPriority="high"
+            decoding="async"
+          />
+        </picture>
+      </Anchor>
+    </header>
+  );
+}
+
 export function LocationBillboard({
   campaign,
   placeName,
