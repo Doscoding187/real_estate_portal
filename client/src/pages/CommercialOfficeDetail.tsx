@@ -8,6 +8,11 @@ import {
 } from '@/lib/leadCapture';
 import { agentProfilePhoneError } from '@shared/agentProfilePhone';
 import { money, moneyRange } from '@/lib/commercialMoney';
+import { commercialPriceBlock } from '@/lib/commercialCardFacts';
+import {
+  COMMERCIAL_FACT_ICONS,
+  type CommercialFactIcon,
+} from '@/components/property-results/commercialFactIcons';
 
 
 const label = (text: string) =>
@@ -33,10 +38,33 @@ function specificationByCode(space: any, code: string) {
   return space.specifications?.find((item: any) => item.specificationCode === code) || null;
 }
 
-function Fact({ title, value }: { title: string; value: string }) {
+const SPECIFICATION_ICONS: Record<string, CommercialFactIcon> = {
+  loading_docks: 'docks',
+  eaves_height_m: 'eaves',
+  power_capacity_kva: 'power',
+  backup_power: 'backup_power',
+  fibre_connectivity: 'fibre',
+  yard_hardstand: 'yard',
+  extraction_capability: 'extraction',
+  frontage_visibility: 'frontage',
+};
+
+function Fact({
+  title,
+  value,
+  icon,
+}: {
+  title: string;
+  value: string;
+  icon?: CommercialFactIcon;
+}) {
+  const FactIcon = icon ? COMMERCIAL_FACT_ICONS[icon] : null;
   return (
     <p className="flex justify-between gap-3 border-b py-2 text-sm last:border-0">
-      <span className="text-slate-500">{title}</span>
+      <span className="flex items-center gap-2 text-slate-500">
+        {FactIcon && <FactIcon className="h-4 w-4 shrink-0 text-blue-600" aria-hidden="true" />}
+        {title}
+      </span>
       <span className="text-right font-medium text-slate-800">{value}</span>
     </p>
   );
@@ -214,13 +242,10 @@ export default function CommercialOfficeDetail() {
       <section className="rounded border p-5">
         <h2 className="text-xl font-semibold">Commercial Cost Passport</h2>
         <p className="mt-1 text-sm text-slate-700">
-          Quoted rental:{' '}
-          {space.pricing.quotedRent
-            ? `${money(space.pricing.quotedRent.amountMinor)} / ${
-                space.pricing.quotedRent.chargeBasis === 'per_m2_month' ? 'm²' : 'month'
-              }`
-            : 'To confirm'}{' '}
-          · VAT {label(space.pricing.vatTreatment)}
+          Rent: {commercialPriceBlock(space).primary}
+          {commercialPriceBlock(space).secondary
+            ? ` · ${commercialPriceBlock(space).secondary}`
+            : ''}
         </p>
         <p className="mt-3 text-lg font-semibold">
           Known recurring occupancy:{' '}
@@ -265,10 +290,21 @@ export default function CommercialOfficeDetail() {
         <div className="rounded border p-5">
           <h2 className="text-xl font-semibold">Space and access</h2>
           <div className="mt-3">
-            <Fact title="Use type" value={label(space.space.useType)} />
+            <Fact
+              title="Use type"
+              value={label(space.space.useType)}
+              icon={
+                space.space.useType === 'industrial_logistics'
+                  ? 'use_industrial'
+                  : space.space.useType === 'retail'
+                    ? 'use_retail'
+                    : 'use_office'
+              }
+            />
             <Fact title="Space type" value={label(space.space.kind)} />
             <Fact title="Asset type" value={label(space.asset.kind)} />
             <Fact
+              icon="size"
               title="Rentable area"
               value={`${Number(space.space.rentableAreaM2).toLocaleString('en-ZA')} m²`}
             />
@@ -281,6 +317,7 @@ export default function CommercialOfficeDetail() {
               }
             />
             <Fact
+              icon="parking"
               title="Parking"
               value={parking ? knownSpecificationValue(parking) : 'To confirm'}
             />
@@ -294,6 +331,7 @@ export default function CommercialOfficeDetail() {
               contextFacts.map((item: any) => (
                 <Fact
                   key={item.specificationCode}
+                  icon={SPECIFICATION_ICONS[item.specificationCode]}
                   title={label(item.specificationCode)}
                   value={knownSpecificationValue(item)}
                 />

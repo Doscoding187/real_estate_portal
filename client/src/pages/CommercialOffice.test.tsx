@@ -173,9 +173,10 @@ describe('Commercial leasing results page (residential results layout)', () => {
       'href',
       '/commercial/space-a',
     );
-    expect(screen.getByText(/R\s?150 \/ m² quoted/)).toBeInTheDocument();
-    expect(screen.getByText('Quoted rent to confirm')).toBeInTheDocument();
-    expect(screen.getByText('500m²')).toBeInTheDocument();
+    expect(screen.getByText(/^R\s?150 \/ m²$/)).toBeInTheDocument();
+    expect(screen.getByText(/≈ R\s?75\s?000 \/ month for 500 m²/)).toBeInTheDocument();
+    expect(screen.getByText('Rent on request')).toBeInTheDocument();
+    expect(screen.getByText('500 m²')).toBeInTheDocument();
     expect(screen.getByText('6 bays')).toBeInTheDocument();
     expect(screen.getByText('Parking to confirm')).toBeInTheDocument();
     const warehouseCard = screen
@@ -184,7 +185,8 @@ describe('Commercial leasing results page (residential results layout)', () => {
     expect(within(warehouseCard).getByText('Available soon')).toBeInTheDocument();
     expect(screen.getAllByText('Sandton Gate')).toHaveLength(2);
     expect(screen.getAllByText('Building')).toHaveLength(2);
-    expect(screen.getByText(/Still unresolved: utilities/)).toBeInTheDocument();
+    expect(screen.getByText(/Utilities still to confirm/)).toBeInTheDocument();
+    expect(within(warehouseCard).getByText('Docks to confirm')).toBeInTheDocument();
     // Unknown costs are never shown as R0.
     expect(screen.queryByText(/R\s0(\s|$)/)).not.toBeInTheDocument();
     expect(within(warehouseCard).getByText(/Estimated occupancy: To confirm/)).toBeInTheDocument();

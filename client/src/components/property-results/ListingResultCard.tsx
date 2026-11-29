@@ -5,7 +5,6 @@ import { PROPERTY_FACT_ICONS } from '@/components/icons/propertyFactIcons';
 import {
   ArrowRight,
   Building2,
-  CalendarClock,
   Camera,
   GitCompareArrows,
   Heart,
@@ -18,6 +17,7 @@ import type { SearchCardIdentity } from '@shared/types';
 import type { ListingCardHighlight } from '@shared/listing-highlight-registry';
 import type { PublicPropertyDetailFact } from '@shared/public-property-detail-presentation';
 import { getListingHighlightIcon } from './listingHighlightIcons';
+import { COMMERCIAL_FACT_ICONS, type CommercialFactIcon } from './commercialFactIcons';
 
 const {
   residentialSize: FloorSizeIcon,
@@ -72,19 +72,20 @@ export interface ListingResultCardData {
    */
   /** Replaces the formatted price line (e.g. "R 45 000 / month quoted" or "Quoted rent to confirm"). */
   priceLabel?: string;
-  /** Extra key facts shown after the area, in the same facts row. */
-  facts?: ReadonlyArray<{ key: string; icon: 'use' | 'availability' | 'parking'; label: string }>;
+  /** Smaller line under the price (derived figure, VAT note, lease tag). */
+  priceSecondary?: string;
+  /**
+   * Commercial key facts. When set they render as one non-wrapping row with their own icons,
+   * replacing the residential area/parking facts.
+   */
+  facts?: ReadonlyArray<{ key: string; icon: CommercialFactIcon; label: string }>;
+  /** Known facts that did not fit, shown as "+N more". */
+  factsMore?: number;
   /** Replaces the advertiser name and role line in the card footer. */
   advertiser?: { name: string; role: string };
   /** Replaces "View property". */
   ctaLabel?: string;
 }
-
-const COMMERCIAL_FACT_ICONS = {
-  use: Building2,
-  availability: CalendarClock,
-  parking: ParkingIcon,
-} as const;
 
 function formatPrice(
   price: number,
@@ -281,9 +282,17 @@ export function ListingResultCard({ data }: { data: ListingResultCardData }) {
               </div>
             )}
           </div>
+          {data.priceSecondary && (
+            <p
+              className="mt-0.5 truncate text-[12px] font-medium text-slate-500"
+              title={data.priceSecondary}
+            >
+              {data.priceSecondary}
+            </p>
+          )}
           {/* Long titles on older listings are clamped visually to two lines. */}
           <h3
-            className="mt-4 line-clamp-2 text-[17px] font-bold leading-5 text-slate-800"
+            className={`${data.priceSecondary ? 'mt-3' : 'mt-4'} line-clamp-2 text-[17px] font-bold leading-5 text-slate-800`}
             title={data.title}
           >
             {data.title}
@@ -314,6 +323,30 @@ export function ListingResultCard({ data }: { data: ListingResultCardData }) {
             </p>
           )}
 
+          {data.facts ? (
+            <div
+              className="mt-3 flex flex-nowrap items-center gap-x-4 overflow-x-auto whitespace-nowrap pb-1 pr-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              aria-label="Key facts"
+            >
+              {data.facts.map(fact => {
+                const FactIcon = COMMERCIAL_FACT_ICONS[fact.icon];
+                return (
+                  <span
+                    key={fact.key}
+                    className="flex shrink-0 items-center gap-1.5 text-[13px] font-medium text-slate-600"
+                  >
+                    <FactIcon className="h-[18px] w-[18px] shrink-0 text-blue-600" aria-hidden="true" />
+                    {fact.label}
+                  </span>
+                );
+              })}
+              {typeof data.factsMore === 'number' && data.factsMore > 0 && (
+                <span className="shrink-0 text-[12px] font-medium text-slate-500">
+                  +{data.factsMore} more
+                </span>
+              )}
+            </div>
+          ) : (
           <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 pr-2">
             {typeof data.area === 'number' && data.area > 0 && (
               <span
@@ -324,18 +357,6 @@ export function ListingResultCard({ data }: { data: ListingResultCardData }) {
                 {data.area}m²
               </span>
             )}
-            {(data.facts ?? []).map(fact => {
-              const FactIcon = COMMERCIAL_FACT_ICONS[fact.icon];
-              return (
-                <span
-                  key={fact.key}
-                  className="flex items-center gap-1.5 text-[13px] font-medium text-slate-600"
-                >
-                  <FactIcon className="h-[18px] w-[18px] text-blue-600" aria-hidden="true" />
-                  {fact.label}
-                </span>
-              );
-            })}
             {typeof data.bedrooms === 'number' && data.bedrooms > 0 && (
               <span className="flex items-center gap-1.5 text-[13px] font-medium text-slate-600">
                 <BedroomIcon className="h-[18px] w-[18px] text-blue-600" aria-hidden="true" />
@@ -378,6 +399,7 @@ export function ListingResultCard({ data }: { data: ListingResultCardData }) {
               </span>
             )}
           </div>
+          )}
 
           {highlights.length > 0 && (
             <div className="mt-4 flex flex-wrap gap-2" aria-label="Property highlights">

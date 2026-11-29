@@ -3,7 +3,13 @@ import { Loader2, Search } from 'lucide-react';
 import { trpc } from '@/lib/trpc';
 import { type CanonicalPlaceSelection } from '@/components/location/CanonicalPlaceSelector';
 import { isCanonicalPlaceId } from '@shared/placeAuthority';
-import { finiteNumber, money, moneyRange } from '@/lib/commercialMoney';
+import { finiteNumber } from '@/lib/commercialMoney';
+import {
+  commercialCardFacts,
+  commercialPriceBlock,
+  estimatedOccupancyLine,
+  unresolvedCostsSentence,
+} from '@/lib/commercialCardFacts';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { Input } from '@/components/ui/input';
@@ -101,49 +107,23 @@ function sortSpaces(spaces: any[], sortBy: CommercialSort): any[] {
 }
 
 function commercialCardData(space: any): ListingResultCardData {
-  const quoted = space.pricing?.quotedRent;
-  const parkingSpec = (Array.isArray(space.specifications) ? space.specifications : []).find(
-    (item: any) => item?.specificationCode === 'parking_bays',
-  );
-  const bays = parkingSpec?.numericValue != null ? Number(parkingSpec.numericValue) : undefined;
-  const unresolved = space.costPassport?.unknownComponentCodes?.length
-    ? ` Still unresolved: ${space.costPassport.unknownComponentCodes.join(', ').replace(/_/g, ' ')}.`
-    : '';
-  const confirmed = space.availability?.confirmedAt
-    ? ` Availability confirmed ${String(space.availability.confirmedAt).slice(0, 10)}${
-        space.availability.source ? ` by ${space.availability.source}` : ''
-      }.`
-    : '';
+  const price = commercialPriceBlock(space);
+  const { facts, more } = commercialCardFacts(space, commercialUseTypeLabel(space.space.useType));
+  const unresolved = unresolvedCostsSentence(space.costPassport?.unknownComponentCodes);
   return {
     id: String(space.availability.id),
     href: space.href,
     title: space.title || space.space.identifier,
     location: space.canonicalPlace?.label || 'Location not assigned to an admitted Place',
     price: 0,
-    priceLabel:
-      quoted && quoted.amountMinor != null
-        ? `${money(quoted.amountMinor)} / ${
-            quoted.chargeBasis === 'per_m2_month' ? 'm²' : 'month'
-          } quoted`
-        : 'Quoted rent to confirm',
+    priceLabel: price.primary,
+    priceSecondary: price.secondary,
     image: primaryCommercialImage(space),
-    area: Number(space.space.rentableAreaM2) || undefined,
-    facts: [
-      { key: 'use', icon: 'use', label: commercialUseTypeLabel(space.space.useType) },
-      { key: 'availability', icon: 'availability', label: String(space.availability.label) },
-      {
-        key: 'parking',
-        icon: 'parking',
-        label:
-          bays !== undefined && Number.isFinite(bays)
-            ? `${bays} ${bays === 1 ? 'bay' : 'bays'}`
-            : 'Parking to confirm',
-      },
-    ],
-    description: `Estimated occupancy: ${moneyRange(
-      space.costPassport?.monthlyMinimumMinor,
-      space.costPassport?.monthlyMaximumMinor,
-    )} / month.${unresolved}${confirmed}`,
+    facts,
+    factsMore: more,
+    description: [estimatedOccupancyLine(space.costPassport), unresolved]
+      .filter(Boolean)
+      .join('. '),
     // The public record carries the building, not a named advertiser, so the footer names the
     // building honestly rather than inventing a lister.
     advertiser: { name: space.asset?.name || 'Commercial space', role: 'Building' },
