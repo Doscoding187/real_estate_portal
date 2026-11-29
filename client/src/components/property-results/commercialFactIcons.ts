@@ -4,9 +4,12 @@ import {
   Building2,
   CalendarCheck,
   Eye,
+  FileText,
+  Hammer,
   LandPlot,
   Ruler,
   Store,
+  TrendingUp,
   Truck,
   Warehouse,
   Wifi,
@@ -31,6 +34,10 @@ export const COMMERCIAL_FACT_ICONS = {
   yard: LandPlot,
   extraction: Wind,
   frontage: Eye,
+  lease: FileText,
+  fitout: Hammer,
+  escalation: TrendingUp,
+  parking_ratio: PROPERTY_FACT_ICONS.parking,
 } as const;
 
 export type CommercialFactIcon = keyof typeof COMMERCIAL_FACT_ICONS;

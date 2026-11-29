@@ -72,7 +72,7 @@ const baseSpace = {
 };
 const spaceWithRent = {
   ...baseSpace,
-  availability: { id: 1, label: 'Available now' },
+  availability: { id: 1, state: 'available_confirmed', label: 'Available — confirmed' },
   space: { identifier: 'Floor 3', rentableAreaM2: '500.00', useType: 'office' },
   pricing: { quotedRent: { amountMinor: 15_000, chargeBasis: 'per_m2_month' } },
 };
@@ -80,7 +80,12 @@ const spaceWithoutRent = {
   ...baseSpace,
   href: '/commercial/space-b',
   title: 'Warehouse bay',
-  availability: { id: 2, label: 'Available soon' },
+  availability: {
+    id: 2,
+    state: 'available_upcoming',
+    occupationDate: '2027-03-01',
+    label: 'Available from',
+  },
   space: { identifier: 'Bay 9', rentableAreaM2: '1200', useType: 'industrial_logistics' },
   specifications: [],
   costPassport: {
@@ -174,22 +179,33 @@ describe('Commercial leasing results page (residential results layout)', () => {
       '/commercial/space-a',
     );
     expect(screen.getByText(/^R\s?150 \/ m²$/)).toBeInTheDocument();
-    expect(screen.getByText(/≈ R\s?75\s?000 \/ month for 500 m²/)).toBeInTheDocument();
+    expect(screen.getByText(/≈ R\s?75\s?000 \/ month · 500 m²/)).toBeInTheDocument();
     expect(screen.getByText('Rent on request')).toBeInTheDocument();
     expect(screen.getByText('500 m²')).toBeInTheDocument();
     expect(screen.getByText('6 bays')).toBeInTheDocument();
-    expect(screen.getByText('Parking to confirm')).toBeInTheDocument();
+    expect(screen.getByText('Parking TBC')).toBeInTheDocument();
+    const officeCard = screen
+      .getByRole('link', { name: 'View space: Open-plan office floor' })
+      .closest('article') as HTMLElement;
     const warehouseCard = screen
       .getByRole('link', { name: 'View space: Warehouse bay' })
       .closest('article') as HTMLElement;
-    expect(within(warehouseCard).getByText('Available soon')).toBeInTheDocument();
+    // Short availability labels; "Available now" is both the fact and the (data-backed) badge.
+    expect(within(officeCard).getAllByText('Available now')).toHaveLength(2);
+    expect(within(warehouseCard).getByText('From Mar 2027')).toBeInTheDocument();
+    expect(within(warehouseCard).queryByText('Available now')).not.toBeInTheDocument();
+    expect(within(officeCard).getAllByText('Office')).toHaveLength(2); // badge + use fact
+    expect(within(officeCard).getByText('1.2 bays / 100 m²')).toBeInTheDocument();
     expect(screen.getAllByText('Sandton Gate')).toHaveLength(2);
     expect(screen.getAllByText('Building')).toHaveLength(2);
-    expect(screen.getByText(/Utilities still to confirm/)).toBeInTheDocument();
-    expect(within(warehouseCard).getByText('Docks to confirm')).toBeInTheDocument();
+    // One all-in line per card, with the unknown-cost count; no long paragraph.
+    expect(within(officeCard).getByText(/All-in estimate ≈ R\s?50\s?000/)).toBeInTheDocument();
+    expect(within(officeCard).getByText('· 1 cost to confirm')).toBeInTheDocument();
+    expect(within(warehouseCard).getByText('All-in estimate to confirm')).toBeInTheDocument();
     // Unknown costs are never shown as R0.
     expect(screen.queryByText(/R\s0(\s|$)/)).not.toBeInTheDocument();
-    expect(within(warehouseCard).getByText(/Estimated occupancy: To confirm/)).toBeInTheDocument();
+    // Unknown docks are not shown as a "to confirm" chip.
+    expect(within(warehouseCard).queryByText(/Docks/)).not.toBeInTheDocument();
   });
 
   it('shows the commercial filter set in the toolbar and a More filters section', () => {

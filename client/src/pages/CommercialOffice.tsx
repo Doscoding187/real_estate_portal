@@ -5,10 +5,11 @@ import { type CanonicalPlaceSelection } from '@/components/location/CanonicalPla
 import { isCanonicalPlaceId } from '@shared/placeAuthority';
 import { finiteNumber } from '@/lib/commercialMoney';
 import {
+  commercialAllInLine,
+  commercialCardBadges,
   commercialCardFacts,
+  commercialImageCount,
   commercialPriceBlock,
-  estimatedOccupancyLine,
-  unresolvedCostsSentence,
 } from '@/lib/commercialCardFacts';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
@@ -108,8 +109,8 @@ function sortSpaces(spaces: any[], sortBy: CommercialSort): any[] {
 
 function commercialCardData(space: any): ListingResultCardData {
   const price = commercialPriceBlock(space);
-  const { facts, more } = commercialCardFacts(space, commercialUseTypeLabel(space.space.useType));
-  const unresolved = unresolvedCostsSentence(space.costPassport?.unknownComponentCodes);
+  const useTypeLabel = commercialUseTypeLabel(space.space.useType);
+  const { facts, highlights } = commercialCardFacts(space, useTypeLabel);
   return {
     id: String(space.availability.id),
     href: space.href,
@@ -117,13 +118,14 @@ function commercialCardData(space: any): ListingResultCardData {
     location: space.canonicalPlace?.label || 'Location not assigned to an admitted Place',
     price: 0,
     priceLabel: price.primary,
-    priceSecondary: price.secondary,
+    priceSecondary: price.derived,
+    priceTags: [price.vatNote, price.leaseTag].filter((tag): tag is string => Boolean(tag)),
     image: primaryCommercialImage(space),
+    imageCount: commercialImageCount(space),
+    badges: commercialCardBadges(space, useTypeLabel),
     facts,
-    factsMore: more,
-    description: [estimatedOccupancyLine(space.costPassport), unresolved]
-      .filter(Boolean)
-      .join('. '),
+    commercialHighlights: highlights,
+    allIn: commercialAllInLine(space.costPassport),
     // The public record carries the building, not a named advertiser, so the footer names the
     // building honestly rather than inventing a lister.
     advertiser: { name: space.asset?.name || 'Commercial space', role: 'Building' },

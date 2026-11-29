@@ -3,9 +3,15 @@ import type { CommercialFactIcon } from '@/components/property-results/commercia
 
 /** Shared by the Commercial result card and the detail page so both use the same wording. */
 
-export type CommercialCardFact = { key: string; icon: CommercialFactIcon; label: string };
+export type CommercialCardFact = {
+  key: string;
+  icon: CommercialFactIcon;
+  label: string;
+  /** Full wording for the tooltip / accessible name. */
+  title?: string;
+};
 
-const MAX_HIGHLIGHTS = 2;
+const MAX_HIGHLIGHTS = 3;
 
 function specifications(space: any): any[] {
   return Array.isArray(space?.specifications) ? space.specifications : [];
@@ -43,21 +49,85 @@ function buildUseTypeFact(useType: string, label: string): CommercialCardFact {
 
 const formatNumber = (value: number) => value.toLocaleString('en-ZA');
 
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "Mar 2027" from an ISO date string; undefined when it is not a usable date. */
+function shortMonthYear(value: unknown): string | undefined {
+  const match = /^(\d{4})-(\d{2})/.exec(String(value ?? ''));
+  if (!match) return undefined;
+  const month = Number(match[2]);
+  if (month < 1 || month > 12) return undefined;
+  return `${MONTH_NAMES[month - 1]} ${match[1]}`;
+}
+
+/** Short availability wording that always fits the card; full wording goes in the title. */
+export function commercialShortAvailability(space: any): string {
+  const state = space?.availability?.state;
+  if (state === 'available_confirmed') return 'Available now';
+  if (state === 'available_upcoming') {
+    const when = shortMonthYear(space?.availability?.occupationDate);
+    if (when) return `From ${when}`;
+  }
+  return 'Ask for date';
+}
+
+function positiveNumber(value: unknown): number | undefined {
+  if (value == null) return undefined;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+}
+
+/** Lease terms present on the public record, as short chips. Unknown terms are omitted. */
+function leaseTermHighlights(space: any): CommercialCardFact[] {
+  const terms = space?.leaseTerms;
+  if (!terms) return [];
+  const found: CommercialCardFact[] = [];
+  const minMonths = positiveNumber(terms.minimumLeaseMonths);
+  if (minMonths !== undefined) {
+    found.push({ key: 'lease_min', icon: 'lease', label: `${formatNumber(minMonths)}-month lease min` });
+  }
+  const rentFree = positiveNumber(terms.beneficialOccupationDays);
+  if (rentFree !== undefined) {
+    found.push({
+      key: 'rent_free',
+      icon: 'fitout',
+      label: `${formatNumber(rentFree)} days rent-free fit-out`,
+    });
+  }
+  if (positiveNumber(terms.tenantInstallationAllowanceMinor) !== undefined) {
+    found.push({ key: 'fitout_allowance', icon: 'fitout', label: 'Fit-out allowance' });
+  }
+  const escalation = positiveNumber(terms.annualEscalationPercent);
+  if (escalation !== undefined) {
+    found.push({
+      key: 'escalation',
+      icon: 'escalation',
+      label: `${formatNumber(Number(escalation.toFixed(2)))}% p.a. escalation`,
+    });
+  }
+  return found;
+}
+
+/** Bays per 100 m², one decimal; only when both bays and area are known. */
+function parkingRatioHighlight(space: any): CommercialCardFact[] {
+  const bays = knownNumber(space, 'parking_bays');
+  const area = positiveNumber(space?.space?.rentableAreaM2);
+  if (bays === undefined || bays <= 0 || area === undefined) return [];
+  const ratio = ((bays / area) * 100).toFixed(1);
+  return [{ key: 'parking_ratio', icon: 'parking_ratio', label: `${ratio} bays / 100 m²` }];
+}
+
 function specificHighlights(space: any, useType: string): CommercialCardFact[] {
   const found: CommercialCardFact[] = [];
   if (useType === 'industrial_logistics') {
     const docks = knownNumber(space, 'loading_docks');
-    // Loading docks are always shown for industrial space.
-    found.push({
-      key: 'docks',
-      icon: 'docks',
-      label:
-        docks === undefined
-          ? 'Docks to confirm'
-          : docks === 0
-            ? 'No docks'
-            : `${formatNumber(docks)} ${docks === 1 ? 'dock' : 'docks'}`,
-    });
+    if (docks !== undefined && docks > 0) {
+      found.push({
+        key: 'docks',
+        icon: 'docks',
+        label: `${formatNumber(docks)} ${docks === 1 ? 'dock' : 'docks'}`,
+      });
+    }
     const eaves = knownNumber(space, 'eaves_height_m');
     if (eaves !== undefined) {
       found.push({ key: 'eaves', icon: 'eaves', label: `${formatNumber(eaves)} m eaves` });
@@ -72,10 +142,7 @@ function specificHighlights(space: any, useType: string): CommercialCardFact[] {
     if (knownYes(space, 'extraction_capability')) {
       found.push({ key: 'extraction', icon: 'extraction', label: 'Extraction' });
     }
-    if (knownYes(space, 'backup_power')) {
-      found.push({ key: 'backup_power', icon: 'backup_power', label: 'Backup power' });
-    }
-  } else {
+  } else if (useType !== 'retail') {
     if (knownYes(space, 'backup_power')) {
       found.push({ key: 'backup_power', icon: 'backup_power', label: 'Backup power' });
     }
@@ -87,40 +154,85 @@ function specificHighlights(space: any, useType: string): CommercialCardFact[] {
 }
 
 /**
- * Facts in priority order: size, use type, parking, availability, then up to two use-specific
- * highlights. `more` counts known highlights that did not fit, for a "+N more" marker.
+ * Four fixed short facts (size, use, parking, availability) that always fit on one line, and up
+ * to three highlight chips built only from known data, in priority order: use-specific first,
+ * then lease terms, then the parking ratio.
  */
 export function commercialCardFacts(
   space: any,
   useTypeLabel: string,
-): { facts: CommercialCardFact[]; more: number } {
+): { facts: CommercialCardFact[]; highlights: CommercialCardFact[] } {
   const useType = String(space?.space?.useType ?? '');
   const facts: CommercialCardFact[] = [];
   const area = Number(space?.space?.rentableAreaM2);
   if (Number.isFinite(area) && area > 0) {
-    facts.push({ key: 'size', icon: 'size', label: `${formatNumber(area)} m²` });
+    facts.push({ key: 'size', icon: 'size', label: `${formatNumber(area)} m²`, title: 'Rentable area' });
   }
-  facts.push(buildUseTypeFact(useType, useTypeLabel));
+  facts.push({ ...buildUseTypeFact(useType, useTypeLabel), title: `Use: ${useTypeLabel}` });
   const bays = knownNumber(space, 'parking_bays');
   facts.push({
     key: 'parking',
     icon: 'parking',
-    label: bays === undefined ? 'Parking to confirm' : `${bays} ${bays === 1 ? 'bay' : 'bays'}`,
+    label: bays === undefined ? 'Parking TBC' : `${bays} ${bays === 1 ? 'bay' : 'bays'}`,
+    title: bays === undefined ? 'Parking to be confirmed' : 'Parking bays',
   });
   facts.push({
     key: 'availability',
     icon: 'availability',
-    label: String(space?.availability?.label ?? ''),
+    label: commercialShortAvailability(space),
+    title: String(space?.availability?.label ?? '') || undefined,
   });
-  const highlights = specificHighlights(space, useType);
-  facts.push(...highlights.slice(0, MAX_HIGHLIGHTS));
-  return { facts, more: Math.max(0, highlights.length - MAX_HIGHLIGHTS) };
+  const highlights = [
+    ...specificHighlights(space, useType),
+    ...leaseTermHighlights(space),
+    ...parkingRatioHighlight(space),
+  ].slice(0, MAX_HIGHLIGHTS);
+  return { facts, highlights };
+}
+
+/** Overlay badges for the image: use type, plus "Available now" only when the data says so. */
+export function commercialCardBadges(space: any, useTypeLabel: string): string[] {
+  const badges = [useTypeLabel];
+  if (space?.availability?.state === 'available_confirmed') badges.push('Available now');
+  return badges.filter(Boolean);
+}
+
+/** Number of public image media items. */
+export function commercialImageCount(space: any): number {
+  return (Array.isArray(space?.media) ? space.media : []).filter(
+    (item: any) =>
+      item?.mediaType === 'image' && typeof item.url === 'string' && item.url.trim().length > 0,
+  ).length;
+}
+
+/**
+ * Single compact all-in cost line. The full plain-language list of open costs is in `title`.
+ * A zero total is never shown as a figure: with nothing costed it reads "to confirm".
+ */
+export function commercialAllInLine(
+  costPassport: any,
+): { text: string; unknownNote?: string; title: string } {
+  const min = costPassport?.monthlyMinimumMinor;
+  const max = costPassport?.monthlyMaximumMinor;
+  const hasFigure = (min != null || max != null) && Number(max ?? min) > 0;
+  const text = hasFigure
+    ? `All-in estimate ≈ ${moneyRange(min, max).replace('–', ' – ')} / month`
+    : 'All-in estimate to confirm';
+  const codes = Array.isArray(costPassport?.unknownComponentCodes)
+    ? costPassport.unknownComponentCodes
+    : [];
+  const unknownNote =
+    codes.length > 0 ? `· ${codes.length} ${codes.length === 1 ? 'cost' : 'costs'} to confirm` : undefined;
+  const sentence = unresolvedCostsSentence(codes);
+  return { text, unknownNote, title: [text, sentence].filter(Boolean).join('. ') };
 }
 
 export type CommercialPriceBlock = {
   primary: string;
   /** Derived figure, VAT note and lease tag, joined; undefined when there is nothing to add. */
   secondary?: string;
+  /** The derived figure alone ("≈ R 37 500 / month · 250 m²"), for the card's sub line. */
+  derived?: string;
   vatNote?: string;
   leaseTag?: string;
 };
@@ -148,13 +260,13 @@ export function commercialPriceBlock(space: any): CommercialPriceBlock {
   let derived: string | undefined;
   if (quoted.chargeBasis === 'per_m2_month') {
     primary = `${money(amount)} / m²`;
-    if (hasArea) derived = `≈ ${money(amount * area)} / month for ${formatNumber(area)} m²`;
+    if (hasArea) derived = `≈ ${money(amount * area)} / month · ${formatNumber(area)} m²`;
   } else {
     primary = `${money(amount)} / month`;
     if (hasArea) derived = `${money(amount / area)} / m²`;
   }
   const secondary = [derived, vatNote, leaseTag].filter(Boolean).join(' · ') || undefined;
-  return { primary, secondary, vatNote, leaseTag };
+  return { primary, secondary, derived, vatNote, leaseTag };
 }
 
 const UNRESOLVED_WORDS: Record<string, string> = {

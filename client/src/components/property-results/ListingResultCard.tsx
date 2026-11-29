@@ -78,9 +78,15 @@ export interface ListingResultCardData {
    * Commercial key facts. When set they render as one non-wrapping row with their own icons,
    * replacing the residential area/parking facts.
    */
-  facts?: ReadonlyArray<{ key: string; icon: CommercialFactIcon; label: string }>;
-  /** Known facts that did not fit, shown as "+N more". */
-  factsMore?: number;
+  facts?: ReadonlyArray<{ key: string; icon: CommercialFactIcon; label: string; title?: string }>;
+  /** Small tags beside the price (e.g. "excl. VAT", "Gross lease"). */
+  priceTags?: ReadonlyArray<string>;
+  /** Up to three known highlights shown as chips under the facts. */
+  commercialHighlights?: ReadonlyArray<{ key: string; icon: CommercialFactIcon; label: string }>;
+  /** Single all-in cost line; `title` carries the full plain-language list of open costs. */
+  allIn?: { text: string; unknownNote?: string; title: string };
+  /** Overlay badges on the image (top-left); only data-backed ones. */
+  badges?: ReadonlyArray<string>;
   /** Replaces the advertiser name and role line in the card footer. */
   advertiser?: { name: string; role: string };
   /** Replaces "View property". */
@@ -218,7 +224,25 @@ export function ListingResultCard({ data }: { data: ListingResultCardData }) {
               target.src = PROPERTY_IMAGE_FALLBACK;
             }}
           />
-          {typeof data.imageCount === 'number' && data.imageCount > 0 && (
+          {data.badges && data.badges.length > 0 && (
+            <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
+              {data.badges.map(badge => (
+                <span
+                  key={badge}
+                  className="rounded-md bg-white/95 px-2 py-1 text-[11px] font-semibold text-slate-800 shadow-sm"
+                >
+                  {badge}
+                </span>
+              ))}
+            </div>
+          )}
+          {data.facts && typeof data.imageCount === 'number' && data.imageCount > 1 && (
+            <span className="absolute bottom-3 right-3 flex items-center gap-1.5 rounded-md bg-black/70 px-2 py-1 text-xs font-semibold text-white">
+              <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+              {data.imageCount}
+            </span>
+          )}
+          {!data.facts && typeof data.imageCount === 'number' && data.imageCount > 0 && (
             <span className="absolute bottom-3 left-3 flex items-center gap-1.5 rounded-md bg-black/70 px-2 py-1 text-xs font-semibold text-white">
               <Camera className="h-3.5 w-3.5" aria-hidden="true" />
               {data.imageCount}
@@ -228,13 +252,23 @@ export function ListingResultCard({ data }: { data: ListingResultCardData }) {
 
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden px-4 py-4 sm:h-[328px] sm:px-5 sm:py-5 lg:px-6">
           <div className="flex min-w-0 items-center justify-between gap-4">
-            <p className="min-w-0 text-[22px] font-bold tracking-tight text-blue-900 sm:text-[26px]">
-              {data.priceLabel ??
-                formatPrice(data.price, {
-                  from: isDevelopmentListing,
-                  listingType: data.listingType,
-                })}
-            </p>
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+              <p className="min-w-0 text-[22px] font-bold tracking-tight text-blue-900 sm:text-[26px]">
+                {data.priceLabel ??
+                  formatPrice(data.price, {
+                    from: isDevelopmentListing,
+                    listingType: data.listingType,
+                  })}
+              </p>
+              {data.priceTags?.map(tag => (
+                <span
+                  key={tag}
+                  className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600"
+                >
+                  {tag}
+                </span>
+              ))}
+            </div>
             {(data.onSave || (compareHandler && data.propertyId)) && (
               <div className="relative z-20 flex shrink-0 items-center gap-1 sm:gap-2">
                 {data.onSave && (
@@ -292,7 +326,7 @@ export function ListingResultCard({ data }: { data: ListingResultCardData }) {
           )}
           {/* Long titles on older listings are clamped visually to two lines. */}
           <h3
-            className={`${data.priceSecondary ? 'mt-3' : 'mt-4'} line-clamp-2 text-[17px] font-bold leading-5 text-slate-800`}
+            className={`${data.priceSecondary ? 'mt-3' : 'mt-4'} ${data.facts ? 'line-clamp-1' : 'line-clamp-2'} text-[17px] font-bold leading-5 text-slate-800`}
             title={data.title}
           >
             {data.title}
@@ -334,17 +368,14 @@ export function ListingResultCard({ data }: { data: ListingResultCardData }) {
                   <span
                     key={fact.key}
                     className="flex shrink-0 items-center gap-1.5 text-[13px] font-medium text-slate-600"
+                    title={fact.title}
+                    aria-label={fact.title ? `${fact.title}: ${fact.label}` : undefined}
                   >
                     <FactIcon className="h-[18px] w-[18px] shrink-0 text-blue-600" aria-hidden="true" />
                     {fact.label}
                   </span>
                 );
               })}
-              {typeof data.factsMore === 'number' && data.factsMore > 0 && (
-                <span className="shrink-0 text-[12px] font-medium text-slate-500">
-                  +{data.factsMore} more
-                </span>
-              )}
             </div>
           ) : (
           <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 pr-2">
@@ -420,6 +451,36 @@ export function ListingResultCard({ data }: { data: ListingResultCardData }) {
                 );
               })}
             </div>
+          )}
+
+          {data.commercialHighlights && data.commercialHighlights.length > 0 && (
+            <div className="mt-2.5 flex flex-wrap gap-1.5" aria-label="Space highlights">
+              {data.commercialHighlights.map(highlight => {
+                const HighlightIcon = COMMERCIAL_FACT_ICONS[highlight.icon];
+                return (
+                  <span
+                    key={highlight.key}
+                    className="flex max-w-full items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700"
+                    title={highlight.label}
+                  >
+                    <HighlightIcon className="h-3.5 w-3.5 shrink-0 text-blue-600" aria-hidden="true" />
+                    <span className="truncate">{highlight.label}</span>
+                  </span>
+                );
+              })}
+            </div>
+          )}
+
+          {data.allIn && (
+            <p
+              className="mt-2.5 truncate text-[12px] font-semibold text-slate-700"
+              title={data.allIn.title}
+            >
+              {data.allIn.text}
+              {data.allIn.unknownNote && (
+                <span className="ml-1 font-normal text-slate-500">{data.allIn.unknownNote}</span>
+              )}
+            </p>
           )}
 
           {description && (

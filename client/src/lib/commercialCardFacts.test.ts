@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  commercialAllInLine,
+  commercialCardBadges,
   commercialCardFacts,
+  commercialImageCount,
+  commercialShortAvailability,
   commercialPriceBlock,
   estimatedOccupancyLine,
   unresolvedCostsSentence,
@@ -10,7 +14,7 @@ const flat = (text?: string) => (text ?? '').replace(/\s/g, ' ');
 
 const space = (overrides: any = {}) => ({
   space: { useType: 'office', rentableAreaM2: '250' },
-  availability: { label: 'Available now' },
+  availability: { state: 'available_confirmed', label: 'Available — confirmed' },
   pricing: { mode: 'componentised', vatTreatment: 'excluded', quotedRent: null },
   specifications: [],
   ...overrides,
@@ -28,7 +32,10 @@ describe('commercialPriceBlock', () => {
       }),
     );
     expect(flat(block.primary)).toBe('R 150 / m²');
-    expect(flat(block.secondary)).toBe('≈ R 37 500 / month for 250 m² · excl. VAT · Gross lease');
+    expect(flat(block.derived)).toBe('≈ R 37 500 / month · 250 m²');
+    expect(block.vatNote).toBe('excl. VAT');
+    expect(block.leaseTag).toBe('Gross lease');
+    expect(flat(block.secondary)).toBe('≈ R 37 500 / month · 250 m² · excl. VAT · Gross lease');
   });
 
   it('shows a monthly quote with the derived rate per m2 and incl. VAT', () => {
@@ -71,72 +78,195 @@ describe('commercialCardFacts', () => {
     ...extra,
   });
 
-  it('orders size, use, parking, availability for an office with highlights', () => {
+  it('always returns the four fixed facts with short labels and no em-dash', () => {
     const { facts } = commercialCardFacts(
-      space({
-        specifications: [
-          spec('parking_bays', { numericValue: 6 }),
-          spec('backup_power', { booleanValue: 1 }),
-          spec('fibre_connectivity', { booleanValue: 1 }),
-        ],
-      }),
+      space({ specifications: [spec('parking_bays', { numericValue: 12 })] }),
       'Office',
     );
-    expect(facts.map(fact => fact.key)).toEqual([
-      'size',
-      'use',
-      'parking',
-      'availability',
-      'backup_power',
-      'fibre',
-    ]);
+    expect(facts.map(fact => fact.key)).toEqual(['size', 'use', 'parking', 'availability']);
+    expect(facts.map(fact => fact.label)).toEqual(['250 m²', 'Office', '12 bays', 'Available now']);
     expect(facts[0].icon).toBe('size');
     expect(facts[1].icon).toBe('use_office');
-    expect(facts[2].label).toBe('6 bays');
+    for (const fact of facts) expect(fact.label).not.toContain('—');
   });
 
-  it('always shows docks for industrial and "Docks to confirm" when unknown', () => {
-    const { facts } = commercialCardFacts(
+  it('uses short availability wording for now, a date, and unknown', () => {
+    const labelFor = (availability: any) =>
+      commercialCardFacts(space({ availability }), 'Office').facts[3];
+    const now = labelFor({ state: 'available_confirmed', label: 'Available — confirmed' });
+    expect(now.label).toBe('Available now');
+    expect(now.title).toBe('Available — confirmed');
+    expect(
+      labelFor({ state: 'available_upcoming', occupationDate: '2027-03-01', label: 'Available from' })
+        .label,
+    ).toBe('From Mar 2027');
+    expect(labelFor({ state: 'available_upcoming', occupationDate: null }).label).toBe('Ask for date');
+    expect(labelFor({ state: 'needs_reconfirmation' }).label).toBe('Ask for date');
+    expect(commercialShortAvailability({})).toBe('Ask for date');
+  });
+
+  it('says "Parking TBC" for unknown parking and singular bay for one', () => {
+    expect(commercialCardFacts(space(), 'Office').facts[2].label).toBe('Parking TBC');
+    expect(
+      commercialCardFacts(space({ specifications: [spec('parking_bays', { numericValue: 1 })] }), 'Office')
+        .facts[2].label,
+    ).toBe('1 bay');
+  });
+
+  it('has no highlights when nothing is known (no to-confirm chips)', () => {
+    const { highlights } = commercialCardFacts(
       space({ space: { useType: 'industrial_logistics', rentableAreaM2: '1200' } }),
       'Industrial & logistics',
     );
-    expect(facts.find(fact => fact.key === 'docks')?.label).toBe('Docks to confirm');
-    expect(facts.find(fact => fact.key === 'parking')?.label).toBe('Parking to confirm');
-    expect(facts[1].icon).toBe('use_industrial');
-    // Unknown non-dock highlights are hidden.
-    expect(facts.map(fact => fact.key)).not.toContain('eaves');
+    expect(highlights).toEqual([]);
   });
 
-  it('shows known industrial values and counts highlights that did not fit', () => {
-    const { facts, more } = commercialCardFacts(
+  it('puts industrial highlights first, caps at three, and omits unknown values', () => {
+    const { highlights } = commercialCardFacts(
       space({
         space: { useType: 'industrial_logistics', rentableAreaM2: '1200' },
         specifications: [
           spec('loading_docks', { numericValue: 4 }),
           spec('eaves_height_m', { numericValue: 9 }),
           spec('power_capacity_kva', { numericValue: 500 }),
+          { specificationCode: 'yard_hardstand', valueState: 'unknown', booleanValue: null },
         ],
+        leaseTerms: { minimumLeaseMonths: 12 },
       }),
       'Industrial & logistics',
     );
-    expect(facts.slice(-2).map(fact => fact.label)).toEqual(['4 docks', '9 m eaves']);
-    expect(more).toBe(1);
+    expect(highlights.map(item => item.label)).toEqual(['4 docks', '9 m eaves', '500 kVA']);
+  });
+
+  it('shows office backup power and fibre only when known', () => {
+    const { highlights } = commercialCardFacts(
+      space({
+        specifications: [
+          spec('backup_power', { booleanValue: 1 }),
+          { specificationCode: 'fibre_connectivity', valueState: 'unknown', booleanValue: null },
+        ],
+      }),
+      'Office',
+    );
+    expect(highlights.map(item => item.key)).toEqual(['backup_power']);
   });
 
   it('uses retail highlights only when known', () => {
-    const { facts } = commercialCardFacts(
+    const { facts, highlights } = commercialCardFacts(
       space({
         space: { useType: 'retail', rentableAreaM2: '90' },
         specifications: [
           spec('extraction_capability', { booleanValue: 1 }),
+          spec('frontage_visibility', { textValue: 'High street frontage' }),
           { specificationCode: 'backup_power', valueState: 'unknown', booleanValue: null },
         ],
       }),
       'Retail',
     );
     expect(facts[1].icon).toBe('use_retail');
-    expect(facts.map(fact => fact.key)).toContain('extraction');
-    expect(facts.map(fact => fact.key)).not.toContain('backup_power');
+    expect(highlights.map(item => item.key)).toEqual(['frontage', 'extraction']);
+  });
+
+  it('builds lease-term chips only for terms present, after use-specific highlights', () => {
+    const { highlights } = commercialCardFacts(
+      space({
+        specifications: [spec('backup_power', { booleanValue: 1 })],
+        leaseTerms: {
+          minimumLeaseMonths: 12,
+          beneficialOccupationDays: 30,
+          tenantInstallationAllowanceMinor: 500_000,
+          annualEscalationPercent: 8,
+        },
+      }),
+      'Office',
+    );
+    expect(highlights.map(item => item.label)).toEqual([
+      'Backup power',
+      '12-month lease min',
+      '30 days rent-free fit-out',
+    ]);
+    const all = commercialCardFacts(
+      space({
+        leaseTerms: {
+          minimumLeaseMonths: null,
+          beneficialOccupationDays: null,
+          tenantInstallationAllowanceMinor: 500_000,
+          annualEscalationPercent: 8,
+        },
+      }),
+      'Office',
+    ).highlights;
+    expect(all.map(item => item.label)).toEqual(['Fit-out allowance', '8% p.a. escalation']);
+    expect(commercialCardFacts(space({ leaseTerms: null }), 'Office').highlights).toEqual([]);
+  });
+
+  it('computes the parking ratio per 100 m2 only when bays and area are known', () => {
+    const withBays = commercialCardFacts(
+      space({
+        space: { useType: 'office', rentableAreaM2: '250' },
+        specifications: [spec('parking_bays', { numericValue: 12 })],
+      }),
+      'Office',
+    ).highlights;
+    expect(withBays.map(item => item.label)).toEqual(['4.8 bays / 100 m²']);
+    expect(commercialCardFacts(space(), 'Office').highlights).toEqual([]);
+  });
+});
+
+describe('commercialCardBadges and commercialImageCount', () => {
+  it('shows the use type, plus Available now only when the data says so', () => {
+    expect(
+      commercialCardBadges({ availability: { state: 'available_confirmed' } }, 'Office'),
+    ).toEqual(['Office', 'Available now']);
+    expect(
+      commercialCardBadges({ availability: { state: 'available_upcoming' } }, 'Retail'),
+    ).toEqual(['Retail']);
+  });
+
+  it('counts only usable image media', () => {
+    expect(
+      commercialImageCount({
+        media: [
+          { mediaType: 'image', url: '/a.jpg' },
+          { mediaType: 'image', url: ' ' },
+          { mediaType: 'floorplan', url: '/b.pdf' },
+          { mediaType: 'image', url: '/c.jpg' },
+        ],
+      }),
+    ).toBe(2);
+    expect(commercialImageCount({})).toBe(0);
+  });
+});
+
+describe('commercialAllInLine', () => {
+  it('shows a single figure with the unknown-cost count', () => {
+    const line = commercialAllInLine({
+      monthlyMinimumMinor: 3_750_000,
+      monthlyMaximumMinor: 3_750_000,
+      unknownComponentCodes: ['operating_costs', 'rates_recoveries'],
+    });
+    expect(flat(line.text)).toBe('All-in estimate ≈ R 37 500 / month');
+    expect(line.unknownNote).toBe('· 2 costs to confirm');
+    expect(line.title).toContain('Operating costs and rates recoveries still to confirm');
+  });
+
+  it('shows a range and singular cost wording', () => {
+    const line = commercialAllInLine({
+      monthlyMinimumMinor: 5_000_000,
+      monthlyMaximumMinor: 6_000_000,
+      unknownComponentCodes: ['deposit'],
+    });
+    expect(flat(line.text)).toBe('All-in estimate ≈ R 50 000 – R 60 000 / month');
+    expect(line.unknownNote).toBe('· 1 cost to confirm');
+  });
+
+  it('says to confirm when nothing is costed, never R 0', () => {
+    expect(commercialAllInLine({}).text).toBe('All-in estimate to confirm');
+    expect(
+      commercialAllInLine({ monthlyMinimumMinor: 0, monthlyMaximumMinor: 0, unknownComponentCodes: [] })
+        .text,
+    ).toBe('All-in estimate to confirm');
+    expect(commercialAllInLine({}).unknownNote).toBeUndefined();
   });
 });
 
