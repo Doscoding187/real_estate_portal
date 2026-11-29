@@ -210,8 +210,8 @@ export function AdvertCreativeEditor({
           className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
           data-testid="destination-unpublished-warning"
         >
-          The page this billboard links to is no longer published, so your billboard is not being
-          shown. Choose another page below and resubmit.
+          Your billboard&apos;s link is no longer valid (the page is unpublished or no longer
+          yours), so your billboard is not being shown. Choose another page below and resubmit.
         </p>
       ) : null}
       {initial.legacyText ? (
@@ -342,12 +342,18 @@ export function AdvertCreativeEditor({
                   clickHref: '/api/billboard/click/0',
                 }}
               />
+              {/* Same box as the image (16:5, top-left); the dashed box is inset 10% on every edge. */}
               <div
                 aria-hidden="true"
                 data-testid="safe-area-overlay"
-                className="pointer-events-none absolute left-0 right-0 top-0 aspect-[16/5] p-[10%]"
+                className="pointer-events-none absolute left-0 right-0 top-0"
+                style={{ aspectRatio: '16 / 5' }}
               >
-                <div className="h-full w-full rounded border border-dashed border-white/80 shadow-[0_0_0_1px_rgba(0,0,0,0.35)]" />
+                <div
+                  data-testid="safe-area-box"
+                  className="absolute rounded border border-dashed border-white/80 shadow-[0_0_0_1px_rgba(0,0,0,0.35)]"
+                  style={{ top: '10%', right: '10%', bottom: '10%', left: '10%' }}
+                />
               </div>
             </div>
           ) : (

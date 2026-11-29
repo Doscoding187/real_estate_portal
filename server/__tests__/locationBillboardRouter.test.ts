@@ -11,6 +11,19 @@ const mocks = vi.hoisted(() => ({
   getBookablePlaces: vi.fn(),
   searchAdvertiserOwners: vi.fn(),
   submitAdvertisingCreative: vi.fn(),
+  getMyCampaignReport: vi.fn(),
+  getCampaignReport: vi.fn(),
+  uploadBillboardImage: vi.fn(),
+  checkBillboardUploadRateLimit: vi.fn(),
+}));
+
+vi.mock('../services/billboardUploadRateLimit', async importOriginal => ({
+  ...(await importOriginal<typeof import('../services/billboardUploadRateLimit')>()),
+  checkBillboardUploadRateLimit: mocks.checkBillboardUploadRateLimit,
+}));
+vi.mock('../services/locationBillboardMedia', async importOriginal => ({
+  ...(await importOriginal<typeof import('../services/locationBillboardMedia')>()),
+  uploadBillboardImage: mocks.uploadBillboardImage,
 }));
 
 vi.mock('../services/locationBillboardService', async importOriginal => {
@@ -27,6 +40,8 @@ vi.mock('../services/locationBillboardService', async importOriginal => {
     getBookablePlaces: mocks.getBookablePlaces,
     searchAdvertiserOwners: mocks.searchAdvertiserOwners,
     submitAdvertisingCreative: mocks.submitAdvertisingCreative,
+    getMyCampaignReport: mocks.getMyCampaignReport,
+    getCampaignReport: mocks.getCampaignReport,
   };
 });
 
@@ -125,6 +140,58 @@ describe('locationBillboard.mine', () => {
         userId: 8,
       } as any),
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+  });
+});
+
+describe('locationBillboard.workspace hardening', () => {
+  const agentUser = { id: 5, role: 'agent' };
+
+  it('getAdvert reads the click report through the owner-scoped function', async () => {
+    mocks.getMyCampaign.mockResolvedValueOnce({ id: 9 });
+    mocks.getMyCampaignReport.mockResolvedValueOnce({ campaignId: 9, totalClicks: 3, byDay: [] });
+    const out = await callerFor(agentUser).locationBillboard.workspace.getAdvert({ id: 9 });
+    expect(out.report).toMatchObject({ totalClicks: 3 });
+    expect(mocks.getMyCampaignReport).toHaveBeenCalledWith(
+      expect.objectContaining({ campaignId: 9, user: expect.objectContaining({ id: 5 }) }),
+    );
+    expect(mocks.getCampaignReport).not.toHaveBeenCalled();
+  });
+
+  it('getAdvert for another owner’s campaign is refused before any report is read', async () => {
+    mocks.getMyCampaign.mockRejectedValueOnce(
+      Object.assign(new Error('Campaign not found.'), { code: 'NOT_FOUND' }),
+    );
+    await expect(
+      callerFor(agentUser).locationBillboard.workspace.getAdvert({ id: 9 }),
+    ).rejects.toBeTruthy();
+    expect(mocks.getMyCampaignReport).not.toHaveBeenCalled();
+  });
+
+  it('uploadImage is rate limited per user (TOO_MANY_REQUESTS) and does not store the file', async () => {
+    mocks.getAdvertisingWorkspaceContext.mockResolvedValue({
+      contexts: [{ kind: 'agent', ownerId: 1 }],
+    });
+    mocks.checkBillboardUploadRateLimit.mockResolvedValueOnce(false);
+    await expect(
+      callerFor(agentUser).locationBillboard.workspace.uploadImage({
+        mimeType: 'image/png',
+        sizeBytes: 1,
+        contentBase64: 'AA==',
+        kind: 'desktop',
+      }),
+    ).rejects.toMatchObject({ code: 'TOO_MANY_REQUESTS' });
+    expect(mocks.uploadBillboardImage).not.toHaveBeenCalled();
+    expect(mocks.checkBillboardUploadRateLimit).toHaveBeenCalledWith(5);
+    mocks.checkBillboardUploadRateLimit.mockResolvedValueOnce(true);
+    mocks.uploadBillboardImage.mockResolvedValueOnce({ key: 'k' });
+    await expect(
+      callerFor(agentUser).locationBillboard.workspace.uploadImage({
+        mimeType: 'image/png',
+        sizeBytes: 1,
+        contentBase64: 'AA==',
+        kind: 'desktop',
+      }),
+    ).resolves.toEqual({ key: 'k' });
   });
 });
 

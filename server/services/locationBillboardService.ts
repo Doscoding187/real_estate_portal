@@ -879,6 +879,22 @@ function normaliseCreative(input: BillboardCreativeInput) {
   };
 }
 
+const AUTOMATIC = { system: true, automatic: true } as const;
+
+/** The destination-owner reference for an advertiser row. */
+function destinationOwnerOf(advertiser: {
+  ownerKind: string;
+  agencyId: number | null;
+  agentId: number | null;
+  developerOrganisationId: number | null;
+}): BillboardDestinationOwner {
+  return advertiser.ownerKind === 'agency'
+    ? { kind: 'agency', ownerId: Number(advertiser.agencyId) }
+    : advertiser.ownerKind === 'agent'
+      ? { kind: 'agent', ownerId: Number(advertiser.agentId) }
+      : { kind: 'developer', ownerId: Number(advertiser.developerOrganisationId) };
+}
+
 export async function setCreative(input: {
   actor: Actor;
   campaignId: number;
@@ -908,13 +924,7 @@ export async function setCreative(input: {
         .from(locationBillboardAdvertisers)
         .where(eq(locationBillboardAdvertisers.id, campaign.advertiserId))
         .limit(1);
-      const owner: BillboardDestinationOwner | null = !advertiser
-        ? null
-        : advertiser.ownerKind === 'agency'
-          ? { kind: 'agency', ownerId: Number(advertiser.agencyId) }
-          : advertiser.ownerKind === 'agent'
-            ? { kind: 'agent', ownerId: Number(advertiser.agentId) }
-            : { kind: 'developer', ownerId: Number(advertiser.developerOrganisationId) };
+      const owner = advertiser ? destinationOwnerOf(advertiser) : null;
       if (
         !owner ||
         !(await ownerMayLinkDestination(tx, owner, internal.entityType, internal.entityId))
@@ -938,6 +948,32 @@ export async function setCreative(input: {
         creativeRejectionReason: null,
       })
       .where(eq(locationBillboardCampaigns.id, campaign.id));
+    // A self-serve campaign must not stay live with an unapproved creative:
+    // demote it to scheduled (system audit). Approval re-promotes it.
+    if (campaign.bookingSource === 'self_serve' && campaign.status === 'active') {
+      await tx
+        .update(locationBillboardCampaigns)
+        .set({
+          status: 'scheduled',
+          statusChangedByUserId: input.actor.id,
+          statusChangedAt: toLocationBillboardDbUtc(new Date()),
+        })
+        .where(
+          and(
+            eq(locationBillboardCampaigns.id, campaign.id),
+            eq(locationBillboardCampaigns.status, 'active'),
+          ),
+        );
+      await audit(tx, {
+        actorUserId: campaign.createdByUserId,
+        action: 'location_billboard.campaign_demoted',
+        targetType: 'location_billboard_campaign',
+        targetId: campaign.id,
+        before: { status: 'active' },
+        after: { status: 'scheduled' },
+        metadata: { ...AUTOMATIC, reason: 'creative_resubmitted' },
+      });
+    }
     await audit(tx, {
       actorUserId: input.actor.id,
       action: 'location_billboard.creative_submitted',
@@ -1118,6 +1154,11 @@ async function runStateChange(input: {
   requireWindowOpen?: boolean;
   reason?: string;
   now?: Date;
+  /** Extra guard run under the campaign lock, before the transition. */
+  beforeTransition?: (
+    tx: Tx,
+    campaign: typeof locationBillboardCampaigns.$inferSelect,
+  ) => Promise<void>;
 }) {
   assertOperator(input.actor);
   const now = input.now ?? new Date();
@@ -1145,6 +1186,7 @@ async function runStateChange(input: {
       });
       if (block) fail('PRECONDITION_FAILED', `This campaign is not ready (${block}).`);
     }
+    if (input.beforeTransition) await input.beforeTransition(tx, campaign);
     await transition(tx, {
       actor: input.actor,
       campaign,
@@ -1164,8 +1206,6 @@ export const activateCampaign = (input: { actor: Actor; campaignId: number; now?
     requireReady: true,
     requireWindowOpen: true,
   });
-
-const AUTOMATIC = { system: true, automatic: true } as const;
 
 /**
  * Self-serve only. Called inside the transaction of whichever step completes
@@ -1227,7 +1267,7 @@ export async function autoAdvanceSelfServeCampaign(tx: Tx, campaignId: number, n
  * readers promote and audit each campaign once.
  */
 export async function promoteStartedSelfServeCampaigns(
-  input: { now?: Date; canonicalPlaceId?: string } = {},
+  input: { now?: Date; canonicalPlaceId?: string; campaignId?: number; advertiserIds?: number[] } = {},
 ) {
   if (!isLocationBillboardEnabled()) return 0;
   return promoteStartedSelfServe(await requireDb(), input);
@@ -1255,7 +1295,31 @@ export const cancelCampaign = (input: { actor: Actor; campaignId: number; reason
     to: 'cancelled',
     action: 'location_billboard.campaign_cancelled',
     reason: boundedText(input.reason, 'Reason', 1000),
+    beforeTransition: assertNoPaymentUnderReview,
   });
+
+/**
+ * A cancel must not race a payment that finance is reviewing: finance would
+ * approve money for a booking that no longer exists. Resolve the payment first.
+ */
+async function assertNoPaymentUnderReview(
+  tx: Tx,
+  campaign: typeof locationBillboardCampaigns.$inferSelect,
+) {
+  if (!campaign.invoiceId) return;
+  const [pending] = await tx
+    .select({ n: sql<number>`COUNT(*)` })
+    .from(billingPayments)
+    .where(
+      and(
+        eq(billingPayments.invoiceId, campaign.invoiceId),
+        inArray(billingPayments.state, ['submitted', 'under_review']),
+      ),
+    );
+  if (Number(pending?.n ?? 0) > 0) {
+    fail('CONFLICT', 'A payment is being reviewed; resolve it first.');
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Delivery (single gate) and reporting
@@ -1308,6 +1372,10 @@ export async function getDeliverableCampaign(
         destinationEntityType: locationBillboardCampaigns.destinationEntityType,
         destinationEntityId: locationBillboardCampaigns.destinationEntityId,
         advertiserName: locationBillboardAdvertisers.businessName,
+        ownerKind: locationBillboardAdvertisers.ownerKind,
+        agencyId: locationBillboardAdvertisers.agencyId,
+        agentId: locationBillboardAdvertisers.agentId,
+        developerOrganisationId: locationBillboardAdvertisers.developerOrganisationId,
       })
       .from(locationBillboardCampaigns)
       .innerJoin(
@@ -1363,6 +1431,16 @@ export async function getDeliverableCampaign(
         Number(row.destinationEntityId),
       );
       if (!resolved) return null;
+      // The advertiser's owner must STILL be allowed to link this entity (for
+      // example an agent who left the agency no longer is): same rule as the
+      // options list. Otherwise it is treated like an unpublished page.
+      const stillOwned = await ownerMayLinkDestination(
+        db,
+        destinationOwnerOf(row),
+        row.destinationEntityType,
+        Number(row.destinationEntityId),
+      );
+      if (!stillOwned) return null;
       destinationUrl = resolved.path;
     } else {
       const cta = validateBillboardCtaUrl(row.ctaUrl);
@@ -1410,7 +1488,7 @@ export async function getDeliverableCampaignById(
     }
     const db = await getDb();
     if (!db) return { deliverable: null, canonicalPlaceId: null };
-    await promoteStartedSelfServeCampaigns({ now });
+    // getDeliverableCampaign below promotes this place's campaigns (once per request).
     const [row] = await db
       .select({ placeId: locationBillboardCampaigns.canonicalPlaceId })
       .from(locationBillboardCampaigns)
@@ -1569,13 +1647,6 @@ export async function listMyCampaigns(input: {
   ownerContext?: { kind: 'agency' | 'agent' | 'developer'; ownerId: number };
 }) {
   const db = await requireDb();
-  try {
-    await promoteStartedSelfServeCampaigns({ now: input.now });
-  } catch (error) {
-    console.error('[Billboard] Lazy promote failed', {
-      message: error instanceof Error ? error.message : 'unknown',
-    });
-  }
   const contexts = (await resolveAdvertisingContexts(db, input.user)).filter(
     context =>
       !input.ownerContext ||
@@ -1599,6 +1670,17 @@ export async function listMyCampaigns(input: {
     }),
   );
   if (readable.length === 0) return [];
+  // Lazy go-live, scoped to the caller's own advertisers (never a global scan).
+  try {
+    await promoteStartedSelfServeCampaigns({
+      now: input.now,
+      advertiserIds: readable.map(a => a.id),
+    });
+  } catch (error) {
+    console.error('[Billboard] Lazy promote failed', {
+      message: error instanceof Error ? error.message : 'unknown',
+    });
+  }
   const rows = await db
     .select({
       campaign: locationBillboardCampaigns,
@@ -1680,9 +1762,20 @@ export async function listMyCampaigns(input: {
         c.destinationEntityType,
         Number(c.destinationEntityId),
       );
+      const advertiser = readable.find(a => a.id === c.advertiserId);
+      // Unpublished OR no longer the owner's to link: the billboard does not render.
+      const owned =
+        resolved && advertiser
+          ? await ownerMayLinkDestination(
+              db,
+              destinationOwnerOf(advertiser),
+              c.destinationEntityType,
+              Number(c.destinationEntityId),
+            )
+          : false;
       destinations.set(Number(c.id), {
         label: resolved?.label ?? null,
-        unpublished: !resolved,
+        unpublished: !resolved || !owned,
       });
     } catch {
       destinations.set(Number(c.id), { label: null, unpublished: false });
@@ -2099,6 +2192,7 @@ export async function cancelAdvertisingBooking(input: {
     if (campaign.status !== 'quoted' && campaign.status !== 'invoiced') {
       fail('CONFLICT', 'Only an unpaid booking can be cancelled.');
     }
+    await assertNoPaymentUnderReview(tx, campaign);
     if (campaign.invoiceId) {
       const [invoice] = await tx
         .select({ status: billingInvoices.status })

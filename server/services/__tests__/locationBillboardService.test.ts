@@ -184,12 +184,17 @@ describe('getDeliverableCampaign (single gate)', () => {
     destinationEntityType: 'development',
     destinationEntityId: 12,
     creative: { imageKey: IMAGE_KEY, mobileImageKey: IMAGE_KEY, altText: 'Sandton office' },
+    ownerKind: 'developer',
+    agencyId: null,
+    agentId: null,
+    developerOrganisationId: 9,
   };
 
   it('resolves an internal destination to the development URL at delivery time', async () => {
     harness.db = fakeDb([
       [internalRow],
-      [{ id: 12, name: 'Sandton Towers', slug: 'sandton-towers' }],
+      [{ id: 12, name: 'Sandton Towers', slug: 'sandton-towers' }], // entity published
+      [{ id: 12, name: 'Sandton Towers', slug: 'sandton-towers' }], // still the owner's page
     ]).db;
     const deliverable = await getDeliverableCampaign(PLACE);
     expect(deliverable).toMatchObject({
@@ -202,6 +207,28 @@ describe('getDeliverableCampaign (single gate)', () => {
     expect(publicShape.external).toBe(false);
     expect(publicShape.clickHref).toBe('/api/billboard/click/10');
     expect(JSON.stringify(publicShape)).not.toContain('sandton-towers');
+  });
+
+  it('does not render once the advertiser can no longer link that entity (agent left the agency)', async () => {
+    const agencyListing = {
+      ...internalRow,
+      destinationEntityType: 'listing',
+      destinationEntityId: 70,
+      ownerKind: 'agency',
+      agencyId: 5,
+      developerOrganisationId: null,
+    };
+    // Still published, and the agency's active agents still list it: renders.
+    harness.db = fakeDb([
+      [agencyListing],
+      [{ id: 70, title: 'Garden flat' }],
+      [{ id: 70, title: 'Garden flat' }],
+    ]).db;
+    expect(await getDeliverableCampaign(PLACE)).toMatchObject({ ctaUrl: '/property/70' });
+    // The listing is still published, but its agent left: the agency's options no
+    // longer include it, so it is treated like an unpublished page.
+    harness.db = fakeDb([[agencyListing], [{ id: 70, title: 'Garden flat' }], []]).db;
+    expect(await getDeliverableCampaign(PLACE)).toBeNull();
   });
 
   it('does not render when the linked development is no longer published', async () => {
@@ -1113,6 +1140,7 @@ describe('self-serve availability, cancel and creative', () => {
     const { db, ops } = fakeDb([
       [{ ...baseCampaign, status: 'invoiced', createdByUserId: 7 }], // campaign lock
       [advertiserA],
+      [{ n: 0 }], // payments under review
       [{ status: 'issued' }], // invoice
       [{ n: 0 }], // payments in progress
       [],
@@ -1125,10 +1153,39 @@ describe('self-serve availability, cancel and creative', () => {
     expect(ops.find(o => o.kind === 'update')?.values).toMatchObject({ status: 'cancelled' });
   });
 
+  it('refuses to cancel while a payment is being reviewed (advertiser and admin)', async () => {
+    harness.db = fakeDb([
+      [{ ...baseCampaign, status: 'invoiced' }],
+      [advertiserA],
+      [{ n: 1 }], // a payment is submitted / under review
+    ]).db;
+    await expect(cancelAdvertisingBooking({ user, campaignId: 10 })).rejects.toMatchObject({
+      code: 'CONFLICT',
+      message: 'A payment is being reviewed; resolve it first.',
+    });
+    // The operator cancel is guarded the same way and does not transition.
+    const { db, ops } = fakeDb([[{ ...baseCampaign, status: 'invoiced' }], [{ n: 1 }]]);
+    harness.db = db;
+    await expect(
+      cancelCampaign({ actor: admin, campaignId: 10, reason: 'customer asked' }),
+    ).rejects.toMatchObject({
+      code: 'CONFLICT',
+      message: 'A payment is being reviewed; resolve it first.',
+    });
+    expect(ops.find(o => o.kind === 'update')).toBeUndefined();
+    // With nothing pending the operator cancel goes through.
+    const ok = fakeDb([[{ ...baseCampaign, status: 'invoiced' }], [{ n: 0 }], [], []]);
+    harness.db = ok.db;
+    await expect(
+      cancelCampaign({ actor: admin, campaignId: 10, reason: 'customer asked' }),
+    ).resolves.toMatchObject({ status: 'cancelled' });
+  });
+
   it('refuses to cancel once a proof or payment exists, or for a non-member', async () => {
     harness.db = fakeDb([
       [{ ...baseCampaign, status: 'invoiced' }],
       [advertiserA],
+      [{ n: 0 }],
       [{ status: 'submitted' }],
       [{ n: 1 }],
     ]).db;
@@ -1173,6 +1230,69 @@ describe('self-serve availability, cancel and creative', () => {
         ctaUrl: 'https://example.com/x',
       }),
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
+  it('a resubmitted creative demotes a live self-serve campaign to scheduled (system audit)', async () => {
+    const creative = { type: 'artwork' as const, imageKey: IMAGE_KEY, altText: 'x' };
+    const { db, ops } = fakeDb([
+      [
+        {
+          ...baseCampaign,
+          status: 'active',
+          bookingSource: 'self_serve',
+          creativeStatus: 'approved',
+          createdByUserId: 7,
+        },
+      ],
+      [advertiserA],
+      [],
+      [],
+      [],
+      [],
+    ]);
+    harness.db = db;
+    await submitAdvertisingCreative({
+      user,
+      campaignId: 10,
+      creative,
+      ctaUrl: 'https://example.com/x',
+    });
+    expect(ops.some(o => o.kind === 'update' && o.values?.creativeStatus === 'submitted')).toBe(
+      true,
+    );
+    expect(ops.some(o => o.kind === 'update' && o.values?.status === 'scheduled')).toBe(true);
+    const demoted = auditInserts(ops).find(
+      o => o.values?.action === 'location_billboard.campaign_demoted',
+    );
+    expect(demoted?.values).toMatchObject({
+      actorUserId: 7,
+      metadata: { system: true, automatic: true, reason: 'creative_resubmitted' },
+    });
+  });
+
+  it('an operator campaign is never demoted by a creative change', async () => {
+    const creative = { type: 'artwork' as const, imageKey: IMAGE_KEY, altText: 'x' };
+    const { db, ops } = fakeDb([
+      [
+        {
+          ...baseCampaign,
+          status: 'active',
+          bookingSource: 'operator',
+          creativeStatus: 'approved',
+        },
+      ],
+      [advertiserA],
+      [],
+      [],
+    ]);
+    harness.db = db;
+    await submitAdvertisingCreative({
+      user,
+      campaignId: 10,
+      creative,
+      ctaUrl: 'https://example.com/x',
+    });
+    expect(ops.some(o => o.kind === 'update' && o.values?.status === 'scheduled')).toBe(false);
   });
 
   it('self-serve accepts only an image (artwork) creative; no text card is created', async () => {

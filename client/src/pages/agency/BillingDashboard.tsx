@@ -372,6 +372,11 @@ const BillingDashboard: React.FC = () => {
                       <TableRow key={invoice.id}>
                         <TableCell className="font-medium">
                           {invoice.invoiceNumber || `#${invoice.id}`}
+                          {invoice.description ? (
+                            <span className="block text-xs font-normal text-muted-foreground">
+                              {invoice.description}
+                            </span>
+                          ) : null}
                         </TableCell>
                         <TableCell>{formatDate(invoice.createdAt)}</TableCell>
                         <TableCell>{formatCurrency(invoice.amount)}</TableCell>

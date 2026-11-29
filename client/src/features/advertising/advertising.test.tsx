@@ -664,6 +664,15 @@ describe('creative editor', () => {
     expect(await screen.findByTestId('mobile-image-warning')).toHaveTextContent('1080 x 1350');
     expect(state.uploadInputs.map(input => input.kind)).toEqual(['desktop', 'mobile']);
     expect(await screen.findByTestId('safe-area-overlay')).toBeInTheDocument();
+    // Centred: the same 16:5 box as the image, inset 10% on every edge.
+    const overlay = screen.getByTestId('safe-area-overlay');
+    expect(overlay).toHaveStyle({ aspectRatio: '16 / 5' });
+    expect(screen.getByTestId('safe-area-box')).toHaveStyle({
+      top: '10%',
+      right: '10%',
+      bottom: '10%',
+      left: '10%',
+    });
     // The preview is inert and keeps the disclosure.
     const preview = screen.getByTestId('advert-preview-9');
     expect(preview.querySelector('[href]')).toBeNull();
@@ -700,7 +709,7 @@ describe('creative editor', () => {
       />,
     );
     expect(screen.getByTestId('destination-unpublished-warning')).toHaveTextContent(
-      'no longer published',
+      "Your billboard's link is no longer valid",
     );
     expect(screen.getByTestId('legacy-text-note')).toBeInTheDocument();
   });

@@ -43,6 +43,10 @@ import {
   toPublicBillboard,
 } from './services/locationBillboardService';
 import {
+  BILLBOARD_UPLOAD_RATE_LIMITED_MESSAGE,
+  checkBillboardUploadRateLimit,
+} from './services/billboardUploadRateLimit';
+import {
   BILLBOARD_IMAGE_MAX_BASE64_CHARS,
   uploadBillboardImage,
 } from './services/locationBillboardMedia';
@@ -310,7 +314,8 @@ const workspace = router({
     const advert = await getMyCampaign({ user, campaignId: input.id });
     return {
       advert,
-      report: await getCampaignReport(input.id),
+      // Owner-scoped: re-checks that this user may read this campaign.
+      report: await getMyCampaignReport({ user, campaignId: input.id }),
       bankDetails: getManualEftBankDetails('location_billboard'),
     };
   }),
@@ -327,10 +332,17 @@ const workspace = router({
         .strict(),
     )
     .mutation(async ({ ctx, input }) => {
+      const user = requireUser(ctx);
       // Only users who can advertise for an owner may upload artwork.
-      const { contexts } = await getAdvertisingWorkspaceContext({ user: requireUser(ctx) });
+      const { contexts } = await getAdvertisingWorkspaceContext({ user });
       if (contexts.length === 0) {
         throw new TRPCError({ code: 'FORBIDDEN', message: 'You cannot advertise yet.' });
+      }
+      if (!(await checkBillboardUploadRateLimit(user.id))) {
+        throw new TRPCError({
+          code: 'TOO_MANY_REQUESTS',
+          message: BILLBOARD_UPLOAD_RATE_LIMITED_MESSAGE,
+        });
       }
       return uploadBillboardImage(input);
     }),

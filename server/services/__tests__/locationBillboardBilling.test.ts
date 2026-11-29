@@ -159,6 +159,7 @@ describe('reviewManualPayment: location billboard settlement (agency-owned)', ()
   ];
   /** Approve path after the locks: hold clear, prior total, payment, new total, invoice, audit. */
   const approveTail = [
+    [{ status: 'invoiced' }], // linked campaign (locked): open, not cancelled or ended
     [], // hold clear (billboard only)
     [{ total: 0 }], // prior verified total
     [], // payment verified
@@ -218,6 +219,40 @@ describe('reviewManualPayment: location billboard settlement (agency-owned)', ()
     expect(ops.find(o => o.kind === 'update' && o.table === billingPayments)?.values).toMatchObject(
       { state: 'verified' },
     );
+  });
+
+  it.each(['cancelled', 'ended'])(
+    'refuses to approve a payment for a %s booking: finance must reject or refund instead',
+    async status => {
+      const { db, ops } = fakeDb([...lockScript(invoiceRow()), [{ status }]]);
+      harness.db = db;
+      await expect(approve()).rejects.toMatchObject({
+        code: 'CONFLICT',
+        message: expect.stringMatching(/Reject the payment or record a refund/),
+      });
+      // Nothing is verified or marked paid.
+      expect(ops.some(o => o.kind === 'update' && o.table === billingPayments)).toBe(false);
+      expect(ops.some(o => o.kind === 'update' && o.table === billingInvoices)).toBe(false);
+    },
+  );
+
+  it('still lets finance REJECT a payment on a cancelled booking', async () => {
+    const { db } = fakeDb([
+      ...lockScript(invoiceRow()),
+      [], // payment rejected
+      [], // invoice back to issued
+      [{ id: 9 }],
+      [],
+    ]);
+    harness.db = db;
+    await expect(
+      reviewManualPayment({
+        actorUser: admin,
+        paymentId: 7,
+        decision: 'reject',
+        note: 'cancelled',
+      }),
+    ).resolves.toMatchObject({ success: true });
   });
 
   it('(c) a rejected billboard proof never touches the owner Launch Access shadow or notices', async () => {
@@ -458,7 +493,8 @@ describe('submitLocationBillboardPaymentProof', () => {
   });
 
   it('a missing invoice and a non-member get the same NOT_FOUND, with nothing written', async () => {
-    const missing = fakeDb([[], []]);
+    // invoice lock, campaign lock, then the (empty) joined lookup
+    const missing = fakeDb([[], [], []]);
     harness.db = missing.db;
     await expect(submitLocationBillboardPaymentProof(proof)).rejects.toMatchObject({
       code: 'NOT_FOUND',
@@ -468,7 +504,7 @@ describe('submitLocationBillboardPaymentProof', () => {
 
     // The invoice exists, but the caller is not a member of the advertiser's owner.
     harness.canAct = false;
-    const foreign = fakeDb([[], [row()]]);
+    const foreign = fakeDb([[], [], [row()]]);
     harness.db = foreign.db;
     await expect(submitLocationBillboardPaymentProof(proof)).rejects.toMatchObject({
       code: 'NOT_FOUND',
@@ -480,7 +516,7 @@ describe('submitLocationBillboardPaymentProof', () => {
   it('authorises by owner membership: any member may pay, not only the booking user', async () => {
     // A different member of the agency; the second proof is already awaiting review,
     // which proves the call got past authorisation.
-    const { db, ops } = fakeDb([[], [row()], [{ id: 900 }]]);
+    const { db, ops } = fakeDb([[], [], [row()], [{ id: 900 }]]);
     harness.db = db;
     await expect(
       submitLocationBillboardPaymentProof({
@@ -505,16 +541,17 @@ describe('submitLocationBillboardPaymentProof', () => {
   });
 
   it('refuses an invoice that is paid, a closed booking, or an expired hold', async () => {
-    harness.db = fakeDb([[], [row({ invoice: { status: 'paid' } })]]).db;
+    harness.db = fakeDb([[], [], [row({ invoice: { status: 'paid' } })]]).db;
     await expect(submitLocationBillboardPaymentProof(proof)).rejects.toMatchObject({
       code: 'BAD_REQUEST',
     });
-    harness.db = fakeDb([[], [row({ campaign: { status: 'cancelled' } })]]).db;
+    harness.db = fakeDb([[], [], [row({ campaign: { status: 'cancelled' } })]]).db;
     await expect(submitLocationBillboardPaymentProof(proof)).rejects.toMatchObject({
       code: 'CONFLICT',
       message: expect.stringMatching(/no longer open/),
     });
     harness.db = fakeDb([
+      [],
       [],
       [row({ campaign: { holdExpiresAt: '2020-01-01 00:00:00' } })],
       [], // no open proof
@@ -526,7 +563,7 @@ describe('submitLocationBillboardPaymentProof', () => {
   });
 
   it('refuses an invoice whose owner is not the advertiser owner', async () => {
-    harness.db = fakeDb([[], [row({ invoice: { ownerType: 'agency', ownerId: 99 } })]]).db;
+    harness.db = fakeDb([[], [], [row({ invoice: { ownerType: 'agency', ownerId: 99 } })]]).db;
     await expect(submitLocationBillboardPaymentProof(proof)).rejects.toMatchObject({
       code: 'NOT_FOUND',
     });

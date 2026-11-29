@@ -27,6 +27,7 @@ vi.mock('../services/commercialActivationPolicy', async importOriginal => {
 import { getDb } from '../db-connection';
 import {
   approveCreative,
+  cancelCampaign,
   createDraft,
   issueInvoice,
   quoteCampaign,
@@ -846,5 +847,56 @@ describeWithLocalDb('advertising self-serve journey (real DB)', () => {
       .limit(1);
     expect(row.status).toBe('invoiced');
     await scheduleCampaign({ actor: operator, campaignId: draft.id });
+  });
+
+  it('refuses a cancel while a payment is being reviewed, and an approve once cancelled', async ctx => {
+    if (!placeId || !campaignA) return ctx.skip();
+    const db = await getDb();
+    if (!db) throw new Error('Database not available');
+    const start = new Date(startOfToday + 330 * DAY_MS);
+    const booked = await bookAdvertising({
+      user: ownerC.user,
+      ownerContext: { kind: 'agency', ownerId: ownerC.agencyId },
+      canonicalPlaceId: placeId,
+      startsAt: start,
+    });
+    const id = booked.campaign.id;
+    const bytes = Buffer.from('%PDF-1.4 race proof');
+    const proof = await submitLocationBillboardPaymentProof({
+      user: ownerC.user,
+      invoiceId: booked.campaign.invoice!.id,
+      amount: PRICE,
+      bankReference: `LBS4-${tag.slice(0, 8)}`,
+      payerName: 'Race Test',
+      file: {
+        filename: 'proof.pdf',
+        mimeType: 'application/pdf',
+        sizeBytes: bytes.length,
+        contentBase64: bytes.toString('base64'),
+      },
+    });
+    // Advertiser and admin cancels are both refused while the proof is under review.
+    await expect(
+      cancelAdvertisingBooking({ user: ownerC.user, campaignId: id }),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
+    await expect(
+      cancelCampaign({ actor: operator, campaignId: id, reason: 'race test' }),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
+
+    // If the booking was cancelled underneath the review, finance cannot approve.
+    await db
+      .update(locationBillboardCampaigns)
+      .set({ status: 'cancelled' })
+      .where(eq(locationBillboardCampaigns.id, id));
+    await expect(
+      reviewManualPayment({
+        actorUser: operator,
+        paymentId: proof.paymentId,
+        decision: 'approve',
+        note: 'Should be refused',
+        verifiedAmount: PRICE,
+        bankPaymentReference: `BANK4-${tag.slice(0, 8)}`,
+      }),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
   });
 });

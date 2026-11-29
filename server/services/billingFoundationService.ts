@@ -58,6 +58,7 @@ import {
 } from './commercialTerm';
 import type { PaidMvpLaunchAccessProductKey } from '../../shared/commercialActivation';
 import { fromLocationBillboardDbUtc } from '../../shared/locationBillboardPolicy';
+import { withInvoiceDescriptions } from './billingInvoiceDescriptions';
 
 /**
  * The only billing owner identities admitted by the current foundation.
@@ -1829,7 +1830,7 @@ export async function getAgencyBillingWorkspace(user: BillingUser) {
     subscription: subscriptionWithPlan?.subscription || null,
     currentPlan: subscriptionWithPlan?.plan || null,
     activeInvoice,
-    invoices: invoiceRows,
+    invoices: await withInvoiceDescriptions(db, invoiceRows),
     payments: paymentRows.map(customerPaymentProjection),
     bankDetails: getManualEftBankDetails('agency_launch_access'),
     proofStorage: getBillingProofStorageStatus(),
@@ -1877,7 +1878,7 @@ export async function getAgentBillingWorkspace(user: BillingUser) {
       invoiceRows.find(invoice =>
         ['issued', 'submitted', 'partially_paid', 'overdue'].includes(invoice.status),
       ) || null,
-    invoices: invoiceRows,
+    invoices: await withInvoiceDescriptions(db, invoiceRows),
     payments: paymentRows.map(customerPaymentProjection),
     bankDetails: getManualEftBankDetails('agent_launch_access'),
     proofStorage: getBillingProofStorageStatus(),
@@ -2756,6 +2757,11 @@ export async function submitLocationBillboardPaymentProof(input: LaunchPaymentPr
         AND bi.commercial_term_kind = ${LOCATION_BILLBOARD_COMMERCIAL_TERM_KIND}
       FOR UPDATE
     `);
+    // Lock the campaign too, so the hold and status checks below cannot race a
+    // cancel or a hold expiry that also locks this row.
+    await tx.execute(
+      sql`SELECT id FROM location_billboard_campaigns WHERE invoice_id = ${input.invoiceId} FOR UPDATE`,
+    );
     const [row] = await tx
       .select({
         invoice: billingInvoices,
@@ -2922,7 +2928,7 @@ export async function getDeveloperBillingWorkspace(user: BillingUser) {
       invoiceRows.find(invoice =>
         ['issued', 'submitted', 'partially_paid', 'overdue'].includes(invoice.status),
       ) || null,
-    invoices: invoiceRows,
+    invoices: await withInvoiceDescriptions(db, invoiceRows),
     payments: paymentRows.map(customerPaymentProjection),
     bankDetails: getManualEftBankDetails('developer_launch_access'),
     proofStorage: getBillingProofStorageStatus(),
@@ -3369,6 +3375,22 @@ export async function reviewManualPayment(input: {
     const reviewedAt = nowDb();
     const invoiceWasAlreadyPaid = invoice.status === 'paid';
     if (isLocationBillboardInvoice && input.decision === 'approve') {
+      // Never verify money for a booking that was cancelled or ended: finance
+      // must reject the payment or record a refund instead.
+      const [linked] = await tx
+        .select({ status: locationBillboardCampaigns.status })
+        .from(locationBillboardCampaigns)
+        .where(eq(locationBillboardCampaigns.invoiceId, invoice.id))
+        .limit(1)
+        // Locked, so a concurrent cancel (which locks this row) is serialised with us.
+        .for('update');
+      if (linked && (linked.status === 'cancelled' || linked.status === 'ended')) {
+        throw new TRPCError({
+          code: 'CONFLICT',
+          message:
+            'This booking is cancelled or ended. Reject the payment or record a refund instead of approving it.',
+        });
+      }
       // Paid bookings hold the slot until cancelled: clear any unpaid-hold expiry.
       await tx
         .update(locationBillboardCampaigns)
