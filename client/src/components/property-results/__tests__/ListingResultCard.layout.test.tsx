@@ -51,13 +51,13 @@ describe('ListingResultCard sale layout', () => {
       />,
     );
     const text = screen.getByText('Open-plan floor with fibre.');
-    // No highlights: the description fills the space with 3 lines.
-    expect(text).toHaveClass('line-clamp-3');
+    // The highlights row is always present for commercial, so the description is 2 lines.
+    expect(text).toHaveClass('line-clamp-2');
     const keyFacts = screen.getByLabelText('Key facts');
     expect(keyFacts.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByText('Available now')).toBeInTheDocument();
     rerender(<ListingResultCard data={{ ...base, facts, description: '   ' }} />);
-    expect(document.querySelector('p.line-clamp-3')).toBeNull();
+    expect(document.querySelector('p.line-clamp-2')).toBeNull();
     // Order: title, location, one price line, then the facts.
     rerender(
       <ListingResultCard
@@ -73,7 +73,7 @@ describe('ListingResultCard sale layout', () => {
     expect(screen.getByText('excl. VAT · ≈ R 37 500 / month')).toHaveClass('truncate');
     expect(rent).not.toHaveClass('truncate');
     expect(screen.queryByText('Open-plan floor with fibre.')).not.toBeInTheDocument();
-    expect(document.querySelector('p.line-clamp-3')).toBeNull();
+    expect(document.querySelector('p.line-clamp-2')).toBeNull();
   });
 
   it('shows a parking count only from known data and only without an erf/yard size', () => {

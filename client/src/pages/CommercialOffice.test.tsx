@@ -210,7 +210,7 @@ describe('Commercial leasing results page (residential results layout)', () => {
     expect(within(warehouseCard).queryByText(/Docks/)).not.toBeInTheDocument();
   });
 
-  it('renders highlights with the residential chip markup and clamps the description to 2 lines, or 3 without highlights', () => {
+  it('renders highlights with the residential chip markup and always fills the row and clamps the description to 2 lines', () => {
     const withHighlights = {
       ...spaceWithRent,
       description: 'A bright floor with views.',
@@ -252,8 +252,9 @@ describe('Commercial leasing results page (residential results layout)', () => {
     expect(within(group).getByText('Fibre')).toBeInTheDocument();
     expect(within(officeCard).getByText('A bright floor with views.')).toHaveClass('line-clamp-2');
 
-    expect(within(warehouseCard).queryByLabelText('Property highlights')).not.toBeInTheDocument();
-    expect(within(warehouseCard).getByText('A large warehouse bay.')).toHaveClass('line-clamp-3');
+    const filled = within(warehouseCard).getByLabelText('Property highlights');
+    expect(filled.querySelectorAll('span[title]').length).toBeGreaterThanOrEqual(1);
+    expect(within(warehouseCard).getByText('A large warehouse bay.')).toHaveClass('line-clamp-2');
   });
 
   it('shows the commercial filter set in the toolbar and a More filters section', () => {

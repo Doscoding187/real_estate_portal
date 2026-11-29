@@ -118,12 +118,51 @@ describe('commercialCardFacts', () => {
     ).toBe('1 bay');
   });
 
-  it('has no highlights when nothing is known (no to-confirm chips)', () => {
+  it('fills the row from structured fields when no specs are known (walk fixture)', () => {
     const { highlights } = commercialCardFacts(
-      space({ space: { useType: 'industrial_logistics', rentableAreaM2: '1200' } }),
+      space({
+        space: { useType: 'office', rentableAreaM2: '250', kind: 'office_suite' },
+        asset: { kind: 'office_building' },
+      }),
+      'Office',
+    );
+    expect(highlights.map(item => item.label)).toEqual([
+      'Office suite',
+      'Office building',
+      'Rent + costs itemised',
+    ]);
+    expect(
+      commercialCardFacts(
+        space({
+          space: { useType: 'office', rentableAreaM2: '250', kind: 'office_suite' },
+          asset: { kind: 'office_building' },
+          pricing: { mode: 'gross_quote', quotedRent: null },
+        }),
+        'Office',
+      ).highlights.map(item => item.label),
+    ).toEqual(['Office suite', 'Office building', 'Gross rental']);
+  });
+
+  it('skips other kinds and tops up with To let; real highlights stay first', () => {
+    const { highlights } = commercialCardFacts(
+      space({
+        space: { useType: 'industrial_logistics', rentableAreaM2: '1200', kind: 'other' },
+        asset: { kind: 'other' },
+        pricing: { mode: 'unknown', quotedRent: null },
+        specifications: [spec('loading_docks', { numericValue: 2 })],
+      }),
       'Industrial & logistics',
     );
-    expect(highlights).toEqual([]);
+    expect(highlights.map(item => item.label)).toEqual(['2 docks', 'To let']);
+    const mixed = commercialCardFacts(
+      space({
+        space: { useType: 'office', rentableAreaM2: '250', kind: 'office_suite' },
+        asset: { kind: 'mixed_use' },
+        specifications: [spec('backup_power', { booleanValue: 1 })],
+      }),
+      'Office',
+    ).highlights;
+    expect(mixed.map(item => item.label)).toEqual(['Backup power', 'Office suite', 'Mixed-use building']);
   });
 
   it('puts industrial highlights first, caps at three, and omits unknown values', () => {
@@ -153,7 +192,8 @@ describe('commercialCardFacts', () => {
       }),
       'Office',
     );
-    expect(highlights.map(item => item.key)).toEqual(['backup_power']);
+    expect(highlights.map(item => item.key).slice(0, 1)).toEqual(['backup_power']);
+    expect(highlights.map(item => item.key)).not.toContain('fibre');
   });
 
   it('uses retail highlights only when known', () => {
@@ -169,7 +209,7 @@ describe('commercialCardFacts', () => {
       'Retail',
     );
     expect(facts[1].icon).toBe('use_retail');
-    expect(highlights.map(item => item.key)).toEqual(['frontage', 'extraction']);
+    expect(highlights.map(item => item.key).slice(0, 2)).toEqual(['frontage', 'extraction']);
   });
 
   it('builds lease-term chips only for terms present, after use-specific highlights', () => {
@@ -201,8 +241,14 @@ describe('commercialCardFacts', () => {
       }),
       'Office',
     ).highlights;
-    expect(all.map(item => item.label)).toEqual(['Fit-out allowance', '8% p.a. escalation']);
-    expect(commercialCardFacts(space({ leaseTerms: null }), 'Office').highlights).toEqual([]);
+    expect(all.map(item => item.label).slice(0, 2)).toEqual([
+      'Fit-out allowance',
+      '8% p.a. escalation',
+    ]);
+    expect(all).toHaveLength(3);
+    expect(
+      commercialCardFacts(space({ leaseTerms: null }), 'Office').highlights.map(item => item.key),
+    ).toEqual(['lease_basis', 'transaction']);
   });
 
   it('computes the parking ratio per 100 m2 only when bays and area are known', () => {
@@ -213,8 +259,10 @@ describe('commercialCardFacts', () => {
       }),
       'Office',
     ).highlights;
-    expect(withBays.map(item => item.label)).toEqual(['4.8 bays / 100 m²']);
-    expect(commercialCardFacts(space(), 'Office').highlights).toEqual([]);
+    expect(withBays.map(item => item.label)[0]).toBe('4.8 bays / 100 m²');
+    expect(commercialCardFacts(space(), 'Office').highlights.map(item => item.label)).not.toContain(
+      '4.8 bays / 100 m²',
+    );
   });
 });
 

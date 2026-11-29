@@ -153,6 +153,38 @@ function specificHighlights(space: any, useType: string): CommercialCardFact[] {
   return found;
 }
 
+const SPACE_KIND_FACTS: Record<string, [CommercialFactIcon, string]> = {
+  office_suite: ['space_office', 'Office suite'],
+  warehouse: ['space_warehouse', 'Warehouse'],
+  retail_unit: ['space_retail', 'Retail unit'],
+  whole_building: ['space_building', 'Whole building'],
+  yard: ['space_yard', 'Yard'],
+};
+
+const ASSET_KIND_FACTS: Record<string, [CommercialFactIcon, string]> = {
+  office_building: ['asset_office', 'Office building'],
+  industrial_park: ['asset_industrial', 'Industrial park'],
+  retail_centre: ['asset_retail', 'Retail centre'],
+  standalone_premises: ['asset_standalone', 'Standalone premises'],
+  mixed_use: ['asset_mixed', 'Mixed-use building'],
+};
+
+/** Fillers from structured fields every published space has, in priority order. */
+function fillerHighlights(space: any): CommercialCardFact[] {
+  const found: CommercialCardFact[] = [];
+  const spaceKind = SPACE_KIND_FACTS[String(space?.space?.kind ?? '')];
+  if (spaceKind) found.push({ key: 'space_kind', icon: spaceKind[0], label: spaceKind[1] });
+  const assetKind = ASSET_KIND_FACTS[String(space?.asset?.kind ?? '')];
+  if (assetKind) found.push({ key: 'asset_kind', icon: assetKind[0], label: assetKind[1] });
+  const mode = space?.pricing?.mode ?? space?.availability?.pricingMode;
+  if (mode === 'gross_quote') {
+    found.push({ key: 'lease_basis', icon: 'lease_gross', label: 'Gross rental' });
+  } else if (mode === 'componentised') {
+    found.push({ key: 'lease_basis', icon: 'lease_itemised', label: 'Rent + costs itemised' });
+  }
+  return found;
+}
+
 /**
  * Four fixed short facts (size, use, parking, availability) that always fit on one line, and up
  * to three highlight chips built only from known data, in priority order: use-specific first,
@@ -187,6 +219,17 @@ export function commercialCardFacts(
     ...leaseTermHighlights(space),
     ...parkingRatioHighlight(space),
   ].slice(0, MAX_HIGHLIGHTS);
+  // Always aim for a full row: fill from structured fields, skipping repeats of the facts row.
+  const seen = new Set([...facts, ...highlights].map(item => item.label.toLowerCase()));
+  const fillers = fillerHighlights(space);
+  // The public search is lease-only (server-enforced), so "To let" is a true last filler.
+  fillers.push({ key: 'transaction', icon: 'transaction', label: 'To let' });
+  for (const filler of fillers) {
+    if (highlights.length >= MAX_HIGHLIGHTS) break;
+    if (seen.has(filler.label.toLowerCase())) continue;
+    seen.add(filler.label.toLowerCase());
+    highlights.push(filler);
+  }
   return { facts, highlights };
 }
 

@@ -466,7 +466,7 @@ export function ListingResultCard({ data }: { data: ListingResultCardData }) {
 
           {description && data.facts && (
             <p
-              className={`mt-2 ${data.commercialHighlights && data.commercialHighlights.length > 0 ? 'line-clamp-2' : 'line-clamp-3'} pr-3 text-[13px] leading-5 text-muted-foreground`}
+              className={`mt-2 line-clamp-2 pr-3 text-[13px] leading-5 text-muted-foreground`}
             >
               {description}
             </p>
