@@ -226,27 +226,32 @@ export function SuburbLocationIntelligencePreview({
           ]
         : [];
 
+  const breadcrumbNav = (
+    <nav
+      className={`${heroBillboard ? '' : 'suburb-guide-rail '}suburb-guide-breadcrumbs`}
+      aria-label="Breadcrumb"
+    >
+      <Link href="/">Home</Link>
+      <span aria-hidden="true">/</span>
+      {provinceName ? (
+        <>
+          <Link href={provinceHref}>{provinceName}</Link>
+          <span aria-hidden="true">/</span>
+        </>
+      ) : null}
+      {cityName && cityGuideHref ? (
+        <>
+          <Link href={cityGuideHref}>{cityName}</Link>
+          <span aria-hidden="true">/</span>
+        </>
+      ) : null}
+      <span aria-current="page">{suburbName}</span>
+    </nav>
+  );
+
   return (
     <>
-      <div className="suburb-guide-breadcrumb-wrap">
-        <nav className="suburb-guide-rail suburb-guide-breadcrumbs" aria-label="Breadcrumb">
-          <Link href="/">Home</Link>
-          <span aria-hidden="true">/</span>
-          {provinceName ? (
-            <>
-              <Link href={provinceHref}>{provinceName}</Link>
-              <span aria-hidden="true">/</span>
-            </>
-          ) : null}
-          {cityName && cityGuideHref ? (
-            <>
-              <Link href={cityGuideHref}>{cityName}</Link>
-              <span aria-hidden="true">/</span>
-            </>
-          ) : null}
-          <span aria-current="page">{suburbName}</span>
-        </nav>
-      </div>
+      {heroBillboard ? null : <div className="suburb-guide-breadcrumb-wrap">{breadcrumbNav}</div>}
 
       {heroBillboard ? (
         <LocationBillboardHero campaign={heroBillboard} />
@@ -327,6 +332,7 @@ export function SuburbLocationIntelligencePreview({
           className="suburb-guide-rail suburb-discovery-titleband"
           data-testid="suburb-titleband"
         >
+          {breadcrumbNav}
           <p className="suburb-guide-eyebrow suburb-guide-eyebrow--blue">
             {regionLabel} · Location discovery
           </p>

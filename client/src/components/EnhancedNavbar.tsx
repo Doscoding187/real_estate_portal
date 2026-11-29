@@ -551,7 +551,18 @@ function MobileAudienceSection({
   );
 }
 
-export function EnhancedNavbar() {
+/** Scroll distance after which the overlay navbar turns solid. */
+const OVERLAY_SOLID_AFTER_PX = 72;
+
+export function EnhancedNavbar({ overlay = false }: { overlay?: boolean } = {}) {
+  const [overlayScrolled, setOverlayScrolled] = useState(false);
+  useEffect(() => {
+    if (!overlay) return undefined;
+    const update = () => setOverlayScrolled(window.scrollY > OVERLAY_SOLID_AFTER_PX);
+    update();
+    window.addEventListener('scroll', update, { passive: true });
+    return () => window.removeEventListener('scroll', update);
+  }, [overlay]);
   const { user, logout } = useAuth();
   const [pathname, setLocation] = useLocation();
   const [desktopMenuValue, setDesktopMenuValue] = useState('');
@@ -715,7 +726,8 @@ export function EnhancedNavbar() {
     <nav
       ref={navRef}
       data-public-navbar="true"
-      className="public-navbar"
+      {...(overlay ? { 'data-navbar-overlay': overlayScrolled ? 'solid' : 'top' } : {})}
+      className={`public-navbar${overlay ? ' public-navbar--overlay' : ''}`}
       aria-label="Main platform navigation"
     >
       <div className="public-navbar__shell">

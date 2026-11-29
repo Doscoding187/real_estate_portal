@@ -1,6 +1,8 @@
 import { useMemo, type ReactNode } from 'react';
 import { ListingNavbar } from '@/components/ListingNavbar';
 import { Footer } from '@/components/Footer';
+import { EnhancedNavbar } from '@/components/EnhancedNavbar';
+import { isHeroBillboard } from '@/components/location/LocationBillboard';
 import { useLocationBillboard } from '@/components/location/LocationBillboardSlot';
 import { MetaControl } from '@/components/seo/MetaControl';
 import { SuburbLocationIntelligencePreview } from '@/components/location/SuburbLocationIntelligencePreview';
@@ -143,7 +145,7 @@ export default function SuburbGuidePage({ place, indexable, fallback }: SuburbGu
   };
 
   return (
-    <SuburbGuideShell>
+    <SuburbGuideShell billboardMode={isHeroBillboard(billboard)}>
       <MetaControl
         key="seo"
         title={placePageTitle(place.label)}
@@ -167,10 +169,17 @@ export default function SuburbGuidePage({ place, indexable, fallback }: SuburbGu
   );
 }
 
-function SuburbGuideShell({ children }: { children: ReactNode }) {
+function SuburbGuideShell({
+  children,
+  billboardMode = false,
+}: {
+  children: ReactNode;
+  /** An artwork billboard is the hero: the public site navbar overlays it (desktop). */
+  billboardMode?: boolean;
+}) {
   return (
     <div className="suburb-guide-page">
-      <ListingNavbar neutralSearch />
+      {billboardMode ? <EnhancedNavbar overlay /> : <ListingNavbar neutralSearch />}
       {children}
       <Footer />
     </div>

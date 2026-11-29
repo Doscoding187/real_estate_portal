@@ -31,6 +31,11 @@
   color: #0f172a;
 }
 
+.suburb-discovery-titleband .suburb-guide-breadcrumbs {
+  min-height: 32px;
+  margin-bottom: 6px;
+}
+
 .suburb-discovery-titleband h1 {
   max-width: 760px;
   margin: 5px 0 8px;

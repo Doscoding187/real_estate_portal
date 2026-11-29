@@ -78,8 +78,13 @@ function HelpPanel() {
         </li>
         <li>Design it in Canva or any design tool: start from a custom size of 1600 x 500 px.</li>
         <li>
-          Keep important text inside the central safe area (about 10% margin on every edge, shown as
-          the dashed box on the preview).
+          Keep important text inside the central safe area (about 10% margin on the sides and
+          bottom, shown as the dashed box on the preview).
+        </li>
+        <li>The whole image is the link. Don&apos;t draw buttons.</li>
+        <li>
+          On desktop the site menu sits over the top of your banner: keep logos and text out of the
+          top 15% (about 75px of 500).
         </li>
       </ul>
     </aside>
@@ -341,7 +346,7 @@ export function AdvertCreativeEditor({
                   clickHref: '/api/billboard/click/0',
                 }}
               />
-              {/* Same box as the image (16:5, top-left); the dashed box is inset 10% on every edge. */}
+              {/* Same box as the image (16:5, top-left); the dashed box is inset 15% at the top (site menu) and 10% on the other edges. */}
               <div
                 aria-hidden="true"
                 data-testid="safe-area-overlay"
@@ -351,7 +356,7 @@ export function AdvertCreativeEditor({
                 <div
                   data-testid="safe-area-box"
                   className="absolute rounded border border-dashed border-white/80 shadow-[0_0_0_1px_rgba(0,0,0,0.35)]"
-                  style={{ top: '10%', right: '10%', bottom: '10%', left: '10%' }}
+                  style={{ top: '15%', right: '10%', bottom: '10%', left: '10%' }}
                 />
               </div>
             </div>

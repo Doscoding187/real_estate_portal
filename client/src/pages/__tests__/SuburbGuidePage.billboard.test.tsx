@@ -18,7 +18,14 @@ vi.mock('@/lib/trpc', () => ({
     },
   },
 }));
-vi.mock('@/components/ListingNavbar', () => ({ ListingNavbar: () => <nav /> }));
+vi.mock('@/components/ListingNavbar', () => ({
+  ListingNavbar: () => <nav data-testid="listing-navbar" />,
+}));
+vi.mock('@/components/EnhancedNavbar', () => ({
+  EnhancedNavbar: ({ overlay }: { overlay?: boolean }) => (
+    <nav data-testid="enhanced-navbar" data-overlay={overlay ? 'true' : 'false'} />
+  ),
+}));
 vi.mock('@/components/Footer', () => ({ Footer: () => <footer /> }));
 vi.mock('@/components/seo/MetaControl', () => ({ MetaControl: () => null }));
 vi.mock('@/components/location/LocationTrendingFeedSection', () => ({
@@ -122,6 +129,14 @@ describe('SuburbGuidePage billboard placement', () => {
       'data-hero',
       'billboard',
     );
+    // Overlay site navbar replaces the search navbar; breadcrumb moves into the title band.
+    expect(screen.getByTestId('enhanced-navbar')).toHaveAttribute('data-overlay', 'true');
+    expect(screen.queryByTestId('listing-navbar')).toBeNull();
+    const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    const titleBand = screen.getByTestId('suburb-titleband');
+    expect(titleBand).toContainElement(crumbs);
+    expect(hero.compareDocumentPosition(crumbs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(container.querySelector('.suburb-guide-breadcrumb-wrap')).toBeNull();
     // Rendered once, and before the market snapshot section.
     expect(container.querySelectorAll('[data-commercial-surface="sponsored"]')).toHaveLength(1);
     const snapshot = container.querySelector('#suburb-discovery-snapshot') as Node;
@@ -165,6 +180,13 @@ describe('SuburbGuidePage billboard placement', () => {
     );
     expect(container.querySelector('.suburb-discovery-hero')).not.toBeNull();
     expect(container.querySelector('#suburb-discovery-path')).not.toHaveAttribute('data-hero');
+    expect(screen.getByTestId('listing-navbar')).toBeTruthy();
+    expect(screen.queryByTestId('enhanced-navbar')).toBeNull();
+    const plainCrumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    const plainHero = container.querySelector('.suburb-discovery-hero') as Node;
+    expect(
+      plainCrumbs.compareDocumentPosition(plainHero) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(container.querySelector('[data-commercial-surface="sponsored"]')).toBeNull();
     expect(container.querySelector('[data-testid="suburb-titleband"]')).toBeNull();
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);

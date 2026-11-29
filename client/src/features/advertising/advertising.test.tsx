@@ -665,11 +665,11 @@ describe('creative editor', () => {
     expect(await screen.findByTestId('mobile-image-warning')).toHaveTextContent('1080 x 1350');
     expect(state.uploadInputs.map(input => input.kind)).toEqual(['desktop', 'mobile']);
     expect(await screen.findByTestId('safe-area-overlay')).toBeInTheDocument();
-    // Centred: the same 16:5 box as the image, inset 10% on every edge.
+    // Same 16:5 box as the image; 15% top inset (site menu overlays the top), 10% elsewhere.
     const overlay = screen.getByTestId('safe-area-overlay');
     expect(overlay).toHaveStyle({ aspectRatio: '16 / 5' });
     expect(screen.getByTestId('safe-area-box')).toHaveStyle({
-      top: '10%',
+      top: '15%',
       right: '10%',
       bottom: '10%',
       left: '10%',
@@ -700,6 +700,10 @@ describe('creative editor', () => {
     expect(help.getByText(/1080 x 1350 px \(4:5\)/)).toBeInTheDocument();
     expect(help.getByText(/start from a custom size of 1600 x 500 px/)).toBeInTheDocument();
     expect(help.queryByText(/sponsored/i)).toBeNull();
+    expect(help.getByText("The whole image is the link. Don't draw buttons.")).toBeInTheDocument();
+    expect(
+      help.getByText(/site menu sits over the top of your banner.*top 15% \(about 75px of 500\)/),
+    ).toBeInTheDocument();
   });
 
   it('warns when the linked page is no longer published, and notes a legacy text advert', () => {
