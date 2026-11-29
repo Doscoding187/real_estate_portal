@@ -179,7 +179,7 @@ describe('Commercial leasing results page (residential results layout)', () => {
       '/commercial/space-a',
     );
     expect(screen.getByText(/^R\s?150 \/ m²$/)).toBeInTheDocument();
-    expect(screen.getByText(/≈ R\s?75\s?000 \/ month · 500 m²/)).toBeInTheDocument();
+    expect(screen.getByText(/≈ R\s?75\s?000 \/ month/)).toBeInTheDocument();
     expect(screen.getByText('Rent on request')).toBeInTheDocument();
     expect(screen.getByText('500 m²')).toBeInTheDocument();
     expect(screen.getByText('6 bays')).toBeInTheDocument();
@@ -192,14 +192,14 @@ describe('Commercial leasing results page (residential results layout)', () => {
       .closest('article') as HTMLElement;
     // Short availability labels; "Available now" is both the fact and the (data-backed) badge.
     expect(within(officeCard).getAllByText('Available now')).toHaveLength(2);
-    expect(within(warehouseCard).getByText('From Mar 2027')).toBeInTheDocument();
+    expect(within(warehouseCard).getAllByText('From Mar 2027')).toHaveLength(2); // badge + fact
     expect(within(warehouseCard).queryByText('Available now')).not.toBeInTheDocument();
-    expect(within(officeCard).getAllByText('Office')).toHaveLength(2); // badge + use fact
+    expect(within(officeCard).getAllByText('Office')).toHaveLength(1); // use fact only, no badge
     expect(within(officeCard).getByText('1.2 bays / 100 m²')).toBeInTheDocument();
     expect(screen.getAllByText('Sandton Gate')).toHaveLength(2);
     expect(screen.getAllByText('Building')).toHaveLength(2);
     // One all-in line per card, with the unknown-cost count; no long paragraph.
-    expect(within(officeCard).getByText(/All-in estimate ≈ R\s?50\s?000/)).toBeInTheDocument();
+    expect(within(officeCard).getByText(/All-in ≈ R\s?50\s?000/)).toBeInTheDocument();
     expect(within(officeCard).getByText('· 1 cost to confirm')).toBeInTheDocument();
     expect(within(warehouseCard).getByText('All-in estimate to confirm')).toBeInTheDocument();
     // Unknown costs are never shown as R0.

@@ -190,11 +190,19 @@ export function commercialCardFacts(
   return { facts, highlights };
 }
 
-/** Overlay badges for the image: use type, plus "Available now" only when the data says so. */
-export function commercialCardBadges(space: any, useTypeLabel: string): string[] {
-  const badges = [useTypeLabel];
-  if (space?.availability?.state === 'available_confirmed') badges.push('Available now');
-  return badges.filter(Boolean);
+/**
+ * Overlay badge for the image: only the availability, and only when the data backs it
+ * ("Available now", or "From Mar 2027" when a future date is known). The use type is in the
+ * facts row, so it is not repeated on the photo.
+ */
+export function commercialCardBadges(space: any): string[] {
+  const state = space?.availability?.state;
+  if (state === 'available_confirmed') return ['Available now'];
+  if (state === 'available_upcoming') {
+    const when = shortMonthYear(space?.availability?.occupationDate);
+    if (when) return [`From ${when}`];
+  }
+  return [];
 }
 
 /** Number of public image media items. */
@@ -211,20 +219,35 @@ export function commercialImageCount(space: any): number {
  */
 export function commercialAllInLine(
   costPassport: any,
-): { text: string; unknownNote?: string; title: string } {
+  monthlyRentMinor?: number,
+): { text: string; unknownNote?: string; muted?: boolean; title: string } | null {
   const min = costPassport?.monthlyMinimumMinor;
   const max = costPassport?.monthlyMaximumMinor;
   const hasFigure = (min != null || max != null) && Number(max ?? min) > 0;
-  const text = hasFigure
-    ? `All-in estimate ≈ ${moneyRange(min, max).replace('–', ' – ')} / month`
-    : 'All-in estimate to confirm';
   const codes = Array.isArray(costPassport?.unknownComponentCodes)
     ? costPassport.unknownComponentCodes
     : [];
-  const unknownNote =
-    codes.length > 0 ? `· ${codes.length} ${codes.length === 1 ? 'cost' : 'costs'} to confirm` : undefined;
   const sentence = unresolvedCostsSentence(codes);
-  return { text, unknownNote, title: [text, sentence].filter(Boolean).join('. ') };
+  // The all-in figure is only worth a line when it adds known costs on top of the rent.
+  const equalsRent =
+    hasFigure &&
+    monthlyRentMinor !== undefined &&
+    Number(min ?? max) === monthlyRentMinor &&
+    Number(max ?? min) === monthlyRentMinor;
+  if (hasFigure && !equalsRent) {
+    const text = `All-in ≈ ${moneyRange(min, max).replace('–', ' – ')} / month`;
+    const unknownNote =
+      codes.length > 0
+        ? `· ${codes.length} ${codes.length === 1 ? 'cost' : 'costs'} to confirm`
+        : undefined;
+    return { text, unknownNote, title: [text, sentence].filter(Boolean).join('. ') };
+  }
+  if (codes.length > 0) {
+    const text = `${codes.length} other ${codes.length === 1 ? 'cost' : 'costs'} to confirm`;
+    return { text, muted: true, title: [text, sentence].filter(Boolean).join('. ') };
+  }
+  if (equalsRent) return null;
+  return { text: 'All-in estimate to confirm', muted: true, title: 'All-in estimate to confirm' };
 }
 
 export type CommercialPriceBlock = {
@@ -235,6 +258,8 @@ export type CommercialPriceBlock = {
   derived?: string;
   vatNote?: string;
   leaseTag?: string;
+  /** The single card price line: prominent rent plus a muted remainder. */
+  line: { rent: string; muted?: string };
 };
 
 export function commercialVatNote(vatTreatment: unknown): string | undefined {
@@ -251,7 +276,7 @@ export function commercialLeaseTag(pricingMode: unknown): string | undefined {
 export function commercialPriceBlock(space: any): CommercialPriceBlock {
   const quoted = space?.pricing?.quotedRent;
   const amount = quoted?.amountMinor == null ? NaN : Number(quoted.amountMinor);
-  if (!Number.isFinite(amount)) return { primary: 'Rent on request' };
+  if (!Number.isFinite(amount)) return { primary: 'Rent on request', line: { rent: 'Rent on request' } };
   const area = Number(space?.space?.rentableAreaM2);
   const hasArea = Number.isFinite(area) && area > 0;
   const vatNote = commercialVatNote(space?.pricing?.vatTreatment);
@@ -266,7 +291,16 @@ export function commercialPriceBlock(space: any): CommercialPriceBlock {
     if (hasArea) derived = `${money(amount / area)} / m²`;
   }
   const secondary = [derived, vatNote, leaseTag].filter(Boolean).join(' · ') || undefined;
-  return { primary, secondary, derived, vatNote, leaseTag };
+  // Card price line: the rent stays prominent, the rest is muted. Area is in the facts row.
+  let otherFigure: string | undefined;
+  if (hasArea) {
+    otherFigure =
+      quoted.chargeBasis === 'per_m2_month'
+        ? `≈ ${money(amount * area)} / month`
+        : `${money(amount / area)} / m²`;
+  }
+  const muted = [vatNote, otherFigure, leaseTag].filter(Boolean).join(' · ') || undefined;
+  return { primary, secondary, derived, vatNote, leaseTag, line: { rent: primary, muted } };
 }
 
 const UNRESOLVED_WORDS: Record<string, string> = {

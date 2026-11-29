@@ -84,7 +84,12 @@ export interface ListingResultCardData {
   /** Up to three known highlights shown as chips under the facts. */
   commercialHighlights?: ReadonlyArray<{ key: string; icon: CommercialFactIcon; label: string }>;
   /** Single all-in cost line; `title` carries the full plain-language list of open costs. */
-  allIn?: { text: string; unknownNote?: string; title: string };
+  allIn?: { text: string; unknownNote?: string; muted?: boolean; title: string };
+  /**
+   * Commercial single price line: prominent rent plus a muted remainder. When set, the card
+   * shows title, location, then this line, instead of the price on top.
+   */
+  priceLine?: { rent: string; muted?: string };
   /** Overlay badges on the image (top-left); only data-backed ones. */
   badges?: ReadonlyArray<string>;
   /** Replaces the advertiser name and role line in the card footer. */
@@ -201,6 +206,23 @@ export function ListingResultCard({ data }: { data: ListingResultCardData }) {
         .slice(0, 3)
     : [];
 
+  // Residential shows price, title, location. Commercial (priceLine) shows title, location, price.
+  const titleBlock = (
+    <>
+      {/* Long titles on older listings are clamped visually to two lines. */}
+      <h3
+        className={`${data.priceLine ? '' : data.priceSecondary ? 'mt-3' : 'mt-4'} ${data.facts ? 'line-clamp-1' : 'line-clamp-2'} text-[17px] font-bold leading-5 text-slate-800`}
+        title={data.title}
+      >
+        {data.title}
+      </h3>
+      <p className="mt-1.5 flex min-w-0 items-center gap-1.5 text-[13px] text-muted-foreground">
+        <MapPin className="h-3.5 w-3.5 shrink-0 text-blue-600" aria-hidden="true" />
+        <span className="truncate">{data.location || '-'}</span>
+      </p>
+    </>
+  );
+
   return (
     <article className="group relative w-full overflow-hidden rounded-[12px] border border-slate-200/90 bg-white shadow-[0_16px_40px_-30px_rgba(15,23,42,0.45)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_24px_48px_-24px_rgba(15,23,42,0.35)] sm:h-[328px] lg:rounded-[13px]">
       <Link
@@ -251,7 +273,28 @@ export function ListingResultCard({ data }: { data: ListingResultCardData }) {
         </div>
 
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden px-4 py-4 sm:h-[328px] sm:px-5 sm:py-5 lg:px-6">
-          <div className="flex min-w-0 items-center justify-between gap-4">
+          {data.priceLine && titleBlock}
+          <div
+            className={`flex min-w-0 items-center justify-between gap-4 ${data.priceLine ? 'mt-2.5' : ''}`}
+          >
+            {data.priceLine ? (
+              <p
+                className="flex min-w-0 items-baseline gap-x-2 whitespace-nowrap"
+                aria-label="Rent"
+              >
+                <span className="shrink-0 text-[22px] font-bold tracking-tight text-blue-900 sm:text-[24px]">
+                  {data.priceLine.rent}
+                </span>
+                {data.priceLine.muted && (
+                  <span
+                    className="min-w-0 truncate text-[12px] font-medium text-slate-500"
+                    title={data.priceLine.muted}
+                  >
+                    {data.priceLine.muted}
+                  </span>
+                )}
+              </p>
+            ) : (
             <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
               <p className="min-w-0 text-[22px] font-bold tracking-tight text-blue-900 sm:text-[26px]">
                 {data.priceLabel ??
@@ -269,6 +312,7 @@ export function ListingResultCard({ data }: { data: ListingResultCardData }) {
                 </span>
               ))}
             </div>
+            )}
             {(data.onSave || (compareHandler && data.propertyId)) && (
               <div className="relative z-20 flex shrink-0 items-center gap-1 sm:gap-2">
                 {data.onSave && (
@@ -324,17 +368,7 @@ export function ListingResultCard({ data }: { data: ListingResultCardData }) {
               {data.priceSecondary}
             </p>
           )}
-          {/* Long titles on older listings are clamped visually to two lines. */}
-          <h3
-            className={`${data.priceSecondary ? 'mt-3' : 'mt-4'} ${data.facts ? 'line-clamp-1' : 'line-clamp-2'} text-[17px] font-bold leading-5 text-slate-800`}
-            title={data.title}
-          >
-            {data.title}
-          </h3>
-          <p className="mt-1.5 flex min-w-0 items-center gap-1.5 text-[13px] text-muted-foreground">
-            <MapPin className="h-3.5 w-3.5 shrink-0 text-blue-600" aria-hidden="true" />
-            <span className="truncate">{data.location || '-'}</span>
-          </p>
+          {!data.priceLine && titleBlock}
           {isUnitType && (
             <p className="mt-1 truncate text-[11px] font-semibold text-blue-700">
               New development · {identityDisplayName}
@@ -432,6 +466,12 @@ export function ListingResultCard({ data }: { data: ListingResultCardData }) {
           </div>
           )}
 
+          {description && data.facts && (
+            <p className="mt-2 line-clamp-2 pr-3 text-[13px] leading-5 text-muted-foreground">
+              {description}
+            </p>
+          )}
+
           {highlights.length > 0 && (
             <div className="mt-4 flex flex-wrap gap-2" aria-label="Property highlights">
               {highlights.map(highlight => {
@@ -473,7 +513,7 @@ export function ListingResultCard({ data }: { data: ListingResultCardData }) {
 
           {data.allIn && (
             <p
-              className="mt-2.5 truncate text-[12px] font-semibold text-slate-700"
+              className={`mt-2.5 truncate text-[12px] ${data.allIn.muted ? 'font-normal text-slate-500' : 'font-semibold text-slate-700'}`}
               title={data.allIn.title}
             >
               {data.allIn.text}
@@ -483,7 +523,7 @@ export function ListingResultCard({ data }: { data: ListingResultCardData }) {
             </p>
           )}
 
-          {description && (
+          {description && !data.facts && (
             <p className="mt-3 line-clamp-2 pr-3 text-[13px] leading-5 text-muted-foreground">
               {description}
             </p>

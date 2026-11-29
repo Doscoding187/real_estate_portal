@@ -36,6 +36,8 @@ describe('commercialPriceBlock', () => {
     expect(block.vatNote).toBe('excl. VAT');
     expect(block.leaseTag).toBe('Gross lease');
     expect(flat(block.secondary)).toBe('≈ R 37 500 / month · 250 m² · excl. VAT · Gross lease');
+    expect(flat(block.line.rent)).toBe('R 150 / m²');
+    expect(flat(block.line.muted)).toBe('excl. VAT · ≈ R 37 500 / month · Gross lease');
   });
 
   it('shows a monthly quote with the derived rate per m2 and incl. VAT', () => {
@@ -49,6 +51,8 @@ describe('commercialPriceBlock', () => {
     );
     expect(flat(block.primary)).toBe('R 37 500 / month');
     expect(flat(block.secondary)).toBe('R 150 / m² · incl. VAT');
+    expect(flat(block.line.rent)).toBe('R 37 500 / month');
+    expect(flat(block.line.muted)).toBe('incl. VAT · R 150 / m²');
   });
 
   it('omits derived figures when the area is unknown and the VAT note when unknown', () => {
@@ -67,7 +71,7 @@ describe('commercialPriceBlock', () => {
 
   it('says rent on request without inventing numbers', () => {
     const block = commercialPriceBlock(space());
-    expect(block).toEqual({ primary: 'Rent on request' });
+    expect(block).toEqual({ primary: 'Rent on request', line: { rent: 'Rent on request' } });
   });
 });
 
@@ -214,13 +218,17 @@ describe('commercialCardFacts', () => {
 });
 
 describe('commercialCardBadges and commercialImageCount', () => {
-  it('shows the use type, plus Available now only when the data says so', () => {
+  it('has no use-type badge; availability only when the data says so', () => {
+    expect(commercialCardBadges({ availability: { state: 'available_confirmed' } })).toEqual([
+      'Available now',
+    ]);
     expect(
-      commercialCardBadges({ availability: { state: 'available_confirmed' } }, 'Office'),
-    ).toEqual(['Office', 'Available now']);
-    expect(
-      commercialCardBadges({ availability: { state: 'available_upcoming' } }, 'Retail'),
-    ).toEqual(['Retail']);
+      commercialCardBadges({
+        availability: { state: 'available_upcoming', occupationDate: '2027-03-01' },
+      }),
+    ).toEqual(['From Mar 2027']);
+    expect(commercialCardBadges({ availability: { state: 'available_upcoming' } })).toEqual([]);
+    expect(commercialCardBadges({ availability: { state: 'under_offer' } })).toEqual([]);
   });
 
   it('counts only usable image media', () => {
@@ -239,34 +247,72 @@ describe('commercialCardBadges and commercialImageCount', () => {
 });
 
 describe('commercialAllInLine', () => {
-  it('shows a single figure with the unknown-cost count', () => {
-    const line = commercialAllInLine({
-      monthlyMinimumMinor: 3_750_000,
-      monthlyMaximumMinor: 3_750_000,
-      unknownComponentCodes: ['operating_costs', 'rates_recoveries'],
-    });
-    expect(flat(line.text)).toBe('All-in estimate ≈ R 37 500 / month');
-    expect(line.unknownNote).toBe('· 2 costs to confirm');
-    expect(line.title).toContain('Operating costs and rates recoveries still to confirm');
+  it('shows the all-in figure only when it differs from the rent, with the unknown-cost count', () => {
+    const line = commercialAllInLine(
+      {
+        monthlyMinimumMinor: 4_200_000,
+        monthlyMaximumMinor: 4_200_000,
+        unknownComponentCodes: ['operating_costs', 'rates_recoveries'],
+      },
+      3_750_000,
+    );
+    expect(flat(line?.text)).toBe('All-in ≈ R 42 000 / month');
+    expect(line?.unknownNote).toBe('· 2 costs to confirm');
+    expect(line?.muted).toBeUndefined();
+    expect(line?.title).toContain('Operating costs and rates recoveries still to confirm');
   });
 
   it('shows a range and singular cost wording', () => {
-    const line = commercialAllInLine({
-      monthlyMinimumMinor: 5_000_000,
-      monthlyMaximumMinor: 6_000_000,
-      unknownComponentCodes: ['deposit'],
-    });
-    expect(flat(line.text)).toBe('All-in estimate ≈ R 50 000 – R 60 000 / month');
-    expect(line.unknownNote).toBe('· 1 cost to confirm');
+    const line = commercialAllInLine(
+      {
+        monthlyMinimumMinor: 5_000_000,
+        monthlyMaximumMinor: 6_000_000,
+        unknownComponentCodes: ['deposit'],
+      },
+      3_750_000,
+    );
+    expect(flat(line?.text)).toBe('All-in ≈ R 50 000 – R 60 000 / month');
+    expect(line?.unknownNote).toBe('· 1 cost to confirm');
   });
 
-  it('says to confirm when nothing is costed, never R 0', () => {
-    expect(commercialAllInLine({}).text).toBe('All-in estimate to confirm');
+  it('shows only "N other costs to confirm" (muted) when all-in equals the rent', () => {
+    const line = commercialAllInLine(
+      {
+        monthlyMinimumMinor: 3_750_000,
+        monthlyMaximumMinor: 3_750_000,
+        unknownComponentCodes: ['operating_costs', 'rates_recoveries'],
+      },
+      3_750_000,
+    );
+    expect(line?.text).toBe('2 other costs to confirm');
+    expect(line?.muted).toBe(true);
+    expect(line?.unknownNote).toBeUndefined();
+    expect(
+      commercialAllInLine(
+        { monthlyMinimumMinor: 1, monthlyMaximumMinor: 1, unknownComponentCodes: ['deposit'] },
+        1,
+      )?.text,
+    ).toBe('1 other cost to confirm');
+  });
+
+  it('shows no line when all-in equals the rent and nothing is open', () => {
+    expect(
+      commercialAllInLine(
+        { monthlyMinimumMinor: 3_750_000, monthlyMaximumMinor: 3_750_000, unknownComponentCodes: [] },
+        3_750_000,
+      ),
+    ).toBeNull();
+  });
+
+  it('shows only the open-cost count when the all-in figure is unknown, never R 0', () => {
+    expect(commercialAllInLine({ unknownComponentCodes: ['deposit', 'utilities'] })?.text).toBe(
+      '2 other costs to confirm',
+    );
+    expect(commercialAllInLine({})?.text).toBe('All-in estimate to confirm');
     expect(
       commercialAllInLine({ monthlyMinimumMinor: 0, monthlyMaximumMinor: 0, unknownComponentCodes: [] })
-        .text,
+        ?.text,
     ).toBe('All-in estimate to confirm');
-    expect(commercialAllInLine({}).unknownNote).toBeUndefined();
   });
 });
 

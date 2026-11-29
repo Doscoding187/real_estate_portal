@@ -43,6 +43,38 @@ describe('ListingResultCard sale layout', () => {
     expect(screen.queryByText('Bright home near the park.')).not.toBeInTheDocument();
   });
 
+  it('commercial card: shows the listing description clamped to 2 lines after the facts, none when empty', () => {
+    const facts = [{ key: 'size', icon: 'size' as const, label: '250 m²' }];
+    const { rerender } = render(
+      <ListingResultCard
+        data={{ ...base, facts, description: 'Open-plan floor with fibre.', badges: ['Available now'] }}
+      />,
+    );
+    const text = screen.getByText('Open-plan floor with fibre.');
+    expect(text).toHaveClass('line-clamp-2');
+    const keyFacts = screen.getByLabelText('Key facts');
+    expect(keyFacts.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText('Available now')).toBeInTheDocument();
+    rerender(<ListingResultCard data={{ ...base, facts, description: '   ' }} />);
+    expect(document.querySelector('p.line-clamp-2')).toBeNull();
+    // Order: title, location, one price line, then the facts.
+    rerender(
+      <ListingResultCard
+        data={{ ...base, facts, priceLine: { rent: 'R 150 / m²', muted: 'excl. VAT · ≈ R 37 500 / month' } }}
+      />,
+    );
+    const title = screen.getByRole('heading', { level: 3 });
+    const rent = screen.getByText('R 150 / m²');
+    const followedBy = (a: Node, b: Node) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(followedBy(title, rent)).toBe(true);
+    expect(followedBy(rent, screen.getByLabelText('Key facts'))).toBe(true);
+    expect(screen.getByText('excl. VAT · ≈ R 37 500 / month')).toHaveClass('truncate');
+    expect(rent).not.toHaveClass('truncate');
+    expect(screen.queryByText('Open-plan floor with fibre.')).not.toBeInTheDocument();
+    expect(document.querySelector('p.line-clamp-2')).toBeNull();
+  });
+
   it('shows a parking count only from known data and only without an erf/yard size', () => {
     const parking = {
       key: 'parking',
