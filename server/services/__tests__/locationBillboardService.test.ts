@@ -29,7 +29,8 @@ vi.mock('../canonicalPlaceSearchService', () => ({
     executions: new Map(),
   }),
 }));
-vi.mock('../commercialActivationPolicy', () => ({
+vi.mock('../commercialActivationPolicy', async importOriginal => ({
+  ...(await importOriginal<typeof import('../commercialActivationPolicy')>()),
   isLocationBillboardEnabled: () => harness.enabled,
   requireLocationBillboardSalesOpen: () => undefined,
 }));
@@ -59,6 +60,7 @@ import {
   expireStaleHolds,
   getAdvertisingAvailability,
   submitAdvertisingCreative,
+  toPublicBillboard,
   getDeliverableCampaign,
   getMyCampaign,
   listMyCampaigns,
@@ -172,6 +174,43 @@ describe('getDeliverableCampaign (single gate)', () => {
 
   it('fails closed on ambiguity (two eligible campaigns)', async () => {
     harness.db = fakeDb([[goodRow, { ...goodRow, id: 11 }]]).db;
+    expect(await getDeliverableCampaign(PLACE)).toBeNull();
+  });
+
+  const internalRow = {
+    ...goodRow,
+    ctaUrl: null,
+    destinationKind: 'internal',
+    destinationEntityType: 'development',
+    destinationEntityId: 12,
+    creative: { imageKey: IMAGE_KEY, mobileImageKey: IMAGE_KEY, altText: 'Sandton office' },
+  };
+
+  it('resolves an internal destination to the development URL at delivery time', async () => {
+    harness.db = fakeDb([
+      [internalRow],
+      [{ id: 12, name: 'Sandton Towers', slug: 'sandton-towers' }],
+    ]).db;
+    const deliverable = await getDeliverableCampaign(PLACE);
+    expect(deliverable).toMatchObject({
+      destinationKind: 'internal',
+      ctaUrl: '/development/sandton-towers',
+    });
+    expect(deliverable?.mobileImageUrl).toBeTruthy();
+    // The browser gets only the click path and an "internal" flag, never the page path.
+    const publicShape = toPublicBillboard(deliverable!);
+    expect(publicShape.external).toBe(false);
+    expect(publicShape.clickHref).toBe('/api/billboard/click/10');
+    expect(JSON.stringify(publicShape)).not.toContain('sandton-towers');
+  });
+
+  it('does not render when the linked development is no longer published', async () => {
+    harness.db = fakeDb([[internalRow], []]).db;
+    expect(await getDeliverableCampaign(PLACE)).toBeNull();
+  });
+
+  it('does not render an internal destination without an entity reference', async () => {
+    harness.db = fakeDb([[{ ...internalRow, destinationEntityId: null }]]).db;
     expect(await getDeliverableCampaign(PLACE)).toBeNull();
   });
 
@@ -1134,5 +1173,61 @@ describe('self-serve availability, cancel and creative', () => {
         ctaUrl: 'https://example.com/x',
       }),
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
+  it('self-serve accepts only an image (artwork) creative; no text card is created', async () => {
+    harness.db = fakeDb([]).db;
+    await expect(
+      submitAdvertisingCreative({
+        user,
+        campaignId: 10,
+        creative: { type: 'structured', headline: 'h', body: 'b', ctaLabel: 'c' },
+        ctaUrl: 'https://example.com/x',
+      }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+  });
+
+  it('stores an internal destination as an entity reference, with no path or link', async () => {
+    const creative = { type: 'artwork' as const, imageKey: IMAGE_KEY, altText: 'x' };
+    const { db, ops } = fakeDb([
+      [{ ...baseCampaign, status: 'invoiced', creativeStatus: 'none' }],
+      [advertiserA],
+      // internal: advertiser re-read, then the agency's own published listings
+      [advertiserA],
+      [{ id: 70, title: 'Garden flat' }],
+      [],
+      [],
+    ]);
+    harness.db = db;
+    await submitAdvertisingCreative({
+      user,
+      campaignId: 10,
+      creative,
+      destination: { kind: 'internal', entityType: 'listing', entityId: 70 },
+    });
+    expect(ops.find(o => o.kind === 'update')?.values).toMatchObject({
+      ctaUrl: null,
+      destinationKind: 'internal',
+      destinationEntityType: 'listing',
+      destinationEntityId: 70,
+    });
+  });
+
+  it('refuses an internal destination that is not one of the owner’s published pages', async () => {
+    const creative = { type: 'artwork' as const, imageKey: IMAGE_KEY, altText: 'x' };
+    harness.db = fakeDb([
+      [{ ...baseCampaign, status: 'invoiced', creativeStatus: 'none' }],
+      [advertiserA],
+      [advertiserA],
+      [{ id: 70, title: 'Garden flat' }],
+    ]).db;
+    await expect(
+      submitAdvertisingCreative({
+        user,
+        campaignId: 10,
+        creative,
+        destination: { kind: 'internal', entityType: 'listing', entityId: 999 },
+      }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
   });
 });

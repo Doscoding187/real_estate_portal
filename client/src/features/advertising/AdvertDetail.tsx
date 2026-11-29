@@ -14,6 +14,7 @@ import {
   formatDayLong,
   formatRand,
   type AdvertForTimeline,
+  type AdvertisingOwnerKind,
   type TimelineStep,
 } from './advertisingUtils';
 
@@ -74,7 +75,15 @@ export function canCancelBooking(advert: {
   );
 }
 
-export function AdvertDetail({ id, base }: { id: number; base: string }) {
+export function AdvertDetail({
+  id,
+  base,
+  ownerContext,
+}: {
+  id: number;
+  base: string;
+  ownerContext?: { kind: AdvertisingOwnerKind; ownerId: number };
+}) {
   const utils = trpc.useUtils();
   const query = trpc.locationBillboard.workspace.getAdvert.useQuery({ id }, { retry: false });
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -176,7 +185,9 @@ export function AdvertDetail({ id, base }: { id: number; base: string }) {
         </section>
       ) : null}
 
-      {open ? <AdvertCreativeEditor advert={advert} placeName={placeName} /> : null}
+      {open ? (
+        <AdvertCreativeEditor advert={advert} placeName={placeName} ownerContext={ownerContext} />
+      ) : null}
 
       <section
         className="space-y-2 rounded-xl border bg-card p-4 md:p-5"

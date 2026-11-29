@@ -82,7 +82,15 @@ export async function handleBillboardClick(req: Request, res: Response) {
       message: error instanceof Error ? error.message : 'unknown',
     });
   }
-  res.redirect(302, deliverable.ctaUrl);
+  // Internal destinations are server-built same-origin paths (one leading slash,
+  // never protocol-relative); anything else fails closed. External is the stored
+  // https link, as before.
+  const target = deliverable.ctaUrl;
+  if (deliverable.destinationKind === 'internal' && !/^\/(?![/\\])[^\s\\]*$/.test(target)) {
+    res.status(404).type('text/plain').send('Not found');
+    return;
+  }
+  res.redirect(302, target);
 }
 
 export function createBillboardClickRouter(options: { limitPerMinute?: number } = {}) {

@@ -76,6 +76,64 @@ describe('LocationBillboard', () => {
     expect(screen.getByTestId('location-billboard')).toHaveAttribute('data-layout', 'with-image');
   });
 
+  it('image billboard: the whole image is the link, with the disclosure always visible', () => {
+    render(<LocationBillboard campaign={artwork} placeName="Sandton" />);
+    const link = screen.getByTestId('location-billboard-cta');
+    expect(link.tagName).toBe('A');
+    expect(link).toHaveAttribute('href', artwork.clickHref);
+    expect(link).toContainElement(screen.getByRole('img'));
+    expect(link).toHaveAttribute('rel', 'sponsored noopener noreferrer');
+    // No headline, copy or button overlay.
+    expect(screen.queryByRole('heading')).not.toBeInTheDocument();
+    expect(link.textContent).toBe('');
+    const bar = screen.getByTestId('location-billboard-disclosure');
+    expect(bar).toBeVisible();
+    expect(bar).toHaveTextContent('Sponsored');
+    expect(bar).toHaveTextContent(`by ${artwork.advertiserName}`);
+    // Explicit size (no layout shift) and lazy loading.
+    const image = screen.getByRole('img');
+    expect(image).toHaveAttribute('width', '1600');
+    expect(image).toHaveAttribute('height', '500');
+    expect(image).toHaveAttribute('loading', 'lazy');
+  });
+
+  it('renders a <picture> with the mobile source when one is supplied', () => {
+    const { container } = render(
+      <LocationBillboard
+        campaign={{ ...artwork, mobileImageUrl: 'https://cdn.test/mobile.jpg' }}
+        placeName="Sandton"
+      />,
+    );
+    const source = container.querySelector('picture source');
+    expect(source).toHaveAttribute('srcset', 'https://cdn.test/mobile.jpg');
+    expect(source).toHaveAttribute('media', '(max-width: 640px)');
+    expect(screen.getByTestId('location-billboard')).toHaveClass('location-billboard--has-mobile');
+    // Without a mobile image the desktop image is used on every screen.
+    const plain = render(<LocationBillboard campaign={artwork} placeName="Sandton" />);
+    expect(plain.container.querySelector('picture source')).toBeNull();
+  });
+
+  it('opens an external destination in a new tab and an internal one in the same tab', () => {
+    const { unmount } = render(
+      <LocationBillboard campaign={{ ...artwork, external: true }} placeName="Sandton" />,
+    );
+    expect(screen.getByTestId('location-billboard-cta')).toHaveAttribute('target', '_blank');
+    unmount();
+    render(<LocationBillboard campaign={{ ...artwork, external: false }} placeName="Sandton" />);
+    const link = screen.getByTestId('location-billboard-cta');
+    expect(link).not.toHaveAttribute('target');
+    expect(link).toHaveAttribute('rel', 'sponsored noopener noreferrer');
+  });
+
+  it('preview mode renders no link at all and keeps the disclosure', () => {
+    const { container } = render(
+      <LocationBillboard campaign={artwork} placeName="Sandton" preview />,
+    );
+    expect(container.querySelector('a')).toBeNull();
+    expect(container.querySelector('[href]')).toBeNull();
+    expect(screen.getByTestId('location-billboard-disclosure')).toBeVisible();
+  });
+
   it('renders artwork without a heading', () => {
     render(<LocationBillboard campaign={artwork} placeName="Sandton" />);
     expect(screen.queryByRole('heading')).not.toBeInTheDocument();

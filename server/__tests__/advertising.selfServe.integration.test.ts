@@ -45,6 +45,7 @@ import {
   setSlotEnabled,
   submitAdvertisingCreative,
 } from '../services/locationBillboardService';
+import { uploadBillboardImage } from '../services/locationBillboardMedia';
 import {
   reviewManualPayment,
   submitLocationBillboardPaymentProof,
@@ -82,6 +83,21 @@ const describeWithLocalDb: typeof describe = runnable
       describe.skip(`${name} (requires a LOCAL DATABASE_URL)`, fn)) as typeof describe);
 
 type Db = NonNullable<Awaited<ReturnType<typeof getDb>>>;
+
+/** A minimal PNG (signature + IHDR) with the given pixel size, uploaded through the real path. */
+async function uploadTestBillboard(kind: 'desktop' | 'mobile', width: number, height: number) {
+  const bytes = Buffer.alloc(33);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(bytes);
+  bytes.writeUInt32BE(width, 16);
+  bytes.writeUInt32BE(height, 20);
+  const { key } = await uploadBillboardImage({
+    mimeType: 'image/png',
+    sizeBytes: bytes.length,
+    contentBase64: bytes.toString('base64'),
+    kind,
+  });
+  return key;
+}
 
 function idList(ids: readonly (number | string)[]) {
   return sql.join(
@@ -546,14 +562,26 @@ describeWithLocalDb('advertising self-serve journey (real DB)', () => {
 
   it('submits a creative, is approved, goes live and is deliverable for Sandton', async ctx => {
     if (!placeId || !campaignA) return ctx.skip();
+    // Self-serve sells the designed image only: a text card is refused.
+    await expect(
+      submitAdvertisingCreative({
+        user: ownerA.user,
+        campaignId: campaignA,
+        creative: { type: 'structured', headline: 'h', body: 'b', ctaLabel: 'c' },
+        ctaUrl: 'https://www.example.org/self-serve',
+      }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    // A wrongly shaped image is refused server-side too.
+    await expect(uploadTestBillboard('desktop', 1600, 900)).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+    });
     await submitAdvertisingCreative({
       user: ownerA.user,
       campaignId: campaignA,
       creative: {
-        type: 'structured',
-        headline: 'Self-serve headline',
-        body: 'Self-serve supporting copy',
-        ctaLabel: 'Visit',
+        type: 'artwork',
+        imageKey: await uploadTestBillboard('desktop', 1600, 500),
+        altText: 'Self-serve billboard',
       },
       ctaUrl: 'https://www.example.org/self-serve',
     });
@@ -573,8 +601,9 @@ describeWithLocalDb('advertising self-serve journey (real DB)', () => {
     expect(await getDeliverableCampaign(placeId, inWindowA)).toMatchObject({
       campaignId: campaignA,
       canonicalPlaceId: placeId,
-      creativeType: 'structured',
-      headline: 'Self-serve headline',
+      creativeType: 'artwork',
+      destinationKind: 'external',
+      ctaUrl: 'https://www.example.org/self-serve',
     });
   });
 
@@ -702,10 +731,9 @@ describeWithLocalDb('advertising self-serve journey (real DB)', () => {
       user: ownerB.user,
       campaignId: id,
       creative: {
-        type: 'structured',
-        headline: 'Order two',
-        body: 'Creative first',
-        ctaLabel: 'Go',
+        type: 'artwork',
+        imageKey: await uploadTestBillboard('desktop', 1600, 500),
+        altText: 'Creative first',
       },
       ctaUrl: 'https://www.example.org/order-two',
     });

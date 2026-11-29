@@ -242,7 +242,7 @@ export function AdvertisingWorkspace({ kind }: { kind: AdvertisingOwnerKind }) {
           )}
         </div>
       ) : /^\d+$/.test(rest) ? (
-        <AdvertDetail id={Number(rest)} base={base} />
+        <AdvertDetail id={Number(rest)} base={base} ownerContext={ownerContext} />
       ) : (
         <div className="space-y-8">
           <CatalogueCard

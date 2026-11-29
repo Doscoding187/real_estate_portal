@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   getAdvertisingWorkspaceContext: vi.fn(),
   getBookablePlaces: vi.fn(),
   searchAdvertiserOwners: vi.fn(),
+  submitAdvertisingCreative: vi.fn(),
 }));
 
 vi.mock('../services/locationBillboardService', async importOriginal => {
@@ -25,6 +26,7 @@ vi.mock('../services/locationBillboardService', async importOriginal => {
     getAdvertisingWorkspaceContext: mocks.getAdvertisingWorkspaceContext,
     getBookablePlaces: mocks.getBookablePlaces,
     searchAdvertiserOwners: mocks.searchAdvertiserOwners,
+    submitAdvertisingCreative: mocks.submitAdvertisingCreative,
   };
 });
 
@@ -212,8 +214,50 @@ describe('locationBillboard.workspace', () => {
         mimeType: 'image/png',
         sizeBytes: 1,
         contentBase64: 'AA==',
+        kind: 'desktop',
       }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  });
+
+  it('upload needs a desktop or mobile kind (the size is checked server-side)', async () => {
+    await expect(
+      callerFor(agent).locationBillboard.workspace.uploadImage({
+        mimeType: 'image/png',
+        sizeBytes: 1,
+        contentBase64: 'AA==',
+        kind: 'any' as never,
+      }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+  });
+
+  it('self-serve submitCreative accepts artwork only, with an entity reference or https link', async () => {
+    const workspace = callerFor(agent).locationBillboard.workspace;
+    await expect(
+      workspace.submitCreative({
+        campaignId: 1,
+        creative: { type: 'structured', headline: 'h', body: 'b', ctaLabel: 'c' } as never,
+        ctaUrl: 'https://example.org',
+      }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    // A free path is not an accepted destination.
+    await expect(
+      workspace.submitCreative({
+        campaignId: 1,
+        creative: { type: 'artwork', imageKey: 'k', altText: 'a' },
+        destination: { kind: 'internal', path: '/anywhere' } as never,
+      }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    mocks.submitAdvertisingCreative.mockResolvedValueOnce({ id: 1, creativeStatus: 'submitted' });
+    await workspace.submitCreative({
+      campaignId: 1,
+      creative: { type: 'artwork', imageKey: 'k', mobileImageKey: 'm', altText: 'a' },
+      destination: { kind: 'internal', entityType: 'development', entityId: 4 },
+    });
+    expect(mocks.submitAdvertisingCreative).toHaveBeenCalledWith(
+      expect.objectContaining({
+        destination: { kind: 'internal', entityType: 'development', entityId: 4 },
+      }),
+    );
   });
 });
 

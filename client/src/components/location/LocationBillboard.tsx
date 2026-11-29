@@ -16,6 +16,10 @@ export interface LocationBillboardCampaign {
   ctaLabel: string | null;
   altText: string | null;
   imageUrl: string | null;
+  /** Optional 4:5 image shown on narrow screens (artwork only). */
+  mobileImageUrl?: string | null;
+  /** False for a destination on Property Listify: it opens in the same tab. Default true. */
+  external?: boolean;
   /** Relative click-through path. The raw destination never reaches the browser. */
   clickHref: string;
 }
@@ -42,11 +46,13 @@ export function isBillboardClickHref(value: string | null | undefined): value is
 function Anchor({
   preview,
   href,
+  external,
   children,
   ...rest
 }: {
   preview: boolean;
   href: string;
+  external: boolean;
   children: React.ReactNode;
   className?: string;
   'aria-label'?: string;
@@ -54,7 +60,12 @@ function Anchor({
 }) {
   if (preview) return <span {...rest}>{children}</span>;
   return (
-    <a href={href} target="_blank" rel="sponsored noopener noreferrer" {...rest}>
+    <a
+      href={href}
+      {...(external ? { target: '_blank' } : {})}
+      rel="sponsored noopener noreferrer"
+      {...rest}
+    >
       {children}
     </a>
   );
@@ -82,30 +93,41 @@ export function LocationBillboard({
     </p>
   );
 
+  const external = campaign.external !== false;
+  const mobileImageUrl = campaign.mobileImageUrl?.trim();
+
   if (campaign.creativeType === 'artwork') {
+    // The WHOLE designed image is the link: no headline, copy or button overlay.
+    // The disclosure is a compact, always-visible bar under the image.
     return (
       <section
-        className="location-billboard location-billboard--artwork"
+        className={`location-billboard location-billboard--artwork${
+          mobileImageUrl ? ' location-billboard--has-mobile' : ''
+        }`}
         aria-label={`${label} advertisement for ${placeName}`}
         data-commercial-surface="sponsored"
         data-testid={testId}
       >
         <Anchor
           preview={preview}
+          external={external}
           className="location-billboard__artwork-link"
           href={href}
           aria-label={`${label}: ${advertiser}`}
           data-testid={`${testId}-cta`}
         >
-          <img
-            className="location-billboard__artwork"
-            src={imageUrl}
-            alt={campaign.altText?.trim() || `${label} advertisement for ${advertiser}`}
-            width={1600}
-            height={500}
-            loading="lazy"
-            decoding="async"
-          />
+          <picture>
+            {mobileImageUrl ? <source media="(max-width: 640px)" srcSet={mobileImageUrl} /> : null}
+            <img
+              className="location-billboard__artwork"
+              src={imageUrl}
+              alt={campaign.altText?.trim() || `${label} advertisement for ${advertiser}`}
+              width={1600}
+              height={500}
+              loading="lazy"
+              decoding="async"
+            />
+          </picture>
         </Anchor>
         {disclosure}
       </section>
@@ -144,6 +166,7 @@ export function LocationBillboard({
         {campaign.body ? <p className="location-billboard__body">{campaign.body}</p> : null}
         <Anchor
           preview={preview}
+          external={external}
           className="location-billboard__cta"
           href={href}
           data-testid={`${testId}-cta`}

@@ -60,6 +60,13 @@ import {
 } from './advertisingOwnerAccess';
 import { resolveCurrentAgencyMembershipForAgent } from './agencyMembershipService';
 import { promoteStartedSelfServe } from './locationBillboardPromotion';
+import {
+  listDestinationOptions,
+  ownerMayLinkDestination,
+  resolveDestinationPath,
+  type BillboardDestinationEntityType,
+  type BillboardDestinationOwner,
+} from './locationBillboardDestination';
 import { isBillboardMediaKey } from '../_core/mediaStorage';
 import { resolveBillboardImageUrl } from './locationBillboardMedia';
 
@@ -825,7 +832,7 @@ export async function issueInvoice(input: {
 // ---------------------------------------------------------------------------
 
 export type BillboardCreativeInput =
-  | { type: 'artwork'; imageKey: string; altText: string }
+  | { type: 'artwork'; imageKey: string; altText: string; mobileImageKey?: string | null }
   | {
       type: 'structured';
       headline: string;
@@ -846,9 +853,16 @@ function normaliseCreative(input: BillboardCreativeInput) {
     if (!isBillboardMediaKey(input.imageKey)) {
       fail('BAD_REQUEST', 'The image must be uploaded through the billboard upload.');
     }
+    if (input.mobileImageKey && !isBillboardMediaKey(input.mobileImageKey)) {
+      fail('BAD_REQUEST', 'The mobile image must be uploaded through the billboard upload.');
+    }
     return {
       type: 'artwork' as const,
-      value: { imageKey: input.imageKey, altText: boundedText(input.altText, 'Alt text', 200) },
+      value: {
+        imageKey: input.imageKey,
+        mobileImageKey: input.mobileImageKey || null,
+        altText: boundedText(input.altText, 'Alt text', 200),
+      },
     };
   }
   if (input.imageKey && !isBillboardMediaKey(input.imageKey)) {
@@ -869,14 +883,18 @@ export async function setCreative(input: {
   actor: Actor;
   campaignId: number;
   creative: BillboardCreativeInput;
-  ctaUrl: string;
+  /** External https destination. Ignored when `destination` is an internal page. */
+  ctaUrl?: string;
+  /** Internal page: an entity reference, never a path (resolved at delivery). */
+  destination?: { kind: 'internal'; entityType: BillboardDestinationEntityType; entityId: number };
   /** Owner (self-serve) submission: replaces the operator check. */
   authorise?: (tx: Tx, campaign: typeof locationBillboardCampaigns.$inferSelect) => Promise<void>;
 }) {
   if (!input.authorise) assertOperator(input.actor);
   const creative = normaliseCreative(input.creative);
-  const cta = validateBillboardCtaUrl(input.ctaUrl);
-  if (!cta.ok) fail('BAD_REQUEST', `The destination link is not allowed (${cta.reason}).`);
+  const internal = input.destination?.kind === 'internal' ? input.destination : null;
+  const cta = internal ? null : validateBillboardCtaUrl(input.ctaUrl ?? '');
+  if (cta && !cta.ok) fail('BAD_REQUEST', `The destination link is not allowed (${cta.reason}).`);
   const db = await requireDb();
   return db.transaction(async tx => {
     const campaign = await lockCampaign(tx, input.campaignId);
@@ -884,12 +902,35 @@ export async function setCreative(input: {
     if (campaign.status === 'ended' || campaign.status === 'cancelled') {
       fail('CONFLICT', `A ${campaign.status} campaign cannot be edited.`);
     }
+    if (internal) {
+      const [advertiser] = await tx
+        .select()
+        .from(locationBillboardAdvertisers)
+        .where(eq(locationBillboardAdvertisers.id, campaign.advertiserId))
+        .limit(1);
+      const owner: BillboardDestinationOwner | null = !advertiser
+        ? null
+        : advertiser.ownerKind === 'agency'
+          ? { kind: 'agency', ownerId: Number(advertiser.agencyId) }
+          : advertiser.ownerKind === 'agent'
+            ? { kind: 'agent', ownerId: Number(advertiser.agentId) }
+            : { kind: 'developer', ownerId: Number(advertiser.developerOrganisationId) };
+      if (
+        !owner ||
+        !(await ownerMayLinkDestination(tx, owner, internal.entityType, internal.entityId))
+      ) {
+        fail('BAD_REQUEST', 'Choose one of your own published pages.');
+      }
+    }
     await tx
       .update(locationBillboardCampaigns)
       .set({
         creativeType: creative.type,
         creative: creative.value,
-        ctaUrl: cta.url,
+        ctaUrl: internal ? null : cta!.ok ? cta!.url : null,
+        destinationKind: internal ? 'internal' : 'external',
+        destinationEntityType: internal ? internal.entityType : null,
+        destinationEntityId: internal ? internal.entityId : null,
         // Any change, including after approval, goes back to review.
         creativeStatus: 'submitted',
         creativeReviewedByUserId: null,
@@ -907,7 +948,12 @@ export async function setCreative(input: {
         ctaUrl: campaign.ctaUrl,
         creative: campaign.creative,
       },
-      after: { creativeStatus: 'submitted', ctaUrl: cta.url, creative: creative.value },
+      after: {
+        creativeStatus: 'submitted',
+        ctaUrl: internal ? null : cta!.ok ? cta!.url : null,
+        destination: internal ?? { kind: 'external' },
+        creative: creative.value,
+      },
     });
     return { id: campaign.id, creativeStatus: 'submitted' as const };
   });
@@ -922,8 +968,20 @@ export async function approveCreative(input: { actor: Actor; campaignId: number 
       fail('CONFLICT', 'Only a submitted creative can be approved.');
     }
     if (!campaign.creative || !campaign.creativeType) fail('PRECONDITION_FAILED', 'No creative.');
-    const cta = validateBillboardCtaUrl(campaign.ctaUrl);
-    if (!cta.ok) fail('PRECONDITION_FAILED', 'The stored destination link is not valid.');
+    if (campaign.destinationKind === 'internal') {
+      if (!campaign.destinationEntityType || !campaign.destinationEntityId) {
+        fail('PRECONDITION_FAILED', 'The stored destination page is not valid.');
+      }
+      const resolved = await resolveDestinationPath(
+        tx,
+        campaign.destinationEntityType,
+        Number(campaign.destinationEntityId),
+      );
+      if (!resolved) fail('PRECONDITION_FAILED', 'The destination page is not published.');
+    } else {
+      const cta = validateBillboardCtaUrl(campaign.ctaUrl);
+      if (!cta.ok) fail('PRECONDITION_FAILED', 'The stored destination link is not valid.');
+    }
     await tx
       .update(locationBillboardCampaigns)
       .set({
@@ -1214,6 +1272,9 @@ export type DeliverableBillboard = {
   ctaLabel: string | null;
   altText: string | null;
   imageUrl: string | null;
+  mobileImageUrl: string | null;
+  /** 'internal' destinations are same-origin paths resolved from the entity at read time. */
+  destinationKind: 'external' | 'internal';
   /** Internal only: used by the click route, never serialised to the browser. */
   ctaUrl: string;
 };
@@ -1243,6 +1304,9 @@ export async function getDeliverableCampaign(
         creativeType: locationBillboardCampaigns.creativeType,
         creative: locationBillboardCampaigns.creative,
         ctaUrl: locationBillboardCampaigns.ctaUrl,
+        destinationKind: locationBillboardCampaigns.destinationKind,
+        destinationEntityType: locationBillboardCampaigns.destinationEntityType,
+        destinationEntityId: locationBillboardCampaigns.destinationEntityId,
         advertiserName: locationBillboardAdvertisers.businessName,
       })
       .from(locationBillboardCampaigns)
@@ -1287,11 +1351,29 @@ export async function getDeliverableCampaign(
       return null;
     }
     const row = rows[0];
-    const cta = validateBillboardCtaUrl(row.ctaUrl);
-    if (!cta.ok || !row.creative || !row.creativeType) return null;
+    if (!row.creative || !row.creativeType) return null;
+    // External: the stored, validated https link. Internal: the path is rebuilt
+    // from the entity now, and the billboard does not render once it is unpublished.
+    let destinationUrl: string;
+    if (row.destinationKind === 'internal') {
+      if (!row.destinationEntityType || !row.destinationEntityId) return null;
+      const resolved = await resolveDestinationPath(
+        db,
+        row.destinationEntityType,
+        Number(row.destinationEntityId),
+      );
+      if (!resolved) return null;
+      destinationUrl = resolved.path;
+    } else {
+      const cta = validateBillboardCtaUrl(row.ctaUrl);
+      if (!cta.ok) return null;
+      destinationUrl = cta.url;
+    }
     const creative = row.creative as Record<string, unknown>;
     const imageKey = typeof creative.imageKey === 'string' ? creative.imageKey : null;
     const imageUrl = imageKey ? resolveBillboardImageUrl(imageKey) : null;
+    const mobileKey = typeof creative.mobileImageKey === 'string' ? creative.mobileImageKey : null;
+    const mobileImageUrl = mobileKey ? resolveBillboardImageUrl(mobileKey) : null;
     if (row.creativeType === 'artwork' && !imageUrl) return null;
     return {
       campaignId: row.id,
@@ -1304,7 +1386,9 @@ export async function getDeliverableCampaign(
       ctaLabel: typeof creative.ctaLabel === 'string' ? creative.ctaLabel : null,
       altText: typeof creative.altText === 'string' ? creative.altText : null,
       imageUrl,
-      ctaUrl: cta.url,
+      mobileImageUrl,
+      destinationKind: row.destinationKind === 'internal' ? 'internal' : 'external',
+      ctaUrl: destinationUrl,
     };
   } catch (error) {
     console.error('[Billboard] Delivery gate failed closed', {
@@ -1358,6 +1442,9 @@ export function toPublicBillboard(deliverable: DeliverableBillboard) {
     ctaLabel: deliverable.ctaLabel,
     altText: deliverable.altText,
     imageUrl: deliverable.imageUrl,
+    mobileImageUrl: deliverable.mobileImageUrl,
+    /** True when the click leaves Property Listify (the link opens in a new tab). */
+    external: deliverable.destinationKind === 'external',
     clickHref: `${BILLBOARD_CLICK_PATH_PREFIX}${deliverable.campaignId}`,
   };
 }
@@ -1430,6 +1517,9 @@ function projectCampaignRow(
     creativeType: c.creativeType,
     creative: c.creative,
     ctaUrl: c.ctaUrl,
+    destinationKind: c.destinationKind,
+    destinationEntityType: c.destinationEntityType,
+    destinationEntityId: c.destinationEntityId,
     invoice: row.invoice
       ? {
           id: row.invoice.id,
@@ -1576,8 +1666,33 @@ export async function listMyCampaigns(input: {
     rows.filter(row => row.campaign.status === 'cancelled').map(row => Number(row.campaign.id)),
   );
 
+  // Internal destinations: label from the entity, and a warning when it is no
+  // longer published (the billboard then does not render).
+  const destinations = new Map<number, { label: string | null; unpublished: boolean }>();
+  for (const row of rows) {
+    const c = row.campaign;
+    if (c.destinationKind !== 'internal' || !c.destinationEntityType || !c.destinationEntityId) {
+      continue;
+    }
+    try {
+      const resolved = await resolveDestinationPath(
+        db,
+        c.destinationEntityType,
+        Number(c.destinationEntityId),
+      );
+      destinations.set(Number(c.id), {
+        label: resolved?.label ?? null,
+        unpublished: !resolved,
+      });
+    } catch {
+      destinations.set(Number(c.id), { label: null, unpublished: false });
+    }
+  }
+
   return rows.map(row => ({
     ...projectCampaignRow(row, now),
+    destinationLabel: destinations.get(Number(row.campaign.id))?.label ?? null,
+    destinationUnpublished: destinations.get(Number(row.campaign.id))?.unpublished ?? false,
     cancelReason: cancelReasons.get(Number(row.campaign.id)) ?? null,
     placeName: placeNames.get(row.campaign.canonicalPlaceId) ?? null,
     proofPending: row.invoice ? pendingInvoiceIds.has(Number(row.invoice.id)) : false,
@@ -2023,18 +2138,39 @@ export async function submitAdvertisingCreative(input: {
   user: AdvertisingUser;
   campaignId: number;
   creative: BillboardCreativeInput;
-  ctaUrl: string;
+  ctaUrl?: string;
+  destination?: { kind: 'internal'; entityType: BillboardDestinationEntityType; entityId: number };
 }) {
+  // The advertiser workspace sells a designed image billboard only; structured
+  // (text card) creatives remain for the operator override and existing rows.
+  if (input.creative.type !== 'artwork') {
+    fail('BAD_REQUEST', 'Upload a designed image for your billboard.');
+  }
   return setCreative({
     actor: { id: input.user.id },
     campaignId: input.campaignId,
     creative: input.creative,
     ctaUrl: input.ctaUrl,
+    destination: input.destination,
     authorise: async (tx, campaign) => {
       await assertUserOwnsCampaign(tx, input.user, campaign);
       if (campaign.status === 'draft') fail('CONFLICT', 'Book this placement first.');
     },
   });
+}
+
+/** Published pages the caller's owner context may link a billboard to. */
+export async function getAdvertisingDestinationOptions(input: {
+  user: AdvertisingUser;
+  ownerContext: { kind: 'agency' | 'agent' | 'developer'; ownerId: number };
+}) {
+  const db = await requireDb();
+  const contexts = await resolveAdvertisingContexts(db, input.user);
+  const context = contexts.find(
+    c => c.kind === input.ownerContext.kind && c.ownerId === input.ownerContext.ownerId,
+  );
+  if (!context) fail('FORBIDDEN', 'You cannot advertise for that account.');
+  return listDestinationOptions(db, { kind: context.kind, ownerId: context.ownerId });
 }
 
 const BOOKABLE_PLACES_LIMIT = 50;

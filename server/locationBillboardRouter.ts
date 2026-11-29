@@ -10,6 +10,7 @@ import {
   cancelAdvertisingBooking,
   getAdvertisingAvailability,
   getAdvertisingCatalogue,
+  getAdvertisingDestinationOptions,
   getBookablePlaces,
   searchAdvertiserOwners,
   getAdvertisingWorkspaceContext,
@@ -62,14 +63,26 @@ const isoDate = z
   .datetime({ offset: true })
   .transform(value => new Date(value));
 
+const artworkCreativeSchema = z
+  .object({
+    type: z.literal('artwork'),
+    imageKey: z.string().min(1).max(255),
+    mobileImageKey: z.string().min(1).max(255).nullish(),
+    altText: z.string().max(200),
+  })
+  .strict();
+
+/** An entity reference, never a path: the path is resolved server-side at delivery. */
+const internalDestinationSchema = z
+  .object({
+    kind: z.literal('internal'),
+    entityType: z.enum(['development', 'listing', 'agency_profile', 'agent_profile']),
+    entityId: id,
+  })
+  .strict();
+
 const creativeSchema = z.discriminatedUnion('type', [
-  z
-    .object({
-      type: z.literal('artwork'),
-      imageKey: z.string().min(1).max(255),
-      altText: z.string().max(200),
-    })
-    .strict(),
+  artworkCreativeSchema,
   z
     .object({
       type: z.literal('structured'),
@@ -167,7 +180,14 @@ const admin = router({
     .mutation(({ input }) => uploadBillboardImage(input)),
   setCreative: superAdminProcedure
     .input(
-      z.object({ campaignId: id, creative: creativeSchema, ctaUrl: z.string().max(2048) }).strict(),
+      z
+        .object({
+          campaignId: id,
+          creative: creativeSchema,
+          ctaUrl: z.string().max(2048).optional(),
+          destination: internalDestinationSchema.optional(),
+        })
+        .strict(),
     )
     .mutation(({ ctx, input }) =>
       setCreative({
@@ -175,6 +195,7 @@ const admin = router({
         campaignId: input.campaignId,
         creative: input.creative as Parameters<typeof setCreative>[0]['creative'],
         ctaUrl: input.ctaUrl,
+        destination: input.destination,
       }),
     ),
   approveCreative: superAdminProcedure
@@ -300,6 +321,8 @@ const workspace = router({
           mimeType: z.string().min(1).max(120),
           sizeBytes: z.number().int().positive(),
           contentBase64: z.string().min(1).max(BILLBOARD_IMAGE_MAX_BASE64_CHARS),
+          /** desktop 16:5 (min 1200 px wide) or mobile 4:5; the size is checked server-side. */
+          kind: z.enum(['desktop', 'mobile']),
         })
         .strict(),
     )
@@ -314,14 +337,31 @@ const workspace = router({
   submitPaymentProof: submitPaymentProofProcedure,
   submitCreative: protectedProcedure
     .input(
-      z.object({ campaignId: id, creative: creativeSchema, ctaUrl: z.string().max(2048) }).strict(),
+      z
+        .object({
+          campaignId: id,
+          // Self-serve sells the designed image billboard only.
+          creative: artworkCreativeSchema,
+          ctaUrl: z.string().max(2048).optional(),
+          destination: internalDestinationSchema.optional(),
+        })
+        .strict(),
     )
     .mutation(({ ctx, input }) =>
       submitAdvertisingCreative({
         user: requireUser(ctx),
         campaignId: input.campaignId,
-        creative: input.creative as Parameters<typeof submitAdvertisingCreative>[0]['creative'],
+        creative: input.creative,
         ctaUrl: input.ctaUrl,
+        destination: input.destination,
+      }),
+    ),
+  destinationOptions: protectedProcedure
+    .input(z.object({ ownerContext: ownerContextSchema }).strict())
+    .query(({ ctx, input }) =>
+      getAdvertisingDestinationOptions({
+        user: requireUser(ctx),
+        ownerContext: input.ownerContext,
       }),
     ),
   cancelBooking: protectedProcedure

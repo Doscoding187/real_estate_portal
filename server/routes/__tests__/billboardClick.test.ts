@@ -54,6 +54,38 @@ describe('GET /api/billboard/click/:campaignId', () => {
     expect(call.dayBucket).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
+  it('302s an internal destination to the server-built same-origin path', async () => {
+    mocks.getDeliverableCampaignById.mockResolvedValue({
+      deliverable: {
+        campaignId: 10,
+        ctaUrl: '/development/sandton-towers',
+        destinationKind: 'internal',
+      },
+      canonicalPlaceId: 'pl-place-01-aaaaaaaaaaaaaaaaaaaaaaaa',
+    });
+    await withServer(30, async base => {
+      const response = await get(`${base}/api/billboard/click/10?to=https://evil.example`);
+      expect(response.status).toBe(302);
+      expect(response.headers.get('location')).toBe('/development/sandton-towers');
+    });
+    expect(mocks.recordBillboardClick).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['//evil.example/x', '/\\evil.example', 'https://evil.example', 'javascript:alert(1)'])(
+    'refuses an internal destination that is not a same-origin path (%s)',
+    async target => {
+      mocks.getDeliverableCampaignById.mockResolvedValue({
+        deliverable: { campaignId: 10, ctaUrl: target, destinationKind: 'internal' },
+        canonicalPlaceId: 'pl-place-01-aaaaaaaaaaaaaaaaaaaaaaaa',
+      });
+      await withServer(30, async base => {
+        const response = await get(`${base}/api/billboard/click/10`);
+        expect(response.status).toBe(404);
+        expect(response.headers.get('location')).toBeNull();
+      });
+    },
+  );
+
   it('404s and records nothing when the campaign is no longer deliverable', async () => {
     mocks.getDeliverableCampaignById.mockResolvedValue({
       deliverable: null,

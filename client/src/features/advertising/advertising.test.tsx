@@ -15,9 +15,16 @@ const state = vi.hoisted(() => ({
   getAdvert: undefined as unknown,
   submitInput: undefined as unknown,
   cancelInput: undefined as unknown,
+  uploadInputs: [] as Array<{ kind: string }>,
+  destinationOptions: [] as unknown[],
+  imageSize: { width: 1600, height: 500 } as { width: number; height: number } | null,
 }));
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock('./imageSize', async importOriginal => ({
+  ...(await importOriginal<typeof import('./imageSize')>()),
+  readImageSize: async () => state.imageSize,
+}));
 vi.mock('@/lib/trpc', () => ({
   trpc: {
     useUtils: () => ({
@@ -62,7 +69,18 @@ vi.mock('@/lib/trpc', () => ({
             },
           }),
         },
-        uploadImage: { useMutation: () => ({ mutateAsync: vi.fn(), isPending: false }) },
+        uploadImage: {
+          useMutation: () => ({
+            isPending: false,
+            mutateAsync: async (input: { kind: string }) => {
+              state.uploadInputs.push(input);
+              return { key: `properties/billboard/${input.kind}-key.png` };
+            },
+          }),
+        },
+        destinationOptions: {
+          useQuery: () => ({ data: state.destinationOptions, isLoading: false }),
+        },
         submitCreative: {
           useMutation: () => ({
             isPending: false,
@@ -160,6 +178,9 @@ beforeEach(() => {
   state.getAdvert = undefined;
   state.submitInput = undefined;
   state.cancelInput = undefined;
+  state.uploadInputs = [];
+  state.destinationOptions = [];
+  state.imageSize = { width: 1600, height: 500 };
   window.history.pushState({}, '', '/agent/advertising');
 });
 
@@ -552,39 +573,136 @@ describe('advert detail', () => {
 });
 
 describe('creative editor', () => {
-  it('shows the rejection reason and resubmits structured copy for review', () => {
+  const imageAdvert = (over: Record<string, unknown> = {}) => ({
+    id: 7,
+    advertiserName: 'Acme Realty',
+    creativeStatus: 'rejected',
+    creativeRejectionReason: 'Logo is unreadable',
+    creativeType: 'artwork',
+    creative: {
+      type: 'artwork',
+      imageKey: 'properties/billboard/old.png',
+      mobileImageKey: null,
+      altText: 'Acme towers at dusk',
+    },
+    ctaUrl: null,
+    destinationKind: 'internal',
+    destinationEntityType: 'development',
+    destinationEntityId: 4,
+    ...over,
+  });
+  const owner = { kind: 'developer' as const, ownerId: 3 };
+
+  it('offers only the image billboard, shows the rejection reason and resubmits with an internal page', () => {
+    state.destinationOptions = [
+      { entityType: 'development', entityId: 4, label: 'Sandton Towers', path: '/development/x' },
+    ];
     render(
-      <AdvertCreativeEditor
-        advert={{
-          id: 7,
-          advertiserName: 'Acme Realty',
-          creativeStatus: 'rejected',
-          creativeRejectionReason: 'Logo is unreadable',
-          creativeType: 'structured',
-          creative: { type: 'structured', headline: 'Old', body: 'Old copy', ctaLabel: 'Go' },
-          ctaUrl: 'https://acme.example/old',
-        }}
-        placeName="Sandton"
-      />,
+      <AdvertCreativeEditor advert={imageAdvert()} placeName="Sandton" ownerContext={owner} />,
     );
     expect(screen.getByTestId('creative-rejected-reason')).toHaveTextContent('Logo is unreadable');
-    fireEvent.change(screen.getByLabelText('Headline (70 max)'), {
-      target: { value: 'Sandton specialists' },
-    });
-    expect(screen.getByTestId('advert-preview-7-disclosure')).toHaveTextContent('Sponsored');
-    expect(screen.getByTestId('advert-preview-7-disclosure')).toHaveTextContent('by Acme Realty');
+    // No structured/text option is offered to advertisers.
+    expect(screen.queryByLabelText('Headline (70 max)')).not.toBeInTheDocument();
+    expect(screen.queryByText(/structured/i)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Resubmit for review' }));
     expect(state.submitInput).toEqual({
       campaignId: 7,
-      ctaUrl: 'https://acme.example/old',
       creative: {
-        type: 'structured',
-        imageKey: null,
-        headline: 'Sandton specialists',
-        body: 'Old copy',
-        ctaLabel: 'Go',
+        type: 'artwork',
+        imageKey: 'properties/billboard/old.png',
+        mobileImageKey: null,
+        altText: 'Acme towers at dusk',
       },
+      destination: { kind: 'internal', entityType: 'development', entityId: 4 },
     });
+  });
+
+  it('submits an external https destination as a link, not a path', () => {
+    render(
+      <AdvertCreativeEditor
+        advert={imageAdvert({
+          destinationKind: 'external',
+          destinationEntityType: null,
+          destinationEntityId: null,
+          ctaUrl: 'https://acme.example/offer',
+        })}
+        placeName="Sandton"
+        ownerContext={owner}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Resubmit for review' }));
+    expect(state.submitInput).toMatchObject({ ctaUrl: 'https://acme.example/offer' });
+    expect(state.submitInput).not.toHaveProperty('destination');
+    fireEvent.change(screen.getByLabelText('Website address (https only)'), {
+      target: { value: 'http://insecure.example' },
+    });
+    expect(screen.getByRole('button', { name: 'Resubmit for review' })).toBeDisabled();
+  });
+
+  it('uploads the desktop and mobile images, warns when the ratio is off, and shows the safe area', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:preview');
+    URL.revokeObjectURL = vi.fn();
+    state.imageSize = { width: 1000, height: 1000 };
+    render(
+      <AdvertCreativeEditor
+        advert={{
+          id: 9,
+          advertiserName: 'Acme Realty',
+          creativeStatus: 'none',
+          creativeRejectionReason: null,
+        }}
+        placeName="Sandton"
+        ownerContext={owner}
+      />,
+    );
+    const png = new File(['x'], 'a.png', { type: 'image/png' });
+    fireEvent.change(screen.getByLabelText('Desktop image'), { target: { files: [png] } });
+    expect(await screen.findByTestId('desktop-image-warning')).toHaveTextContent(
+      'should be 1600 x 500 px (16:5)',
+    );
+    fireEvent.change(screen.getByLabelText('Mobile image'), { target: { files: [png] } });
+    expect(await screen.findByTestId('mobile-image-warning')).toHaveTextContent('1080 x 1350');
+    expect(state.uploadInputs.map(input => input.kind)).toEqual(['desktop', 'mobile']);
+    expect(await screen.findByTestId('safe-area-overlay')).toBeInTheDocument();
+    // The preview is inert and keeps the disclosure.
+    const preview = screen.getByTestId('advert-preview-9');
+    expect(preview.querySelector('[href]')).toBeNull();
+    expect(screen.getByTestId('advert-preview-9-disclosure')).toHaveTextContent('Sponsored');
+    expect(preview.querySelector('source')).toHaveAttribute('srcset', 'blob:preview');
+  });
+
+  it('shows the help panel with sizes, the Canva tip and the Sponsored reminder', () => {
+    render(
+      <AdvertCreativeEditor
+        advert={{
+          id: 9,
+          advertiserName: 'Acme Realty',
+          creativeStatus: 'none',
+          creativeRejectionReason: null,
+        }}
+        placeName="Sandton"
+        ownerContext={owner}
+      />,
+    );
+    const help = within(screen.getByTestId('billboard-help'));
+    expect(help.getByText(/1600 x 500 px \(16:5\)/)).toBeInTheDocument();
+    expect(help.getByText(/1080 x 1350 px \(4:5\)/)).toBeInTheDocument();
+    expect(help.getByText(/start from a custom size of 1600 x 500 px/)).toBeInTheDocument();
+    expect(help.getByText(/We add the "Sponsored" label/)).toBeInTheDocument();
+  });
+
+  it('warns when the linked page is no longer published, and notes a legacy text advert', () => {
+    render(
+      <AdvertCreativeEditor
+        advert={imageAdvert({ destinationUnpublished: true, creativeType: 'structured' })}
+        placeName="Sandton"
+        ownerContext={owner}
+      />,
+    );
+    expect(screen.getByTestId('destination-unpublished-warning')).toHaveTextContent(
+      'no longer published',
+    );
+    expect(screen.getByTestId('legacy-text-note')).toBeInTheDocument();
   });
 
   it('keeps submit disabled until the advert is complete', () => {
