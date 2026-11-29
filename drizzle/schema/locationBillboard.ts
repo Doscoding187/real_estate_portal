@@ -56,7 +56,16 @@ export const LOCATION_BILLBOARD_CAMPAIGN_STATUS_VALUES = [
   'cancelled',
 ] as const;
 
-export const LOCATION_BILLBOARD_CREATIVE_TYPE_VALUES = ['artwork', 'structured'] as const;
+export const LOCATION_BILLBOARD_DESTINATION_KIND_VALUES = ['external', 'internal'] as const;
+
+export const LOCATION_BILLBOARD_DESTINATION_ENTITY_TYPE_VALUES = [
+  'development',
+  'listing',
+  'agency_profile',
+  'agent_profile',
+] as const;
+
+export const LOCATION_BILLBOARD_CREATIVE_TYPE_VALUES =['artwork', 'structured'] as const;
 export const LOCATION_BILLBOARD_CREATIVE_STATUS_VALUES = [
   'none',
   'submitted',
@@ -165,6 +174,14 @@ export const locationBillboardCampaigns = mysqlTable(
     creativeReviewedAt: datetime('creative_reviewed_at', { mode: 'string' }),
     creativeRejectionReason: varchar('creative_rejection_reason', { length: 1000 }),
     ctaUrl: varchar('cta_url', { length: 2048 }),
+    destinationKind: mysqlEnum('destination_kind', LOCATION_BILLBOARD_DESTINATION_KIND_VALUES)
+      .default('external')
+      .notNull(),
+    destinationEntityType: mysqlEnum(
+      'destination_entity_type',
+      LOCATION_BILLBOARD_DESTINATION_ENTITY_TYPE_VALUES,
+    ),
+    destinationEntityId: int('destination_entity_id'),
     statusChangedByUserId: int('status_changed_by_user_id').references(() => users.id, {
       onDelete: 'restrict',
     }),
@@ -195,6 +212,12 @@ export const locationBillboardCampaigns = mysqlTable(
     check(
       'chk_lb_campaigns_creative_approved_reviewer',
       sql.raw("`creative_status` <> 'approved' OR `creative_reviewed_by_user_id` IS NOT NULL"),
+    ),
+    check(
+      'chk_lb_campaigns_destination',
+      sql.raw(
+        "(`destination_kind` = 'external' AND `destination_entity_type` IS NULL AND `destination_entity_id` IS NULL) OR (`destination_kind` = 'internal' AND `destination_entity_type` IS NOT NULL AND `destination_entity_id` IS NOT NULL AND `cta_url` IS NULL)",
+      ),
     ),
   ],
 );
