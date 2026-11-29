@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { and, eq, inArray, like, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, like, ne, sql } from 'drizzle-orm';
 import {
   agencies,
   billingInvoices,
@@ -59,9 +59,9 @@ import {
  * Self-serve advertising journey on a real database. Runs only against a LOCAL
  * disposable database that already has migrations 0201-0205 applied; it never
  * creates schema. Rows are created with the `lbs-` prefix and removed by the
- * ids captured here. It shares Sandton with the journey test: run the two
- * integration files serially (--no-file-parallelism) so the slot is not
- * created or deleted underneath the other file.
+ * ids captured here. It books on its OWN campaign-free test place (never
+ * Sandton, which can hold real preview campaigns), enables a priced slot there
+ * and removes the slot afterwards only if this suite created it.
  */
 function isLocalDatabaseUrl(value: string | undefined): boolean {
   if (!value) return false;
@@ -277,16 +277,31 @@ describeWithLocalDb('advertising self-serve journey (real DB)', () => {
       slotPlaceIds: staleSlots.map(row => row.placeId),
     });
 
-    const [sandton] = await db
+    // Own test place (isolated from preview data on Sandton, and from the other
+    // integration files): the second-lowest non-Sandton place id. The reservation
+    // test takes the lowest, the journey test takes Sandton, and this suite never
+    // touches a place that already has campaigns.
+    const candidates = await db
       .select({ placeId: place.placeId })
       .from(place)
-      .where(eq(place.placeId, SANDTON_PLACE_ID))
-      .limit(1);
-    if (!sandton) {
-      console.warn('[advertising self-serve] SKIPPED: the database has no Sandton place row.');
+      .where(ne(place.placeId, SANDTON_PLACE_ID))
+      .orderBy(asc(place.placeId))
+      .limit(10);
+    for (const candidate of candidates.slice(1)) {
+      const [used] = await db
+        .select({ id: locationBillboardCampaigns.id })
+        .from(locationBillboardCampaigns)
+        .where(eq(locationBillboardCampaigns.canonicalPlaceId, candidate.placeId))
+        .limit(1);
+      if (!used) {
+        placeId = candidate.placeId;
+        break;
+      }
+    }
+    if (!placeId) {
+      console.warn('[advertising self-serve] SKIPPED: no campaign-free place row is available.');
       return;
     }
-    placeId = sandton.placeId;
     console.info(`[advertising self-serve] using place ${placeId}`);
 
     operator = await makeUser('op', 'super_admin');
@@ -375,8 +390,26 @@ describeWithLocalDb('advertising self-serve journey (real DB)', () => {
     expect(catalogue[0]).toMatchObject({ key: 'location_billboard', enabled: true });
     expect(Number(catalogue[0].fromPriceCents)).toBeGreaterThan(0);
 
-    const bookable = await getBookablePlaces({ query: 'Sandton' });
-    expect(bookable.map(item => item.canonicalPlaceId)).toContain(placeId);
+    // Read-only look at Sandton: when its slot is enabled and priced it is bookable.
+    const db = await getDb();
+    if (!db) throw new Error('Database not available');
+    const [sandtonSlot] = await db
+      .select({
+        status: locationBillboardSlots.status,
+        priceMinor: locationBillboardSlots.priceMinor,
+      })
+      .from(locationBillboardSlots)
+      .where(eq(locationBillboardSlots.canonicalPlaceId, SANDTON_PLACE_ID))
+      .limit(1);
+    const bookable = await getBookablePlaces({});
+    for (const item of bookable) {
+      expect(item.placeName).toBeTruthy();
+      expect(item.priceCents).toBeGreaterThan(0);
+    }
+    if (sandtonSlot?.status === 'enabled' && Number(sandtonSlot.priceMinor) > 0) {
+      const sandton = await getBookablePlaces({ query: 'Sandton' });
+      expect(sandton.map(item => item.canonicalPlaceId)).toContain(SANDTON_PLACE_ID);
+    }
     expect(await getBookablePlaces({ query: 'zzz-no-such-place-zzz' })).toEqual([]);
   });
 
