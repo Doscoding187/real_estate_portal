@@ -853,7 +853,10 @@ describeWithLocalDb('advertising self-serve journey (real DB)', () => {
     if (!placeId || !campaignA) return ctx.skip();
     const db = await getDb();
     if (!db) throw new Error('Database not available');
-    const start = new Date(startOfToday + 330 * DAY_MS);
+    // Beyond every other window in this file: the operator campaign above runs
+    // [+300d, +330d) at UTC midnight, and a self-serve start is 00:00 SAST (2h
+    // earlier), so +330d would overlap its last two hours.
+    const start = new Date(startOfToday + 340 * DAY_MS);
     const booked = await bookAdvertising({
       user: ownerC.user,
       ownerContext: { kind: 'agency', ownerId: ownerC.agencyId },
