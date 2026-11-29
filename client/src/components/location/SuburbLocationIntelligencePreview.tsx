@@ -292,6 +292,7 @@ export function SuburbLocationIntelligencePreview({
       <section
         id="suburb-discovery-path"
         className="suburb-discovery-intent suburb-guide-rail"
+        data-hero={heroBillboard ? 'billboard' : undefined}
         aria-label="Choose a property journey"
       >
         <div className="suburb-discovery-intent__label">

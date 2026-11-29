@@ -1239,3 +1239,10 @@
     flex-basis: 86%;
   }
 }
+
+/* Billboard hero on phones: the intent card sits fully below the artwork, no overlap. */
+@media (max-width: 640px) {
+  .suburb-discovery-intent[data-hero="billboard"] {
+    margin-top: 16px;
+  }
+}

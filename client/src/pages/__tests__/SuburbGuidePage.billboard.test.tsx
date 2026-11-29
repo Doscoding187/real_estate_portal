@@ -118,6 +118,10 @@ describe('SuburbGuidePage billboard placement', () => {
     expect(hero.querySelectorAll('img')).toHaveLength(1);
     expect(container.querySelector('.suburb-discovery-hero')).toBeNull();
     expect(screen.getByRole('heading', { level: 1, name: 'Explore Linden' })).toBeTruthy();
+    expect(container.querySelector('#suburb-discovery-path')).toHaveAttribute(
+      'data-hero',
+      'billboard',
+    );
     // Rendered once, and before the market snapshot section.
     expect(container.querySelectorAll('[data-commercial-surface="sponsored"]')).toHaveLength(1);
     const snapshot = container.querySelector('#suburb-discovery-snapshot') as Node;
@@ -160,6 +164,7 @@ describe('SuburbGuidePage billboard placement', () => {
       <SuburbGuidePage place={resolved} indexable={false} fallback={<p>fallback</p>} />,
     );
     expect(container.querySelector('.suburb-discovery-hero')).not.toBeNull();
+    expect(container.querySelector('#suburb-discovery-path')).not.toHaveAttribute('data-hero');
     expect(container.querySelector('[data-commercial-surface="sponsored"]')).toBeNull();
     expect(container.querySelector('[data-testid="suburb-titleband"]')).toBeNull();
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
