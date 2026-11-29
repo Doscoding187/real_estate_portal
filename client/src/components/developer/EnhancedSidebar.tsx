@@ -18,7 +18,9 @@ import {
   FileEdit,
   FolderOpen,
   FileCheck2,
+  Signpost,
 } from 'lucide-react';
+import { DEVELOPER_ADVERTISING_HREF } from '@/features/advertising/advertisingNav';
 import { cn } from '@/lib/utils';
 import { trpc } from '@/lib/trpc';
 import { useLocation } from 'wouter';
@@ -93,6 +95,12 @@ const MENU_SECTIONS: MenuSection[] = [
         label: 'Analytics',
         icon: TrendingUp,
         path: '/developer/analytics',
+      },
+      {
+        id: 'advertising',
+        label: 'Advertising',
+        icon: Signpost,
+        path: DEVELOPER_ADVERTISING_HREF,
       },
     ],
   },

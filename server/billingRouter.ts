@@ -7,6 +7,7 @@ import {
   superAdminProcedure,
 } from './_core/trpc';
 import { getDb } from './db';
+import { withInvoiceDescriptions } from './services/billingInvoiceDescriptions';
 import {
   billableAccounts,
   billingInvoices,
@@ -332,11 +333,12 @@ export const billingRouter = {
     const agencyId = requireAgencyId(ctx);
     const billableAccountId = await getAgencyBillableAccountId(db, agencyId);
     if (!billableAccountId) return [];
-    return db
+    const rows = await db
       .select()
       .from(billingInvoices)
       .where(eq(billingInvoices.billableAccountId, billableAccountId))
       .orderBy(desc(billingInvoices.createdAt));
+    return withInvoiceDescriptions<any>(db, rows);
   }),
 
   payments: agencyAdminProcedure.query(async ({ ctx }) => {

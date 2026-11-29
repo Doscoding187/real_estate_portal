@@ -49,6 +49,7 @@ const ServicesReviewWorkspace = lazy(() => import('./ServicesReviewWorkspace'));
 const DistributionNetworkPage = lazy(() => import('./DistributionNetworkPage'));
 const SuperAdminPublisher = lazy(() => import('./publisher/SuperAdminPublisher'));
 const PublisherDevelopmentWizard = lazy(() => import('./publisher/PublisherDevelopmentWizard'));
+const BillboardsAdminPage = lazy(() => import('./BillboardsAdminPage'));
 const PlanEditor = lazy(() => import('./PlanEditor'));
 const PlatformSettings = lazy(() => import('./PlatformSettings'));
 const AuditLogs = lazy(() => import('./AuditLogs'));
@@ -169,6 +170,7 @@ const ROUTES = {
     path: '/admin/communications',
     render: () => <ComingSoonModule title="Communications" />,
   },
+  billboards: { path: '/admin/billboards', render: () => <BillboardsAdminPage /> },
   settings: { path: '/admin/settings', render: () => <PlatformSettings /> },
   system: { path: '/admin/system', render: () => <AuditLogs /> },
 } satisfies Record<string, AdminDashboardRoute>;
@@ -187,6 +189,7 @@ export const ADMIN_DASHBOARD_ROUTES: AdminDashboardRoute[] = [
   ROUTES.communications,
   ROUTES.settings,
   ROUTES.system,
+  ROUTES.billboards,
   ROUTES.developers,
   ROUTES.properties,
   ROUTES.revenue,
@@ -289,6 +292,8 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
         icon: Layers,
         launchHidden: true,
       },
+      // Reachable by URL (/admin/billboards); not in the launch sidebar set.
+      { label: 'Location Billboards', path: ROUTES.billboards.path, icon: Star, launchHidden: true },
       { label: 'Content Manager', path: ROUTES.content.path, icon: FileText, launchHidden: true },
       {
         label: 'Communications',

@@ -1,6 +1,9 @@
 import { useMemo, type ReactNode } from 'react';
 import { ListingNavbar } from '@/components/ListingNavbar';
 import { Footer } from '@/components/Footer';
+import { EnhancedNavbar } from '@/components/EnhancedNavbar';
+import { isHeroBillboard } from '@/components/location/LocationBillboard';
+import { useLocationBillboard } from '@/components/location/LocationBillboardSlot';
 import { MetaControl } from '@/components/seo/MetaControl';
 import { SuburbLocationIntelligencePreview } from '@/components/location/SuburbLocationIntelligencePreview';
 import { trpc, type RouterOutputs } from '@/lib/trpc';
@@ -94,6 +97,7 @@ export default function SuburbGuidePage({ place, indexable, fallback }: SuburbGu
     { retry: false, staleTime: 300_000 },
   );
   const guide = guideQuery.data;
+  const billboard = useLocationBillboard(place.placeId);
   const origin = typeof window === 'undefined' ? '' : window.location.origin;
 
   const faqs = useMemo(() => (guide ? buildFaqs(guide) : []), [guide]);
@@ -141,7 +145,7 @@ export default function SuburbGuidePage({ place, indexable, fallback }: SuburbGu
   };
 
   return (
-    <SuburbGuideShell>
+    <SuburbGuideShell billboardMode={isHeroBillboard(billboard)}>
       <MetaControl
         key="seo"
         title={placePageTitle(place.label)}
@@ -159,15 +163,26 @@ export default function SuburbGuidePage({ place, indexable, fallback }: SuburbGu
         buyEnabled={isHomepageHeroJourneyEnabled('buy')}
         rentEnabled={isHomepageHeroJourneyEnabled('rent')}
         developmentsEnabled={isHomepageHeroJourneyEnabled('developments')}
+        billboard={billboard}
       />
     </SuburbGuideShell>
   );
 }
 
-function SuburbGuideShell({ children }: { children: ReactNode }) {
+function SuburbGuideShell({
+  children,
+  billboardMode = false,
+}: {
+  children: ReactNode;
+  /** An artwork billboard is the hero: the public site navbar overlays it (desktop). */
+  billboardMode?: boolean;
+}) {
   return (
-    <div className="suburb-guide-page">
-      <ListingNavbar neutralSearch />
+    <div
+      className={`suburb-guide-page${billboardMode ? ' suburb-guide-page--billboard-hero' : ''}`}
+      data-testid="suburb-guide-page"
+    >
+      {billboardMode ? <EnhancedNavbar overlay /> : <ListingNavbar neutralSearch />}
       {children}
       <Footer />
     </div>

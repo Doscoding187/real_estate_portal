@@ -16,6 +16,7 @@ export type WorkspaceId =
   | 'reporting'
   | 'compliance'
   | 'billing'
+  | 'advertising'
   | 'settings'
   | 'help';
 

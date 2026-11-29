@@ -1,0 +1,211 @@
+/* Location billboard: a calm editorial card, not a banner.
+   Colours follow the suburb guide tokens (navy #14283d / #102c49, warm gold accent). */
+.location-billboard {
+  position: relative;
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #d7e0e8;
+  border-radius: 1.1rem;
+  background: #102c49;
+  box-shadow: 0 1.1rem 2.8rem rgb(16 44 73 / 14%);
+}
+
+.location-billboard--artwork {
+  background: #163b5e;
+}
+
+.location-billboard__artwork-link {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 5;
+}
+
+/* A mobile (4:5) image replaces the wide one on narrow screens. */
+@media (max-width: 640px) {
+  .location-billboard--has-mobile .location-billboard__artwork-link {
+    aspect-ratio: 4 / 5;
+  }
+}
+
+.location-billboard__artwork {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+/* Page hero: the designed image fills the banner, no shade and no text over it. */
+.location-billboard-hero {
+  position: relative;
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  background: #163b5e;
+}
+
+.location-billboard-hero__link {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 5;
+}
+
+.location-billboard-hero__link:focus-visible {
+  outline: 3px solid #f4ce8a;
+  outline-offset: -4px;
+}
+
+.location-billboard-hero__image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+@media (max-width: 640px) {
+  .location-billboard-hero--has-mobile .location-billboard-hero__link {
+    aspect-ratio: 4 / 5;
+  }
+}
+
+.location-billboard--structured {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(18rem, 0.85fr);
+  grid-template-areas: 'image copy';
+}
+
+/* No image: a single column with a readable measure and no empty image area. */
+.location-billboard--text-only {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'copy';
+}
+
+.location-billboard--text-only .location-billboard__copy {
+  max-width: 60ch;
+  padding: clamp(1.4rem, 3vw, 2.2rem) clamp(1.4rem, 4vw, 2.6rem);
+}
+
+.location-billboard--text-only .location-billboard__headline,
+.location-billboard--text-only .location-billboard__body {
+  max-width: 60ch;
+}
+
+.location-billboard__image-wrap {
+  grid-area: image;
+  min-width: 0;
+  aspect-ratio: 16 / 9;
+  background: #163b5e;
+}
+
+.location-billboard__image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.location-billboard__copy {
+  grid-area: copy;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding: clamp(1.4rem, 3vw, 2.4rem);
+  color: #fff;
+}
+
+.location-billboard__brand {
+  margin: 0 0 0.9rem;
+  color: #f4ce8a;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.location-billboard__headline {
+  max-width: 28rem;
+  margin: 0;
+  color: #fff;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(1.6rem, 2.6vw, 2.5rem);
+  font-weight: 500;
+  letter-spacing: -0.04em;
+  line-height: 1.06;
+  text-wrap: balance;
+}
+
+.location-billboard__body {
+  max-width: 30rem;
+  margin: 0.85rem 0 0;
+  color: #d4e0ec;
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
+
+.location-billboard__cta {
+  display: inline-flex;
+  min-height: 2.9rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  margin-top: 1.35rem;
+  padding: 0.72rem 1.1rem;
+  border-radius: 0.55rem;
+  background: #f4ce8a;
+  color: #31220b;
+  font-size: 0.84rem;
+  font-weight: 800;
+  text-decoration: none;
+  transition:
+    background-color 160ms ease,
+    transform 160ms ease;
+}
+
+.location-billboard__cta:hover {
+  transform: translateY(-1px);
+  background: #ffdfa8;
+}
+
+.location-billboard__cta:focus-visible,
+.location-billboard__artwork-link:focus-visible {
+  outline: 3px solid #f4ce8a;
+  outline-offset: 4px;
+}
+
+@media (max-width: 760px) {
+  .location-billboard {
+    border-radius: 0.85rem;
+  }
+
+  .location-billboard--structured {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'image'
+      'copy';
+  }
+
+  /* Text-only stays a single column with no image area (must follow the rule above). */
+  .location-billboard--structured.location-billboard--text-only {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'copy';
+  }
+
+  .location-billboard__copy {
+    padding: 1.4rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .location-billboard__cta {
+    transition: none;
+  }
+
+  .location-billboard__cta:hover {
+    transform: none;
+  }
+}

@@ -666,6 +666,7 @@ export default function SubscriptionManagementPage({
                                   row.agentUser?.email ||
                                   row.agency?.name ||
                                   row.developerOrganisation?.name ||
+                                  row.billboardAdvertiser?.businessName ||
                                   'Unknown account'}
                               </span>
                               <span className="text-xs text-slate-500">

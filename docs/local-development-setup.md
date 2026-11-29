@@ -432,7 +432,10 @@ mode 0600) instead of being lost; read the newest with
 `PARITY_LAUNCH_MODE=pilot` (default) emulates after pilot start (agent, agency
 and developer launch access honoured; payment still needs EFT proof plus admin
 approval) and `PARITY_LAUNCH_MODE=reactivation` keeps paid access off;
-`status` prints the mode for the next `start`. Both are dev-only: honoured only
+`status` prints the mode for the next `start`. `PARITY_BILLBOARD=1` (default 0)
+also enables the location billboard product: in pilot mode it is added to the
+launch keys, in reactivation mode it is enabled alone with Launch Access off.
+Both launch modes are dev-only: honoured only
 when `NODE_ENV` and `APP_ENV` are `development`, the database is the local
 `127.0.0.1:3307` service and the script's opt-in is set. They are inert in test
 and production, whose commercial policy and email rules are unchanged.

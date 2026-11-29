@@ -17,8 +17,10 @@ import {
   Megaphone,
   Settings,
   Share2,
+  Signpost,
   Users,
 } from 'lucide-react';
+import { AGENT_ADVERTISING_HREF } from '@/features/advertising/advertisingNav';
 
 type SidebarProps = {
   mode?: 'desktop' | 'sheet';
@@ -44,6 +46,7 @@ const GROW_LINKS = [
   { label: 'Earnings', href: '/agent/earnings', icon: DollarSign },
   { label: 'Distribution Network', href: '/distribution/partner/overview', icon: Share2 },
   { label: 'Marketing Hub', href: '/agent/marketing', icon: Megaphone },
+  { label: 'Advertising', href: AGENT_ADVERTISING_HREF, icon: Signpost },
 ] as const;
 
 const MANAGE_LINKS = [
@@ -221,7 +224,9 @@ function SidebarSection({
       </p>
       <div className="space-y-1">
         {items.map(item => {
-          const isActive = currentPath === item.href.split('?')[0];
+          const isActive =
+            currentPath === item.href.split('?')[0] ||
+            (item.href === AGENT_ADVERTISING_HREF && currentPath.startsWith(`${item.href}/`));
 
           return (
             <button

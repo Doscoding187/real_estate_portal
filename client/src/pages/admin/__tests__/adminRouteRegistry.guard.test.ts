@@ -96,6 +96,7 @@ describe('adminRouteRegistry', () => {
         'Inventory Boundary',
         'Content Manager',
         'Communications',
+        'Location Billboards',
       ].sort(),
     );
     for (const item of hidden) expect(routePaths.has(item.path)).toBe(true);

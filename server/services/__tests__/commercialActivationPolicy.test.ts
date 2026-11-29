@@ -21,6 +21,10 @@ import {
   getCommercialActivationOperatorStatus,
   initializeCommercialActivationPolicy,
   isCommercialActivationAvailable,
+  isAnyPaidMvpLaunchAccessActivationAvailable,
+  isLocationBillboardEnabled,
+  requirePaidMvpOwnerAdmission,
+  requirePaidMvpOwnerAdmissionForSettlement,
   resolveCommercialActivationConfiguration,
   requireCommercialActivation,
 } from '../commercialActivationPolicy';
@@ -328,6 +332,109 @@ describe('commercial activation containment', () => {
     });
     expect(getCommercialActivationStatus(production)).not.toHaveProperty('releaseId');
     expect(getCommercialActivationStatus(production)).not.toHaveProperty('approvalRef');
+  });
+
+  describe('location billboard activation in production', () => {
+    const base = {
+      NODE_ENV: 'production',
+      APP_ENV: 'production',
+      PAID_MVP_RELEASE_ID: 'paid-mvp-rc-1',
+      PAID_MVP_APPROVAL_REF: 'b16-approval-1',
+    };
+    const three = 'agent_launch_access,agency_launch_access,developer_launch_access';
+
+    it('is off by default with no environment', () => {
+      expect(isLocationBillboardEnabled({})).toBe(false);
+      expect(isLocationBillboardEnabled({ NODE_ENV: 'production' })).toBe(false);
+    });
+
+    it('accepts location_billboard alone and reports Launch Access disabled', () => {
+      const env = { ...base, PAID_MVP_ENABLED_PRODUCT_KEYS: 'location_billboard' };
+      expect(resolveCommercialActivationConfiguration(env)).toMatchObject({
+        mode: 'paid_mvp_release',
+        enabledProductKeys: [],
+        releaseId: 'paid-mvp-rc-1',
+      });
+      expect(isLocationBillboardEnabled(env)).toBe(true);
+      expect(isCommercialActivationAvailable(env)).toBe(false);
+      expect(isCommercialActivationAvailable(env, 'agent_launch_access')).toBe(false);
+      expect(isAnyPaidMvpLaunchAccessActivationAvailable(env)).toBe(false);
+      expect(() =>
+        requirePaidMvpOwnerAdmission('Invoice requests', { ownerType: 'agent', ownerId: 1 }, env),
+      ).toThrow(/./);
+      expect(() =>
+        requirePaidMvpOwnerAdmissionForSettlement({ ownerType: 'agent', ownerId: 1 }, env),
+      ).toThrow(/./);
+    });
+
+    it('reports locationBillboardEnabled in the public status, separate from Launch Access', () => {
+      expect(getCommercialActivationStatus({})).toMatchObject({ locationBillboardEnabled: false });
+      const env = { ...base, PAID_MVP_ENABLED_PRODUCT_KEYS: 'location_billboard' };
+      const status = getCommercialActivationStatus(env);
+      expect(status.locationBillboardEnabled).toBe(true);
+      expect(Object.values(status.productAvailability).every(value => value === false)).toBe(true);
+    });
+
+    it('accepts the three Launch Access keys with or without location_billboard', () => {
+      const without = { ...base, PAID_MVP_ENABLED_PRODUCT_KEYS: three };
+      const withBillboard = { ...base, PAID_MVP_ENABLED_PRODUCT_KEYS: `${three},location_billboard` };
+      expect(isLocationBillboardEnabled(without)).toBe(false);
+      expect(isLocationBillboardEnabled(withBillboard)).toBe(true);
+      expect(resolveCommercialActivationConfiguration(withBillboard).enabledProductKeys).toEqual([
+        'agent_launch_access',
+        'agency_launch_access',
+        'developer_launch_access',
+      ]);
+      expect(() =>
+        requirePaidMvpOwnerAdmission('x', { ownerType: 'agent', ownerId: 1 }, withBillboard),
+      ).not.toThrow();
+    });
+
+    it('still rejects subsets of Launch Access keys, with or without location_billboard', () => {
+      for (const list of [
+        'agent_launch_access',
+        'agent_launch_access,location_billboard',
+        'agent_launch_access,agency_launch_access,location_billboard',
+      ]) {
+        expect(() =>
+          resolveCommercialActivationConfiguration({ ...base, PAID_MVP_ENABLED_PRODUCT_KEYS: list }),
+        ).toThrow(/exactly the three/i);
+      }
+    });
+
+    it('still requires release id and approval ref when only location_billboard is listed', () => {
+      expect(() =>
+        resolveCommercialActivationConfiguration({
+          NODE_ENV: 'production',
+          APP_ENV: 'production',
+          PAID_MVP_ENABLED_PRODUCT_KEYS: 'location_billboard',
+          PAID_MVP_APPROVAL_REF: 'b16-approval-1',
+        }),
+      ).toThrow(/RELEASE_ID/);
+      expect(() =>
+        resolveCommercialActivationConfiguration({
+          NODE_ENV: 'production',
+          APP_ENV: 'production',
+          PAID_MVP_ENABLED_PRODUCT_KEYS: 'location_billboard',
+          PAID_MVP_RELEASE_ID: 'paid-mvp-rc-1',
+        }),
+      ).toThrow(/APPROVAL_REF/);
+      expect(
+        isLocationBillboardEnabled({ NODE_ENV: 'production', APP_ENV: 'production', PAID_MVP_ENABLED_PRODUCT_KEYS: 'location_billboard' }),
+      ).toBe(false);
+    });
+
+    it('refuses a Launch Access invoice request with billboard-only config', async () => {
+      vi.stubEnv('NODE_ENV', 'production');
+      vi.stubEnv('APP_ENV', 'production');
+      vi.stubEnv('PAID_MVP_ENABLED_PRODUCT_KEYS', 'location_billboard');
+      vi.stubEnv('PAID_MVP_RELEASE_ID', 'paid-mvp-rc-1');
+      vi.stubEnv('PAID_MVP_APPROVAL_REF', 'b16-approval-1');
+      initializeCommercialActivationPolicy();
+      await expect(
+        requestPaidLaunchAccessInvoice({ user: { id: 1, role: 'agent' } }),
+      ).rejects.toThrow(/preparation-only onboarding/);
+    });
   });
 
   it('rejects production subsets and missing release metadata', () => {

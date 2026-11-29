@@ -12,6 +12,12 @@ import {
   MapPin,
   TrendingUp,
 } from 'lucide-react';
+import {
+  LocationBillboard,
+  LocationBillboardHero,
+  isHeroBillboard,
+  type LocationBillboardCampaign,
+} from '@/components/location/LocationBillboard';
 import { LocationTrendingFeedSection } from '@/components/location/LocationTrendingFeedSection';
 import { NearbyAmenitiesMap } from '@/components/location/NearbyAmenitiesMap';
 import { SuburbAgencies } from '@/components/location/SuburbAgencies';
@@ -45,8 +51,6 @@ type PreviewIntent = 'explore' | 'buy' | 'rent' | 'invest' | 'developments';
 type MarketOptionKey = 'residential' | 'commercial' | 'land' | 'shared_living';
 
 type Props = {
-  /** Billboard-ready: when present it replaces the skyline image as the hero background. */
-  sponsor?: { imageUrl: string; href: string; alt: string };
   guide: PlaceGuide;
   heroImage?: { hero: string; heroPosition?: string };
   buyEnabled: boolean;
@@ -57,6 +61,11 @@ type Props = {
   developmentsHref?: string;
   faqs: Array<{ question: string; answer: string }>;
   searchLocation: LocationNode;
+  /**
+   * The deliverable billboard for this place. An artwork campaign becomes the hero banner;
+   * a structured (text) campaign renders as a card directly after the intent card.
+   */
+  billboard?: LocationBillboardCampaign | null;
 };
 
 const INTENT_OPTIONS: Array<{
@@ -104,7 +113,6 @@ function lastSegment(path: string | null | undefined) {
 }
 
 export function SuburbLocationIntelligencePreview({
-  sponsor,
   guide,
   heroImage,
   buyEnabled,
@@ -114,7 +122,10 @@ export function SuburbLocationIntelligencePreview({
   developmentsHref,
   faqs,
   searchLocation,
+  billboard,
 }: Props) {
+  const heroBillboard = isHeroBillboard(billboard) ? billboard : null;
+  const cardBillboard = billboard && !heroBillboard ? billboard : null;
   const { place, stats, neighbourhoods, nearbyMarkets } = guide;
   const suburbName = place.name;
   const canonicalPlaceId = place.id;
@@ -215,72 +226,78 @@ export function SuburbLocationIntelligencePreview({
           ]
         : [];
 
+  const breadcrumbNav = (
+    <nav
+      className={`${heroBillboard ? '' : 'suburb-guide-rail '}suburb-guide-breadcrumbs`}
+      aria-label="Breadcrumb"
+    >
+      <Link href="/">Home</Link>
+      <span aria-hidden="true">/</span>
+      {provinceName ? (
+        <>
+          <Link href={provinceHref}>{provinceName}</Link>
+          <span aria-hidden="true">/</span>
+        </>
+      ) : null}
+      {cityName && cityGuideHref ? (
+        <>
+          <Link href={cityGuideHref}>{cityName}</Link>
+          <span aria-hidden="true">/</span>
+        </>
+      ) : null}
+      <span aria-current="page">{suburbName}</span>
+    </nav>
+  );
+
   return (
     <>
-      <div className="suburb-guide-breadcrumb-wrap">
-        <nav className="suburb-guide-rail suburb-guide-breadcrumbs" aria-label="Breadcrumb">
-          <Link href="/">Home</Link>
-          <span aria-hidden="true">/</span>
-          {provinceName ? (
-            <>
-              <Link href={provinceHref}>{provinceName}</Link>
-              <span aria-hidden="true">/</span>
-            </>
-          ) : null}
-          {cityName && cityGuideHref ? (
-            <>
-              <Link href={cityGuideHref}>{cityName}</Link>
-              <span aria-hidden="true">/</span>
-            </>
-          ) : null}
-          <span aria-current="page">{suburbName}</span>
-        </nav>
-      </div>
+      {heroBillboard ? null : <div className="suburb-guide-breadcrumb-wrap">{breadcrumbNav}</div>}
 
-      <header className="suburb-discovery-hero">
-        {sponsor ? (
-          <a className="suburb-discovery-hero__bg-link" href={sponsor.href} rel="noopener">
-            <img src={sponsor.imageUrl} alt={sponsor.alt} fetchPriority="high" />
-          </a>
-        ) : heroImage ? (
-          <img
-            src={heroImage.hero}
-            alt=""
-            aria-hidden="true"
-            fetchPriority="high"
-            style={{ objectPosition: heroImage.heroPosition }}
-          />
-        ) : null}
-        <div className="suburb-discovery-hero__shade" />
-        <div className="suburb-guide-rail suburb-discovery-hero__content">
-          <div className="suburb-discovery-hero__topline">
-            <p className="suburb-guide-eyebrow">{regionLabel} · Location discovery</p>
+      {heroBillboard ? (
+        <LocationBillboardHero campaign={heroBillboard} />
+      ) : (
+        <header className="suburb-discovery-hero">
+          {heroImage ? (
+            <img
+              src={heroImage.hero}
+              alt=""
+              aria-hidden="true"
+              fetchPriority="high"
+              style={{ objectPosition: heroImage.heroPosition }}
+            />
+          ) : null}
+          <div className="suburb-discovery-hero__shade" />
+          <div className="suburb-guide-rail suburb-discovery-hero__content">
+            <div className="suburb-discovery-hero__topline">
+              <p className="suburb-guide-eyebrow">{regionLabel} · Location discovery</p>
+            </div>
+            <h1>{suburbGuideH1(suburbName)}</h1>
+            <p className="suburb-discovery-hero__intro">{suburbGuideIntro(suburbName)}</p>
+            <div className="suburb-discovery-hero__scope">
+              <span>
+                <MapPin size={15} aria-hidden="true" /> {suburbName} property results
+              </span>
+              <span>{[cityName, provinceName].filter(Boolean).join(', ')}</span>
+            </div>
+            <div className="suburb-discovery-hero__actions">
+              <a className="suburb-guide-hero__action" href="#suburb-discovery-path">
+                Choose a direction <ArrowRight size={16} aria-hidden="true" />
+              </a>
+              <a
+                className="suburb-guide-hero__action suburb-guide-hero__action--secondary"
+                href="#suburb-discovery-neighbourhoods"
+              >
+                Explore neighbourhoods
+              </a>
+            </div>
           </div>
-          <h1>{suburbGuideH1(suburbName)}</h1>
-          <p className="suburb-discovery-hero__intro">{suburbGuideIntro(suburbName)}</p>
-          <div className="suburb-discovery-hero__scope">
-            <span>
-              <MapPin size={15} aria-hidden="true" /> {suburbName} property results
-            </span>
-            <span>{[cityName, provinceName].filter(Boolean).join(', ')}</span>
-          </div>
-          <div className="suburb-discovery-hero__actions">
-            <a className="suburb-guide-hero__action" href="#suburb-discovery-path">
-              Choose a direction <ArrowRight size={16} aria-hidden="true" />
-            </a>
-            <a
-              className="suburb-guide-hero__action suburb-guide-hero__action--secondary"
-              href="#suburb-discovery-neighbourhoods"
-            >
-              Explore neighbourhoods
-            </a>
-          </div>
-        </div>
-      </header>
+        </header>
+      )}
 
       <section
         id="suburb-discovery-path"
         className="suburb-discovery-intent suburb-guide-rail"
+        data-hero={heroBillboard ? 'billboard' : undefined}
         aria-label="Choose a property journey"
       >
         <div className="suburb-discovery-intent__label">
@@ -309,6 +326,32 @@ export function SuburbLocationIntelligencePreview({
           })}
         </div>
       </section>
+
+      {heroBillboard ? (
+        <div
+          className="suburb-guide-rail suburb-discovery-titleband"
+          data-testid="suburb-titleband"
+        >
+          {breadcrumbNav}
+          <p className="suburb-guide-eyebrow suburb-guide-eyebrow--blue">
+            {regionLabel} · Location discovery
+          </p>
+          <h1>{suburbGuideH1(suburbName)}</h1>
+          <p className="suburb-discovery-titleband__intro">{suburbGuideIntro(suburbName)}</p>
+          <p className="suburb-discovery-titleband__scope">
+            <MapPin size={15} aria-hidden="true" /> {suburbName} property results
+            {[cityName, provinceName].filter(Boolean).length
+              ? ' · ' + [cityName, provinceName].filter(Boolean).join(', ')
+              : ''}
+          </p>
+        </div>
+      ) : null}
+
+      {cardBillboard ? (
+        <div className="suburb-guide-rail suburb-discovery-top-billboard">
+          <LocationBillboard campaign={cardBillboard} placeName={suburbName} />
+        </div>
+      ) : null}
 
       {intent !== 'explore' ? (
         <section

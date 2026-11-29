@@ -20,6 +20,7 @@ import { agentRouter } from './agentRouter';
 import { aiAgentRouter } from './routers/aiAgentRouter';
 import { videoRouter } from './videoRouter';
 import { billingRouter } from './billingRouter';
+import { locationBillboardRouter } from './locationBillboardRouter';
 import { locationRouter } from './locationRouter';
 import { placeAuthorityRouter } from './placeAuthorityRouter';
 import { googleMapsRouter } from './googleMapsRouter';
@@ -136,6 +137,7 @@ const appRouterConfig = {
   aiAgent: aiAgentRouter,
   video: videoRouter,
   billing: billingRouter,
+  locationBillboard: locationBillboardRouter,
   location: locationRouter,
   // Slice 3: internal executable Place Authority boundary. Not a public switch.
   placeAuthority: placeAuthorityRouter,

@@ -5,6 +5,12 @@
   color: #14283d;
 }
 
+/* Billboard hero: EnhancedNavbar is sticky in flow below 1280px and fixed over the image above,
+   so no top padding is needed at any width (the image starts directly under/behind the nav). */
+.suburb-guide-page.suburb-guide-page--billboard-hero {
+  padding-top: 0;
+}
+
 .suburb-guide-rail {
   width: min(100% - 2rem, 1240px);
   margin-inline: auto;

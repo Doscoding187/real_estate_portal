@@ -1297,3 +1297,80 @@
   font-size: var(--plds-nav-menu-body-size);
   line-height: 1.5;
 }
+
+/* ==========================================================================
+   Overlay variant (billboard hero): clear menu over the advertiser image.
+   Desktop only; below 1280px the normal solid navbar sits above the image.
+   Fixed (out of flow) so the hero starts at y=0; turns solid after a short scroll.
+   ========================================================================== */
+@media (min-width: 1280px) {
+  .public-navbar--overlay {
+    position: fixed;
+    inset: 0 0 auto 0;
+  }
+
+  .public-navbar--overlay[data-navbar-overlay='top'] {
+    border-bottom-color: transparent;
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+
+    /* Only the nav's own controls are clickable; the rest of the image goes to the advertiser. */
+    pointer-events: none;
+  }
+
+  .public-navbar--overlay[data-navbar-overlay='top'] .public-navbar__brand,
+  .public-navbar--overlay[data-navbar-overlay='top'] .public-navbar__desktop-nav,
+  .public-navbar--overlay[data-navbar-overlay='top'] .public-navbar__desktop-actions,
+  .public-navbar--overlay[data-navbar-overlay='top'] .public-navbar__mega-layer {
+    pointer-events: auto;
+  }
+
+  .public-navbar--overlay[data-navbar-overlay='top']::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto 0;
+    z-index: -1;
+    height: 120px;
+    background: linear-gradient(to bottom, rgb(0 0 0 / 45%), transparent);
+    pointer-events: none;
+  }
+
+  .public-navbar--overlay[data-navbar-overlay='top'] .public-navbar__brand,
+  .public-navbar--overlay[data-navbar-overlay='top'] .public-navbar__brand:hover,
+  .public-navbar--overlay[data-navbar-overlay='top'] .public-navbar__desktop-trigger,
+  .public-navbar--overlay[data-navbar-overlay='top'] .public-navbar__desktop-trigger:hover,
+  .public-navbar--overlay[data-navbar-overlay='top'] .public-navbar__desktop-trigger[data-open='true'],
+  .public-navbar--overlay[data-navbar-overlay='top'] .public-navbar__desktop-trigger[data-active='true'],
+  .public-navbar--overlay[data-navbar-overlay='top'] .public-navbar__action-link--secondary {
+    color: #fff;
+  }
+
+  .public-navbar--overlay[data-navbar-overlay='top'] .public-navbar__desktop-trigger:hover,
+  .public-navbar--overlay[data-navbar-overlay='top'] .public-navbar__desktop-trigger[data-open='true'] {
+    border-color: rgb(255 255 255 / 30%);
+    background: rgb(255 255 255 / 14%);
+  }
+
+  .public-navbar--overlay[data-navbar-overlay='top'] .public-navbar__action-link--secondary {
+    border-color: rgb(255 255 255 / 55%);
+  }
+
+  .public-navbar--overlay[data-navbar-overlay='top'] .public-navbar__action-link--secondary:hover {
+    background: rgb(255 255 255 / 14%);
+  }
+
+  .public-navbar--overlay[data-navbar-overlay='top'] .public-navbar__account-trigger {
+    border-color: rgb(255 255 255 / 55%);
+    background: transparent;
+    color: #fff;
+  }
+
+  .public-navbar--overlay[data-navbar-overlay='top'] .public-navbar__desktop-trigger:focus-visible,
+  .public-navbar--overlay[data-navbar-overlay='top'] .public-navbar__action-link:focus-visible,
+  .public-navbar--overlay[data-navbar-overlay='top'] .public-navbar__brand:focus-visible,
+  .public-navbar--overlay[data-navbar-overlay='top'] .public-navbar__account-trigger:focus-visible {
+    outline: 3px solid #fff;
+    outline-offset: 2px;
+  }
+}

@@ -18,6 +18,7 @@ import DeveloperPlans from '@/pages/DeveloperPlans';
 import DeveloperPublisherPage from '@/pages/DeveloperPublisherPage';
 import DevelopmentHome from '@/pages/developer/DevelopmentHome';
 import { HeldJourneyGate } from '@/pages/JourneyHeldPage';
+import { AdvertisingWorkspace } from '@/features/advertising/AdvertisingWorkspace';
 import { isPublicDeveloperProfilePath } from '@/lib/developerRouteBoundary';
 
 // Lazy load drafts page if needed, or import directly
@@ -214,6 +215,13 @@ export default function DeveloperRoutes() {
         <Route path="/developer/analytics" component={AnalyticsPanel} />
         <Route path="/developer/performance">
           <Redirect to="/developer/analytics" />
+        </Route>
+
+        <Route path="/developer/advertising">
+          <AdvertisingWorkspace kind="developer" />
+        </Route>
+        <Route path="/developer/advertising/:rest*">
+          <AdvertisingWorkspace kind="developer" />
         </Route>
 
         {/* Settings */}
