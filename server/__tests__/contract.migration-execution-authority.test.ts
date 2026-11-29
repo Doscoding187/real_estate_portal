@@ -580,9 +580,10 @@ describe('migration execution authority', () => {
       '0202_create_location_billboard_slots.sql',
       '0203_create_location_billboard_campaigns.sql',
       '0204_create_location_billboard_click_events.sql',
+      '0205_location_billboard_campaign_destination.sql',
     ]);
     expect(executionManifest.expectedHead).toBe(
-      '0204_create_location_billboard_click_events.sql',
+      '0205_location_billboard_campaign_destination.sql',
     );
     expect(archivedSqlFiles.length).toBeGreaterThan(0);
     expect(activeSqlFiles.some(file => file.includes('_archived'))).toBe(false);
