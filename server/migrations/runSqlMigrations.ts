@@ -855,11 +855,14 @@ export async function runSqlMigrations(options: SqlMigrationOptions = {}) {
   let lockEvidence: MigrationLockEvidence | null = null;
   let freshSessionEvidence: FreshEstablishmentSessionEvidence | null = null;
   try {
-    if (authority.context.credentialClass === 'read-only') {
-      // This is the first runner query; refuse before reading migration state or building a plan.
+    // Verify the selected schema before inspecting grants on a caller-supplied
+    // connection. This keeps even read-only preflight queries inside the
+    // authority-bound target.
+    await assertRunnerConnectionTarget(connection, authority);
+    if (authority.context.credentialRole === 'read-only') {
+      // Refuse before reading migration state or building a plan.
       await verifyReadOnlyDatabaseGrants(connection);
     }
-    await assertRunnerConnectionTarget(connection, authority);
     const initialState = await readDatabaseMigrationState(connection, manifest);
     const initialControlState = assertMigrationControlState({
       state: initialState,

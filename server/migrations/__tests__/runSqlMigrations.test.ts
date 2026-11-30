@@ -414,7 +414,7 @@ describe('disposable rehearsal release authority', () => {
 });
 
 describe('manifest migration planning and durable attempts', () => {
-  it('checks actual read-only account grants before reading migration state or planning', async () => {
+  it('checks the authorized target before inspecting read-only grants or migration state', async () => {
     const fixture = migrationFixture(false);
     const { authority, authorization } = protectedAuthorityFor('plan');
     const connection = new FakeMigrationConnection(authority.context.databaseName);
@@ -431,7 +431,10 @@ describe('manifest migration planning and durable attempts', () => {
       expectedNewHead: fixture.entries[0].filename,
       connectionFactory: async () => connection,
     })).rejects.toThrow('write-capable or unrecognized');
-    expect(connection.calls.map(call => call.statement)).toEqual(['SHOW GRANTS FOR CURRENT_USER']);
+    expect(connection.calls.map(call => call.statement)).toEqual([
+      'SELECT DATABASE() AS database_name',
+      'SHOW GRANTS FOR CURRENT_USER',
+    ]);
   });
 
   it('refuses an unsupported provider before opening a connection', async () => {

@@ -9,10 +9,8 @@ import {
 import type { GitWorktreeIdentity, ResolvedDatabaseAuthority } from './types';
 import {
   readWorktreeDatabaseProfile,
-  removeWorktreeDatabaseProfile,
   writeWorktreeDatabaseProfile,
 } from './worktreeProfile';
-import { readDatabaseCredentialUrl } from './credentialVault';
 
 export type WorktreeLifecycleEvidence = {
   operation: 'create' | 'dispose';
@@ -76,56 +74,6 @@ async function databaseExists(
   );
 }
 
-function quoteSqlString(value: string): string {
-  return `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
-}
-
-function applicationPassword(authority: ResolvedDatabaseAuthority): string {
-  const url = new URL(readDatabaseCredentialUrl(authority.credential));
-  const password = decodeURIComponent(url.password);
-  if (!password) {
-    throw new Error(
-      'Worktree lifecycle refused: the exact worktree application credential has no password.',
-    );
-  }
-  return password;
-}
-
-async function grantLocalApplicationOwnership(
-  connection: AuthoritySqlConnection,
-  databaseName: string,
-  authority: ResolvedDatabaseAuthority,
-): Promise<void> {
-  const result = await connection.execute(
-    "SELECT Host AS host_name FROM mysql.user WHERE User = 'listify_app' ORDER BY Host",
-  );
-  const existingHosts = new Set(
-    rowsFromResult(result)
-      .map(row => String(row.host_name ?? row.HOST_NAME ?? ''))
-      .filter(host => host === '127.0.0.1' || host === 'localhost'),
-  );
-  const password = quoteSqlString(applicationPassword(authority));
-  const hosts = ['127.0.0.1', 'localhost'] as const;
-  for (const host of hosts) {
-    if (!existingHosts.has(host)) {
-      await connection.execute(
-        `CREATE USER IF NOT EXISTS 'listify_app'@'${host}' IDENTIFIED BY ${password}`,
-      );
-    }
-  }
-  for (const host of hosts) {
-    await connection.execute(
-      `GRANT ALL PRIVILEGES ON \`${databaseName}\`.* TO 'listify_app'@'${host}'`,
-    );
-    // The canonical runner must disable GIPK on its own session before any DDL.
-    // This local-only account needs exactly that dynamic capability as well.
-    await connection.execute(
-      `GRANT SESSION_VARIABLES_ADMIN ON *.* TO 'listify_app'@'${host}'`,
-    );
-  }
-  await connection.execute('FLUSH PRIVILEGES');
-}
-
 export async function createOwnedWorktreeDatabase(input: {
   authority: ResolvedDatabaseAuthority;
   decision: AuthorizedDatabaseOperation;
@@ -153,15 +101,9 @@ export async function createOwnedWorktreeDatabase(input: {
       await connection.execute(`CREATE DATABASE \`${authority.context.databaseName}\``);
       created = true;
     }
-    try {
-      await grantLocalApplicationOwnership(connection, authority.context.databaseName, authority);
-    } catch (error) {
-      if (created) {
-        await connection.execute(`DROP DATABASE \`${authority.context.databaseName}\``);
-        created = false;
-      }
-      throw error;
-    }
+    // Database creation no longer creates or grants the shared listify_app
+    // identity. Per-target roles are provisioned through the separate,
+    // source-bound identity lifecycle after a reviewed role plan.
     writeWorktreeDatabaseProfile(identity, {}, input.profileRoot);
     return {
       operation: 'create',
@@ -178,7 +120,6 @@ export async function disposeOwnedWorktreeDatabase(input: {
   authority: ResolvedDatabaseAuthority;
   decision: AuthorizedDatabaseOperation;
   profileRoot?: string;
-  connectAdmin?: typeof createLocalLifecycleAdminConnection;
 }): Promise<WorktreeLifecycleEvidence> {
   const { authority, decision } = input;
   assertAuthorizedDatabaseOperation(authority, decision, ['database-dispose']);
@@ -188,24 +129,7 @@ export async function disposeOwnedWorktreeDatabase(input: {
   if (!profile) {
     throw new Error('Worktree lifecycle refused: exact ownership profile is absent.');
   }
-  const connection = await (input.connectAdmin ?? createLocalLifecycleAdminConnection)(
-    authority,
-    decision,
+  throw new Error(
+    'Worktree disposal refused: target-specific account, grant, live-connection, and secret-reference inventory must be reviewed first; this path has no account-removal authority.',
   );
-  try {
-    const exists = await databaseExists(connection, authority.context.databaseName);
-    if (exists) {
-      await connection.execute(`DROP DATABASE \`${authority.context.databaseName}\``);
-    }
-    removeWorktreeDatabaseProfile(identity, input.profileRoot);
-    return {
-      operation: 'dispose',
-      targetFingerprintHash: authority.context.targetFingerprintHash,
-      databaseName: authority.context.databaseName,
-      ownershipKey: authority.context.worktree.ownershipKey,
-      changed: exists,
-    };
-  } finally {
-    await connection.end();
-  }
 }

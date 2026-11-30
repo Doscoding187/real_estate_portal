@@ -159,6 +159,7 @@ describe('database final closure residual executor authority', () => {
 
     expect(probeFiles).toEqual([
       'server/_core/databaseAuthority/' + 'b08AzureInspectionIdentity.ts',
+      'server/_core/databaseAuthority/' + 'localWorktreeAccountInventory.ts',
       'server/services/' + 'runtimeSchemaCapabilities.ts',
     ]);
   });

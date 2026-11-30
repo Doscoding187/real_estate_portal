@@ -67,7 +67,7 @@ afterEach(() => {
 });
 
 describe('owned disposable worktree lifecycle', () => {
-  it('creates and disposes only with exact ownership and destructive acknowledgement', async () => {
+  it('creates without shared-account grants and refuses disposal before account inventory', async () => {
     const gitIdentity = identity();
     const profileRoot = join(gitIdentity.worktreePath, 'profiles');
     const connection = new LifecycleConnection();
@@ -88,10 +88,8 @@ describe('owned disposable worktree lifecycle', () => {
     });
     expect(created).toMatchObject({ operation: 'create', changed: true });
     expect(connection.schemas).toContain(gitIdentity.expectedWorktreeDatabase);
-    expect(connection.statements.filter(statement => statement.startsWith('GRANT SESSION_VARIABLES_ADMIN'))).toEqual([
-      "GRANT SESSION_VARIABLES_ADMIN ON *.* TO 'listify_app'@'127.0.0.1'",
-      "GRANT SESSION_VARIABLES_ADMIN ON *.* TO 'listify_app'@'localhost'",
-    ]);
+    expect(connection.statements.some(statement => /^(?:GRANT|CREATE USER).*listify_app/i.test(statement))).toBe(false);
+    expect(connection.statements.some(statement => /SESSION_VARIABLES_ADMIN|ALL PRIVILEGES/i.test(statement))).toBe(false);
 
     const disposeAuthority = resolveDatabaseAuthority({
       operation: 'database-dispose',
@@ -108,14 +106,12 @@ describe('owned disposable worktree lifecycle', () => {
       root: process.cwd(),
       acknowledgement: expectedDatabaseAcknowledgement(disposeAuthority.context),
     });
-    const disposed = await disposeOwnedWorktreeDatabase({
+    await expect(disposeOwnedWorktreeDatabase({
       authority: disposeAuthority,
       decision: disposeDecision,
       profileRoot,
-      connectAdmin: async () => connection,
-    });
-    expect(disposed).toMatchObject({ operation: 'dispose', changed: true });
-    expect(connection.schemas).not.toContain(gitIdentity.expectedWorktreeDatabase);
+    })).rejects.toThrow('target-specific account, grant, live-connection, and secret-reference inventory');
+    expect(connection.schemas).toContain(gitIdentity.expectedWorktreeDatabase);
   });
 
   it('binds create and dispose to authentic decisions for the exact lifecycle action', async () => {
@@ -203,14 +199,14 @@ describe('owned disposable worktree lifecycle', () => {
     expect(rejectedFactoryCalls).toBe(0);
     expect(readWorktreeDatabaseProfile(gitIdentity, profileRoot)).not.toBeNull();
 
-    const disposed = await disposeOwnedWorktreeDatabase({
+    await expect(disposeOwnedWorktreeDatabase({
       authority: disposeAuthority,
       decision: disposeDecision,
       profileRoot,
-      connectAdmin: async () => connection,
-    });
-    expect(disposed).toMatchObject({ operation: 'dispose', changed: true });
-    expect(readWorktreeDatabaseProfile(gitIdentity, profileRoot)).toBeNull();
+    })).rejects.toThrow('target-specific account, grant, live-connection, and secret-reference inventory');
+    expect(connection.statements.some(statement => statement.startsWith('DROP DATABASE'))).toBe(false);
+    expect(connection.schemas).toContain(gitIdentity.expectedWorktreeDatabase);
+    expect(readWorktreeDatabaseProfile(gitIdentity, profileRoot)).not.toBeNull();
   });
 
   it('refuses another worktree database and an unprofiled pre-existing database', async () => {
