@@ -210,13 +210,13 @@ describe('local operation role resolution', () => {
     const profileRoot = join(identity.repositoryRoot, 'profiles');
     const localCredentialRoot = join(identity.repositoryRoot, 'role-files');
     const targetUrl = `mysql://listify_app:legacy-shared-secret@127.0.0.1:3307/${identity.expectedWorktreeDatabase}`;
-    const resolve = (operation: 'runtime-connect' | 'migration-plan' | 'migration-apply') =>
+    const resolve = (operation: 'runtime-connect' | 'migration-plan' | 'migration-apply' | 'reference-seed' | 'foundation-seed' | 'demo-seed' | 'scenario-seed') =>
       resolveDatabaseAuthority({
         operation,
         cwd: identity.worktreePath,
         gitIdentity: identity,
         explicitDatabaseUrl: targetUrl,
-        credentialClass: operation === 'runtime-connect' ? 'runtime' : operation === 'migration-plan' ? 'read-only' : 'migration',
+        credentialClass: operation === 'runtime-connect' || operation.endsWith('-seed') ? 'runtime' : operation === 'migration-plan' ? 'read-only' : 'migration',
         processEnv: { NODE_ENV: 'development', APP_ENV: 'development' },
         profileRoot,
         localCredentialRoot,
@@ -239,6 +239,9 @@ describe('local operation role resolution', () => {
     expect(missingCredentialError).not.toContain('legacy-shared-secret');
     expect(resolve('migration-plan').context.credentialRole).toBe('read-only');
     expect(resolve('migration-apply').context.credentialRole).toBe('migration');
+    for (const operation of ['reference-seed', 'foundation-seed', 'demo-seed', 'scenario-seed'] as const) {
+      expect(resolve(operation).context.credentialRole).toBe('runtime');
+    }
   });
 
   it('removes inherited shared role URLs from local children and keeps isolated CI role URLs intact', () => {
@@ -350,6 +353,9 @@ describe('source-bound role and disposal plans', () => {
     expect(() => assertLocalAccountInventoryReadStatement(
       'SELECT User AS account_name, Host AS account_host FROM mysql.user ORDER BY User, Host',
     )).not.toThrow();
+    expect(() => assertLocalAccountInventoryReadStatement(
+      'SELECT User AS account_name, Host AS account_host FROM mysql.proxies_priv',
+    )).not.toThrow();
     expect(() => assertLocalAccountInventoryReadStatement("SHOW GRANTS FOR 'plrt_a123'@'127.0.0.1'")).not.toThrow();
     for (const statement of [
       'CREATE USER test IDENTIFIED BY RANDOM PASSWORD',
@@ -377,15 +383,24 @@ describe('source-bound role and disposal plans', () => {
     });
     expect(plan.migration.dataTransformations).toHaveLength(16);
     expect(plan.migration.destructiveActions.some(action => action.action === 'drop-table')).toBe(true);
-    expect(plan.migration.schemaPrivileges).toEqual(['ALTER', 'CREATE', 'DROP', 'INDEX', 'INSERT', 'REFERENCES', 'SELECT']);
+    expect(plan.migration.schemaPrivileges).toEqual([]);
     expect(plan.migration.privileges).toEqual(['ALTER', 'CREATE', 'DELETE', 'DROP', 'INDEX', 'INSERT', 'REFERENCES', 'SELECT', 'UPDATE']);
-    expect(plan.migration.tablePrivileges).toContainEqual({ table: 'favorites', privileges: ['CREATE', 'DELETE'] });
-    expect(plan.migration.tablePrivileges).toContainEqual({ table: 'recently_viewed', privileges: ['CREATE', 'DELETE'] });
-    expect(plan.migration.tablePrivileges).toContainEqual({ table: 'sql_migration_history', privileges: ['CREATE', 'UPDATE'] });
-    expect(plan.migration.tablePrivileges).toContainEqual({ table: 'sql_migration_attempts', privileges: ['CREATE', 'UPDATE'] });
-    expect(plan.migration.statements[0]).toContain(
-      `ON \`${target.databaseName.replace(/_/g, '\\_')}\`.*`,
-    );
+    expect(plan.migration.tablePrivileges.find(item => item.table === 'favorites')).toMatchObject({
+      table: 'favorites', privileges: expect.arrayContaining(['CREATE', 'DELETE', 'SELECT']),
+    });
+    expect(plan.migration.tablePrivileges.find(item => item.table === 'recently_viewed')).toMatchObject({
+      table: 'recently_viewed', privileges: expect.arrayContaining(['CREATE', 'DELETE', 'SELECT']),
+    });
+    expect(plan.migration.tablePrivileges.find(item => item.table === 'sql_migration_history')).toMatchObject({
+      table: 'sql_migration_history', privileges: expect.arrayContaining(['CREATE', 'INSERT', 'SELECT', 'UPDATE']),
+    });
+    expect(plan.migration.tablePrivileges.find(item => item.table === 'sql_migration_attempts')).toMatchObject({
+      table: 'sql_migration_attempts', privileges: expect.arrayContaining(['CREATE', 'INSERT', 'SELECT', 'UPDATE']),
+    });
+    expect(plan.migration.statements).toHaveLength(plan.migration.tablePrivileges.length);
+    expect(plan.migration.statements.every(statement =>
+      /^GRANT .+ ON `[^`]+`\.`[a-z0-9_]+` TO /.test(statement),
+    )).toBe(true);
     expect(plan.migration.grantPhase).toBe('before-migrations');
     expect(plan.readOnly.grantPhase).toBe('before-migrations');
     expect(plan.readOnly.statements).toEqual([
@@ -417,7 +432,8 @@ describe('source-bound role and disposal plans', () => {
       target, profileVerified: true, schemaExists: true,
       accountInventoryComplete: true, grantInventoryComplete: true, orphanGrantCount: 0,
       processInventoryComplete: true, unknownConsumerPresent: false, credentialInventoryComplete: true,
-      roleMembershipPresent: false, legacySharedGrantPresent: false, unknownGrantPresent: false,
+      roleMembershipPresent: false, proxyRelationshipPresent: false,
+      legacySharedGrantPresent: false, unknownGrantPresent: false,
       accounts: (['runtime', 'migration', 'read-only'] as const).map(role => ({
         accountName: plan.accounts[role], host: '127.0.0.1',
         grants: ['GRANT USAGE ON *.*', ...(role === 'runtime' ? plan.runtime.statements : role === 'migration' ? plan.migration.statements : plan.readOnly.statements)],
@@ -479,6 +495,7 @@ describe('source-bound role and disposal plans', () => {
         ]];
         if (statement.includes('FROM mysql.db')) return [[]];
         if (statement.includes('mysql.global_grants')) return [[]];
+        if (statement.includes('mysql.proxies_priv')) return [[]];
         if (statement.includes('information_schema.PROCESSLIST')) return [[]];
         if (statement.includes('mysql.role_edges')) return [[]];
         if (statement.includes('mysql.default_roles')) return [[]];
@@ -547,6 +564,7 @@ describe('source-bound role and disposal plans', () => {
         if (statement.includes('FROM mysql.user')) return [accountRows];
         if (statement.includes('FROM mysql.db')) return [[]];
         if (statement.includes('mysql.global_grants')) return [[]];
+        if (statement.includes('mysql.proxies_priv')) return [[]];
         if (statement.includes('information_schema.PROCESSLIST')) return [[{
           account_name: 'unclassified_client', database_name: databaseName,
         }]];
@@ -594,6 +612,9 @@ describe('source-bound role and disposal plans', () => {
           account_name: 'orphaned_user', account_host: '127.0.0.1', database_name: databaseName,
         }]];
         if (statement.includes('mysql.global_grants')) return [[]];
+        if (statement.includes('mysql.proxies_priv')) return [[{
+          account_name: 'orphaned_proxy', account_host: '127.0.0.1',
+        }]];
         if (statement.includes('information_schema.PROCESSLIST')) return [[]];
         if (statement.includes('mysql.role_edges')) return [[]];
         if (statement.includes('mysql.default_roles')) return [[]];
@@ -610,7 +631,8 @@ describe('source-bound role and disposal plans', () => {
       credentialRoot: join(identity.repositoryRoot, 'credentials'),
     });
     const disposal = buildLocalWorktreeAccountDisposalPlan({ plan, inventory });
-    expect(inventory.orphanGrantCount).toBe(1);
+    expect(inventory.orphanGrantCount).toBe(2);
+    expect(inventory.proxyRelationshipPresent).toBe(true);
     expect(disposal.blocked).toBe(true);
     expect(disposal.blockers.join(' ')).toContain('orphan privilege-table rows');
     expect(disposal.statements).toEqual([]);

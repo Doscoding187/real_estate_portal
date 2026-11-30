@@ -18,7 +18,6 @@ const EXPECTED_MODEL_DIGEST = '4bf6f12700b27b86b5b38119223be245681a3c4ff1c1c1ecc
 const EXPECTED_MIGRATION_HEAD = '0200_services_provider_credentials.sql';
 const EXPECTED_MIGRATION_COUNT = 201;
 const EXPECTED_0197_MODEL_DIGEST = '869f441f3131b0f1bf4b56d416d049292bb48204918f8172d3699625c3208da7';
-const MIGRATION_SCHEMA_PRIVILEGES = ['ALTER', 'CREATE', 'DROP', 'INDEX', 'INSERT', 'REFERENCES', 'SELECT'] as const;
 const READ_ONLY_MIGRATION_TABLES = ['sql_migration_history', 'sql_migration_attempts'] as const;
 const GRANT_SOURCE_FILES = [
   'server/_core/databaseAuthority/isolatedCiCredentials.ts',
@@ -136,7 +135,7 @@ function migrationTable(value: string, filename: string): string {
   return parts[0];
 }
 
-function updateTargets(statement: string, filename: string): string[] {
+function updateTables(statement: string, filename: string): { targets: string[]; referenced: string[] } {
   const setIndex = statement.search(/\bSET\b/i);
   if (setIndex < 0) throw new Error(`Migration privilege analysis refused: UPDATE without SET in ${filename}.`);
   const header = statement.slice(0, setIndex);
@@ -166,7 +165,48 @@ function updateTargets(statement: string, filename: string): string[] {
     if (!table) throw new Error(`Migration privilege analysis refused: UPDATE assignment target is unknown in ${filename}.`);
     targets.add(table);
   }
-  return [...targets];
+  return { targets: [...targets], referenced: [...new Set(aliasToTable.values())] };
+}
+
+function addTablePrivileges(
+  tablePrivileges: Map<string, Set<string>>,
+  tableToken: string,
+  privileges: readonly string[],
+  filename: string,
+): string {
+  const table = migrationTable(tableToken, filename);
+  const grants = tablePrivileges.get(table) ?? new Set<string>();
+  // MySQL requires CREATE to grant table privileges for a table that does not
+  // exist yet. The full migration plan is granted before the first migration.
+  grants.add('CREATE');
+  for (const privilege of privileges) grants.add(privilege);
+  tablePrivileges.set(table, grants);
+  return table;
+}
+
+function addReferencedTablePrivileges(
+  statement: string,
+  filename: string,
+  tablePrivileges: Map<string, Set<string>>,
+): void {
+  const references = /\bREFERENCES\s+(`?[a-zA-Z0-9_]+`?)/gi;
+  let match: RegExpExecArray | null;
+  while ((match = references.exec(statement)) !== null) {
+    addTablePrivileges(tablePrivileges, match[1], ['REFERENCES'], filename);
+  }
+}
+
+function statementReadTables(statement: string, filename: string): string[] {
+  const output = new Set<string>();
+  const references = /\b(?:FROM|JOIN)\s+(`?[a-zA-Z0-9_]+`?)/gi;
+  let match: RegExpExecArray | null;
+  while ((match = references.exec(statement)) !== null) {
+    output.add(migrationTable(match[1], filename));
+  }
+  if (/\b(?:FROM|JOIN)\s*\(/i.test(statement) && output.size === 0) {
+    throw new Error(`Migration privilege analysis refused: derived-table source scope is unknown in ${filename}.`);
+  }
+  return [...output];
 }
 
 function addMigrationStatementPrivileges(
@@ -176,63 +216,66 @@ function addMigrationStatementPrivileges(
   tablePrivileges: Map<string, Set<string>>,
 ): readonly string[] | undefined {
   const sql = statement.trim();
-  const addTablePrivilege = (table: string, privilege: string) => {
-    const grants = tablePrivileges.get(table) ?? new Set<string>();
-    grants.add(privilege);
-    tablePrivileges.set(table, grants);
-  };
-  if (/^CREATE\s+TABLE\b/i.test(sql)) {
-    schemaPrivileges.add('CREATE');
-    if (/\bREFERENCES\b/i.test(sql)) schemaPrivileges.add('REFERENCES');
+  const createTable = sql.match(/^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(`?[a-zA-Z0-9_]+`?)/i);
+  if (createTable) {
+    addTablePrivileges(tablePrivileges, createTable[1], [], filename);
+    addReferencedTablePrivileges(sql, filename, tablePrivileges);
     return;
   }
   if (/^CREATE\s+(?:UNIQUE\s+)?INDEX\b/i.test(sql)) {
-    schemaPrivileges.add('INDEX');
+    const indexTable = sql.match(/\bON\s+(`?[a-zA-Z0-9_]+`?)\s*\(/i);
+    if (!indexTable) throw new Error(`Migration privilege analysis refused: index target is unknown in ${filename}.`);
+    addTablePrivileges(tablePrivileges, indexTable[1], ['INDEX'], filename);
     return;
   }
-  if (/^ALTER\s+TABLE\b/i.test(sql)) {
-    schemaPrivileges.add('ALTER');
-    schemaPrivileges.add('CREATE');
-    schemaPrivileges.add('INSERT');
-    if (/\b(?:ADD|DROP|RENAME)\s+(?:UNIQUE\s+)?(?:KEY|INDEX)\b/i.test(sql)) schemaPrivileges.add('INDEX');
-    if (/\bDROP\s+PARTITION\b/i.test(sql)) schemaPrivileges.add('DROP');
-    if (/\bREFERENCES\b/i.test(sql)) schemaPrivileges.add('REFERENCES');
-    return;
-  }
-  if (/^DROP\s+TABLE\b/i.test(sql)) {
-    schemaPrivileges.add('DROP');
-    return;
-  }
-  const insert = sql.match(/^(?:INSERT\s+(?:IGNORE\s+)?INTO|REPLACE\s+INTO)\s+(`?[a-zA-Z0-9_]+`?)/i);
-  if (insert) {
-    const table = migrationTable(insert[1], filename);
-    schemaPrivileges.add('SELECT');
-    schemaPrivileges.add('INSERT');
-    const updateTargets = [table];
-    if (/\bON\s+DUPLICATE\s+KEY\s+UPDATE\b/i.test(sql)) {
-      addTablePrivilege(table, 'UPDATE');
+  const alterTable = sql.match(/^ALTER\s+TABLE\s+(`?[a-zA-Z0-9_]+`?)/i);
+  if (alterTable) {
+    const table = addTablePrivileges(tablePrivileges, alterTable[1], ['ALTER', 'INSERT'], filename);
+    if (/\b(?:ADD|DROP|RENAME)\s+(?:(?:UNIQUE|FULLTEXT|SPATIAL)\s+)?(?:KEY|INDEX)\b|\b(?:ADD|DROP)\s+PRIMARY\s+KEY\b|\bADD\s+(?:CONSTRAINT\s+[`a-zA-Z0-9_]+\s+)?FOREIGN\s+KEY\b/i.test(sql)) {
+      addTablePrivileges(tablePrivileges, table, ['INDEX'], filename);
     }
-    return updateTargets;
+    if (/\bDROP\s+PARTITION\b/i.test(sql)) addTablePrivileges(tablePrivileges, table, ['DROP'], filename);
+    const rename = sql.match(/\bRENAME\s+TO\s+(`?[a-zA-Z0-9_]+`?)/i);
+    if (rename) {
+      addTablePrivileges(tablePrivileges, table, ['DROP'], filename);
+      addTablePrivileges(tablePrivileges, rename[1], ['ALTER', 'INSERT'], filename);
+    }
+    addReferencedTablePrivileges(sql, filename, tablePrivileges);
+    return;
+  }
+  const dropTables = sql.match(/^DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?(.+)$/i);
+  if (dropTables) {
+    const names = dropTables[1].split(',').map(item => item.trim());
+    for (const name of names) {
+      const table = name.match(/^(`?[a-zA-Z0-9_]+`?)(?:\s+(?:RESTRICT|CASCADE))?$/i);
+      if (!table) throw new Error(`Migration privilege analysis refused: DROP TABLE target is unknown in ${filename}.`);
+      addTablePrivileges(tablePrivileges, table[1], ['DROP'], filename);
+    }
+    return;
+  }
+  const insert = sql.match(/^(INSERT\s+(?:(?:LOW_PRIORITY|DELAYED|HIGH_PRIORITY)\s+)*(?:IGNORE\s+)?INTO|REPLACE\s+(?:LOW_PRIORITY\s+)?INTO)\s+(`?[a-zA-Z0-9_]+`?)/i);
+  if (insert) {
+    const table = addTablePrivileges(tablePrivileges, insert[2], ['INSERT'], filename);
+    const isReplace = /^REPLACE\b/i.test(sql);
+    if (isReplace) addTablePrivileges(tablePrivileges, table, ['DELETE'], filename);
+    if (/\bON\s+DUPLICATE\s+KEY\s+UPDATE\b/i.test(sql)) {
+      addTablePrivileges(tablePrivileges, table, ['UPDATE', 'SELECT'], filename);
+    }
+    const reads = statementReadTables(sql, filename);
+    for (const source of reads) addTablePrivileges(tablePrivileges, source, ['SELECT'], filename);
+    return [table];
   }
   if (/^UPDATE\b/i.test(sql)) {
-    schemaPrivileges.add('SELECT');
-    const targets = updateTargets(sql, filename);
-    for (const table of targets) {
-      // MySQL permits grants on tables that do not exist yet only when the
-      // table-level grant includes CREATE. The migration role already has
-      // schema-scoped CREATE; this table entry exists so its data privilege
-      // can be prepared before the migration creates the table.
-      addTablePrivilege(table, 'CREATE');
-      addTablePrivilege(table, 'UPDATE');
-    }
-    return targets;
+    const updated = updateTables(sql, filename);
+    for (const table of updated.targets) addTablePrivileges(tablePrivileges, table, ['UPDATE', 'SELECT'], filename);
+    for (const table of updated.referenced) addTablePrivileges(tablePrivileges, table, ['SELECT'], filename);
+    for (const table of statementReadTables(sql, filename)) addTablePrivileges(tablePrivileges, table, ['SELECT'], filename);
+    return updated.targets;
   }
   const deletion = sql.match(/^DELETE\s+(?:LOW_PRIORITY\s+)?(?:QUICK\s+)?(?:IGNORE\s+)?FROM\s+(`?[a-zA-Z0-9_]+`?)/i);
   if (deletion) {
-    const table = migrationTable(deletion[1], filename);
-    schemaPrivileges.add('SELECT');
-    addTablePrivilege(table, 'CREATE');
-    addTablePrivilege(table, 'DELETE');
+    const table = addTablePrivileges(tablePrivileges, deletion[1], ['DELETE', 'SELECT'], filename);
+    for (const source of statementReadTables(sql, filename)) addTablePrivileges(tablePrivileges, source, ['SELECT'], filename);
     return [table];
   }
   throw new Error(`Migration privilege analysis refused: unsupported statement in ${filename}.`);
@@ -249,7 +292,7 @@ function analyzeMigrations(root: string) {
   ) {
     throw new Error('Local account plan refused: migration manifest differs from the reviewed 0200 lineage.');
   }
-  const schemaPrivileges = new Set<string>(MIGRATION_SCHEMA_PRIVILEGES);
+  const schemaPrivileges = new Set<string>();
   const tablePrivileges = new Map<string, Set<string>>();
   const statementCounts: Record<string, number> = {};
   const boundMigrations: { filename: string; checksum: string }[] = [];
@@ -332,6 +375,8 @@ function analyzeMigrations(root: string) {
     // with the table grant so MySQL accepts the grant before those tables
     // exist; the migration role already has schema-scoped CREATE.
     privileges.add('CREATE');
+    privileges.add('SELECT');
+    privileges.add('INSERT');
     privileges.add('UPDATE');
     tablePrivileges.set(table, privileges);
   }
@@ -452,7 +497,9 @@ export function buildLocalWorktreeAccountPlan(input: {
   const runtimeGrantDigest = grantStatementsDigest(runtimeStatements);
 
   const migrationStatements = [
-    renderGrant(manifest.schemaPrivileges, `${quotedGrantSchemaIdentifier(target.databaseName)}.*`, accounts.migration),
+    ...(manifest.schemaPrivileges.length > 0
+      ? [renderGrant(manifest.schemaPrivileges, `${quotedGrantSchemaIdentifier(target.databaseName)}.*`, accounts.migration)]
+      : []),
     ...manifest.tablePrivileges.map(item => renderGrant(
       item.privileges,
       `${quotedIdentifier(target.databaseName)}.${quotedIdentifier(item.table)}`,
@@ -516,7 +563,10 @@ export function buildLocalWorktreeAccountPlan(input: {
       tablePrivileges: manifest.tablePrivileges,
       statementCounts: manifest.statementCounts,
       statementCount: manifest.statementCount,
-      migrationDmlTableCount: manifest.tablePrivileges.length,
+      migrationDmlTableCount: new Set([
+        ...manifest.dataTransformations.flatMap(item => item.targetTables),
+        ...READ_ONLY_MIGRATION_TABLES,
+      ]).size,
       dataTransformations: manifest.dataTransformations,
       destructiveActions: manifest.destructiveActions,
       runnerSourceDigest: manifest.runnerSourceDigest,
@@ -544,6 +594,7 @@ export type LocalWorktreeAccountInventory = {
   unknownConsumerPresent: boolean;
   credentialInventoryComplete: boolean;
   roleMembershipPresent: boolean;
+  proxyRelationshipPresent: boolean | undefined;
   accounts: readonly {
     accountName: string;
     host: string;
@@ -587,6 +638,7 @@ export function buildLocalWorktreeAccountDisposalPlan(input: {
   if (!inventory.processInventoryComplete) blockers.push('live connection inventory is incomplete');
   if (inventory.unknownConsumerPresent) blockers.push('an unaccounted consumer has a live connection to the target');
   if (!inventory.credentialInventoryComplete) blockers.push('local credential references are incomplete');
+  if (inventory.proxyRelationshipPresent) blockers.push('MySQL proxy identity relationships require separate review');
   if (inventory.legacySharedGrantPresent) blockers.push('legacy shared identity still has a grant on this target');
   if (inventory.unknownGrantPresent) blockers.push('unrecognized account or grant exists for this target');
 

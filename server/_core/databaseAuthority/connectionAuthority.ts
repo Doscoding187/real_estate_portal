@@ -229,6 +229,7 @@ const LOCAL_ACCOUNT_INVENTORY_READS = new Set([
   'SELECT User AS account_name, Host AS account_host FROM mysql.user ORDER BY User, Host',
   'SELECT User AS account_name, Host AS account_host, Db AS database_name FROM mysql.db UNION ALL SELECT User AS account_name, Host AS account_host, Db AS database_name FROM mysql.tables_priv UNION ALL SELECT User AS account_name, Host AS account_host, Db AS database_name FROM mysql.columns_priv UNION ALL SELECT User AS account_name, Host AS account_host, Db AS database_name FROM mysql.procs_priv',
   'SELECT USER AS account_name, HOST AS account_host FROM mysql.global_grants',
+  'SELECT User AS account_name, Host AS account_host FROM mysql.proxies_priv',
   'SELECT USER AS account_name, HOST AS client_host, DB AS database_name FROM information_schema.PROCESSLIST',
   'SELECT FROM_USER AS role_name, FROM_HOST AS role_host, TO_USER AS member_name, TO_HOST AS member_host FROM mysql.role_edges',
   'SELECT HOST AS account_host, USER AS account_name, DEFAULT_ROLE_HOST AS role_host, DEFAULT_ROLE_USER AS role_name FROM mysql.default_roles',

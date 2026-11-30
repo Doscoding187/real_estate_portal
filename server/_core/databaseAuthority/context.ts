@@ -122,10 +122,10 @@ const LOCAL_ROLE_OPERATIONS: Readonly<Partial<Record<DatabaseOperation, LocalWor
   'readiness': 'read-only',
   'diagnostics': 'read-only',
   'migration-apply': 'migration',
-  'reference-seed': 'migration',
-  'foundation-seed': 'migration',
-  'demo-seed': 'migration',
-  'scenario-seed': 'migration',
+  'reference-seed': 'runtime',
+  'foundation-seed': 'runtime',
+  'demo-seed': 'runtime',
+  'scenario-seed': 'runtime',
   'test-fixture': 'migration',
 };
 

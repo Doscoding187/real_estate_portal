@@ -119,6 +119,7 @@ export async function inspectLocalWorktreeAccountInventory(input: {
     unknownConsumerPresent: false,
     credentialInventoryComplete: false,
     roleMembershipPresent: false,
+    proxyRelationshipPresent: undefined,
     accounts: [],
     legacySharedGrantPresent: false,
     unknownGrantPresent: false,
@@ -127,6 +128,7 @@ export async function inspectLocalWorktreeAccountInventory(input: {
   let schemaExists = false;
   let accountRows: AccountRow[] = [];
   let processRows: Array<Record<string, unknown>> = [];
+  let proxyRows: Array<Record<string, unknown>> = [];
   let roleMembershipPresent = false;
   let orphanGrantCount = 0;
   try {
@@ -157,6 +159,12 @@ export async function inspectLocalWorktreeAccountInventory(input: {
     orphanGrantCount += orphanGlobalGrants.filter(row =>
       !knownAccounts.has(`${String(row.account_name ?? row.USER ?? '')}\0${String(row.account_host ?? row.HOST ?? '')}`),
     ).length;
+    proxyRows = rowsFromResult(await connection.execute(
+      'SELECT User AS account_name, Host AS account_host FROM mysql.proxies_priv',
+    ));
+    orphanGrantCount += proxyRows.filter(row =>
+      !knownAccounts.has(`${String(row.account_name ?? row.User ?? '')}\0${String(row.account_host ?? row.Host ?? '')}`),
+    ).length;
     processRows = rowsFromResult(await connection.execute(
       'SELECT USER AS account_name, HOST AS client_host, DB AS database_name FROM information_schema.PROCESSLIST',
     ));
@@ -172,7 +180,9 @@ export async function inspectLocalWorktreeAccountInventory(input: {
 
   let grantInventoryComplete = true;
   let credentialInventoryComplete = true;
-  let unknownGrantPresent = roleMembershipPresent || orphanGrantCount > 0;
+  // PROXY grants delegate authentication identity at server scope. Inventory
+  // reports any such relationship and blocks disposal pending separate review.
+  let unknownGrantPresent = roleMembershipPresent || orphanGrantCount > 0 || proxyRows.length > 0;
   let legacySharedGrantPresent = false;
   const accounts: LocalWorktreeAccountInventory['accounts'][number][] = [];
   const credentialRoot = input.credentialRoot;
@@ -267,6 +277,7 @@ export async function inspectLocalWorktreeAccountInventory(input: {
     unknownConsumerPresent,
     credentialInventoryComplete,
     roleMembershipPresent,
+    proxyRelationshipPresent: proxyRows.length > 0,
     accounts,
     legacySharedGrantPresent,
     unknownGrantPresent,
