@@ -623,9 +623,15 @@ export function databaseAuthorityChildEnvironment(
       migration: readActiveLocalWorktreeCredentialUrl(binding, 'migration', options.localCredentialRoot),
     };
   })();
+  // CI's target handle is credential-free; pass the role selected for this operation.
+  const childDatabaseUrl =
+    localFixtureRoleUrls?.runtime ??
+    (isIsolatedCi
+      ? readDatabaseCredentialUrl(authority.credential)
+      : readDatabaseCredentialUrl(authority.targetCredential));
   return {
     ...safeBase,
-    DATABASE_URL: localFixtureRoleUrls?.runtime ?? readDatabaseCredentialUrl(authority.targetCredential),
+    DATABASE_URL: childDatabaseUrl,
     ...(localFixtureRoleUrls
       ? { DATABASE_MIGRATION_URL: localFixtureRoleUrls.migration }
       : authority.context.credentialSource === 'protected-migration-url'

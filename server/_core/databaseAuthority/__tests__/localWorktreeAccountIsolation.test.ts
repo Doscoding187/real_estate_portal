@@ -18,6 +18,7 @@ import { databaseAuthorityChildEnvironment, resolveDatabaseAuthority } from '../
 import { assertLocalAccountInventoryReadStatement } from '../connectionAuthority';
 import { inspectLocalWorktreeAccountInventory } from '../localWorktreeAccountInventory';
 import { readDatabaseCredentialUrl } from '../credentialVault';
+import { ISOLATED_CI_ROLE_USERS } from '../isolatedCiCredentials';
 import {
   activateLocalWorktreeCredentialVersion,
   deriveLocalWorktreeAccountName,
@@ -279,7 +280,23 @@ describe('local operation role resolution', () => {
       processEnv: ciProcessEnv,
     });
     expect(ci.context.credentialSource).toBe('isolated-ci-role-url');
-    expect(databaseAuthorityChildEnvironment(ci, ciProcessEnv).DATABASE_RUNTIME_URL).toContain('app-secret');
+    const ciChild = databaseAuthorityChildEnvironment(ci, ciProcessEnv);
+    expect(ciChild.DATABASE_URL).toBe(ciProcessEnv.DATABASE_RUNTIME_URL);
+    expect(ciChild.DATABASE_RUNTIME_URL).toBe(ciProcessEnv.DATABASE_RUNTIME_URL);
+
+    const ciFixture = resolveDatabaseAuthority({
+      operation: 'test-fixture',
+      cwd: ciIdentity.worktreePath,
+      gitIdentity: ciIdentity,
+      explicitDatabaseUrl: 'mysql://listify_ci_app:app-secret@127.0.0.1:3306/listify_test',
+      processEnv: ciProcessEnv,
+    });
+    const ciFixtureChild = databaseAuthorityChildEnvironment(ciFixture, ciProcessEnv);
+    const fixtureUrl = new URL(ciFixtureChild.DATABASE_URL!);
+    expect(fixtureUrl.username).toBe(ISOLATED_CI_ROLE_USERS.migration);
+    expect(fixtureUrl.password).toBe('migration-secret');
+    expect(fixtureUrl.pathname).toBe('/listify_test');
+    expect(ciFixtureChild.DATABASE_RUNTIME_URL).toBe(ciProcessEnv.DATABASE_RUNTIME_URL);
   });
 
   it('gives the local Authority test runner distinct runtime and migration identities', () => {
