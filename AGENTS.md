@@ -28,6 +28,14 @@ that its associated worktree is clean or task-owned.
 Read-only investigation may use the current worktree. This rule applies when
 creating a change intended for review, commit, or pull request.
 
+## Validation before push
+
+For source changes intended for a pull request, follow
+`docs/development/pr-validation-before-push.md`. A focused test passing does
+not establish that repository-wide CI checks pass. Run the applicable CI
+static checks before pushing, report the exact commands and results, and name
+any checks that were skipped.
+
 ## Agent capability governance
 
 For work that adds, changes, evaluates, or integrates agent skills, agent
