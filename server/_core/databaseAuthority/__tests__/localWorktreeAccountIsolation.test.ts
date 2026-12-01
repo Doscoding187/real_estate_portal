@@ -63,7 +63,7 @@ function binding(overrides: Partial<LocalWorktreeCredentialBinding> = {}): Local
   };
 }
 
-function fixtureIdentity(name = 'listify-account-isolation') {
+function fixtureIdentity(name = 'listify-account-isolation', branch = 'infra/database-authority-test') {
   const root = mkdtempSync(join(tmpdir(), `${name}-`));
   roots.push(root);
   const common = join(root, '.git-common');
@@ -74,9 +74,9 @@ function fixtureIdentity(name = 'listify-account-isolation') {
     repositoryRoot: worktree,
     gitCommonDirectory: common,
     worktreePath: worktree,
-    branch: 'infra/database-authority-test',
+    branch,
     head: 'a'.repeat(40),
-    originMainHead: 'b'.repeat(40),
+    originMainHead: branch === 'main' ? 'a'.repeat(40) : 'b'.repeat(40),
     upstream: 'origin/main',
     registered: true,
     clean: true,
@@ -261,6 +261,65 @@ describe('local operation role resolution', () => {
     for (const operation of ['reference-seed', 'foundation-seed', 'demo-seed', 'scenario-seed'] as const) {
       expect(resolve(operation).context.credentialRole).toBe('runtime');
     }
+  });
+
+  it('allows clean main read-only inspection only through its exact dedicated role credential', () => {
+    const identity = fixtureIdentity('listify-clean-main-readonly', 'main');
+    const credentialRoot = join(identity.repositoryRoot, 'private-role-files');
+    const targetFingerprint = 'mysql://127.0.0.1:3307/listify_local';
+    const target = binding({
+      ownershipKey: identity.ownershipKey,
+      worktreePath: identity.worktreePath,
+      gitCommonDirectoryFingerprint: identity.gitCommonDirectoryFingerprint,
+      databaseName: 'listify_local',
+      targetFingerprint,
+      targetFingerprintHash: sha256(targetFingerprint),
+    });
+    const metadata = storeProvisionedLocalWorktreeCredential(
+      target,
+      'read-only',
+      1,
+      'dedicated-read-only-test-password',
+      credentialRoot,
+    );
+    activateLocalWorktreeCredentialVersion(target, 'read-only', 1, {
+      currentUser: `${metadata.accountName}@127.0.0.1`,
+      selectedDatabase: 'listify_local',
+      grantPlanDigest: '7'.repeat(64),
+      observedGrantDigest: '7'.repeat(64),
+    }, credentialRoot);
+
+    const authority = resolveDatabaseAuthority({
+      operation: 'read-only-connect',
+      cwd: identity.worktreePath,
+      gitIdentity: identity,
+      explicitDatabaseUrl: 'mysql://listify_app:legacy-shared-secret@127.0.0.1:3307/listify_local',
+      processEnv: { NODE_ENV: 'development', APP_ENV: 'development' },
+      localCredentialRoot: credentialRoot,
+    });
+    expect(authority.context.targetClass).toBe('clean-main-local');
+    expect(authority.context.credentialRole).toBe('read-only');
+    expect(authority.context.credentialSource).toBe('local-worktree-role-file');
+    expect(new URL(readDatabaseCredentialUrl(authority.credential)).username).toBe(metadata.accountName);
+    expect(readDatabaseCredentialUrl(authority.credential)).not.toContain('legacy-shared-secret');
+    expect(readDatabaseCredentialUrl(authority.targetCredential)).toBe(targetFingerprint);
+    expect(() => authorizeDatabaseOperation(authority, { root: process.cwd() })).not.toThrow();
+
+    expect(() => storeProvisionedLocalWorktreeCredential(
+      target,
+      'runtime',
+      1,
+      'runtime-password-must-not-store',
+      credentialRoot,
+    )).toThrow('only a dedicated read-only identity');
+    expect(() => resolveDatabaseAuthority({
+      operation: 'runtime-connect',
+      cwd: identity.worktreePath,
+      gitIdentity: identity,
+      explicitDatabaseUrl: targetFingerprint,
+      processEnv: { NODE_ENV: 'development', APP_ENV: 'development' },
+      localCredentialRoot: credentialRoot,
+    })).toThrow('clean-main-local permits only its dedicated read-only identity');
   });
 
   it('removes inherited shared role URLs from local children and keeps isolated CI role URLs intact', () => {
@@ -452,10 +511,11 @@ describe('source-bound role and disposal plans', () => {
     expect(plan.planDigest).toMatch(/^[a-f0-9]{64}$/);
     expect(plan.provisioning.executionAuthority).toBe('none');
     expect(plan.provisioning.applicationOrder).toEqual([
-      'create-three-target-specific-accounts',
+      'create-target-specific-migration-and-read-only-accounts',
       'apply-migration-and-read-only-grants',
       'generate-read-only-migration-plan',
       'apply-migrations-through-0200_services_provider_credentials.sql',
+      'create-target-specific-runtime-account',
       'apply-runtime-table-grants',
     ]);
   });

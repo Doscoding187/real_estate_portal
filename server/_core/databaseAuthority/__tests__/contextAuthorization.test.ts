@@ -701,7 +701,7 @@ describe('immutable resolved database context and operation authorization', () =
       gitIdentity: identity,
       explicitDatabaseUrl: 'mysql://user:secret@127.0.0.1:3307/listify_local',
       processEnv: { NODE_ENV: 'development', APP_ENV: 'development' },
-    })).toThrow('the shared listify_local target has no worktree-owned identity');
+    })).toThrow('clean-main-local permits only its dedicated read-only identity');
   });
 
   it('authorizes an explicitly declared repository-owned CI test target without exposing credentials', () => {

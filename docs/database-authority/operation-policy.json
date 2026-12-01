@@ -255,6 +255,14 @@
       "acknowledgement": "none",
       "evidence": "read-only-account-grant-process-and-secret-reference-inventory"
     },
+    "database-identity-provision": {
+      "allowedTargetClasses": ["disposable-worktree"],
+      "credentialClasses": ["lifecycle-admin"],
+      "ownership": "exact-local-owner",
+      "approval": "none",
+      "acknowledgement": "exact-target",
+      "evidence": "digest-bound-local-role-provisioning-and-verification"
+    },
     "database-dispose": {
       "allowedTargetClasses": ["disposable-worktree", "disposable-test"],
       "credentialClasses": ["lifecycle-admin"],

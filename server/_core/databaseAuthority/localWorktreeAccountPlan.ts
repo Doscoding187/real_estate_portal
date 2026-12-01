@@ -533,10 +533,11 @@ export function buildLocalWorktreeAccountPlan(input: {
     provisioning: {
       createUserStatements,
       applicationOrder: Object.freeze([
-        'create-three-target-specific-accounts',
+        'create-target-specific-migration-and-read-only-accounts',
         'apply-migration-and-read-only-grants',
         'generate-read-only-migration-plan',
         `apply-migrations-through-${manifest.manifest.document.expectedHead}`,
+        'create-target-specific-runtime-account',
         'apply-runtime-table-grants',
       ]),
       executionAuthority: 'none' as const,
@@ -603,6 +604,8 @@ export type LocalWorktreeAccountInventory = {
     referencedOwnershipKeys: readonly string[];
     credentialVersion?: number;
     activeCredential?: boolean;
+    rolePlanDigest?: string;
+    grantPlanDigest?: string;
   }[];
   legacySharedGrantPresent: boolean;
   unknownGrantPresent: boolean;
@@ -658,6 +661,10 @@ export function buildLocalWorktreeAccountDisposalPlan(input: {
       blockers.push(`account ${account.accountName} has no matching reviewed role plan`);
       continue;
     }
+    if (
+      (account.rolePlanDigest !== undefined && account.rolePlanDigest !== plan.planDigest) ||
+      (account.grantPlanDigest !== undefined && account.grantPlanDigest !== grantDigestForRole(plan, role))
+    ) blockers.push(`account ${account.accountName} credential plan digest differs from the reviewed role plan`);
     const expectedStatements = [
       'GRANT USAGE ON *.*',
       ...(role === 'runtime' ? plan.runtime.statements : role === 'migration' ? plan.migration.statements : plan.readOnly.statements),
@@ -682,6 +689,10 @@ export function buildLocalWorktreeAccountDisposalPlan(input: {
     executionAuthority: 'none' as const,
   };
   return Object.freeze({ ...binding, planDigest: sha256(binding) });
+}
+
+function grantDigestForRole(plan: LocalWorktreeAccountPlan, role: LocalWorktreeCredentialRole): string {
+  return role === 'runtime' ? plan.runtime.grantDigest : role === 'migration' ? plan.migration.grantDigest : plan.readOnly.grantDigest;
 }
 
 export function canonicalGrantStatement(statement: string): string {

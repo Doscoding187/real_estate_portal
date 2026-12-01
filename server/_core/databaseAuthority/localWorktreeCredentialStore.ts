@@ -31,7 +31,9 @@ export type LocalWorktreeCredentialBinding = {
 };
 
 type LocalWorktreeCredentialRecord = LocalWorktreeCredentialBinding & {
-  recordVersion: 1;
+  recordVersion: 1 | 2;
+  rolePlanDigest?: string;
+  grantPlanDigest?: string;
   role: LocalWorktreeCredentialRole;
   accountName: string;
   accountHost: '127.0.0.1';
@@ -42,6 +44,8 @@ type LocalWorktreeCredentialRecord = LocalWorktreeCredentialBinding & {
 
 type ActiveCredentialPointer = {
   pointerVersion: 1;
+  rolePlanDigest?: string;
+  grantPlanDigest?: string;
   role: LocalWorktreeCredentialRole;
   credentialVersion: number;
   accountName: string;
@@ -56,6 +60,8 @@ export type LocalCredentialMetadata = {
   accountName: string;
   active: boolean;
   targetFingerprintHash: string;
+  rolePlanDigest?: string;
+  grantPlanDigest?: string;
 };
 
 export type LocalCredentialAccountReference = {
@@ -64,6 +70,8 @@ export type LocalCredentialAccountReference = {
   role: LocalWorktreeCredentialRole;
   version: number;
   active: boolean;
+  rolePlanDigest?: string;
+  grantPlanDigest?: string;
 };
 
 const ROLE_PREFIX: Record<LocalWorktreeCredentialRole, string> = {
@@ -74,7 +82,7 @@ const ROLE_PREFIX: Record<LocalWorktreeCredentialRole, string> = {
 
 const SHA256 = /^[a-f0-9]{64}$/;
 const OWNERSHIP_KEY = /^[a-f0-9]{24}$/;
-const DATABASE_NAME = /^(?:listify_wt_[a-z0-9_]+_[a-f0-9]{12}|listify_test_[a-f0-9]{12})$/;
+const DATABASE_NAME = /^(?:listify_wt_[a-z0-9_]+_[a-f0-9]{12}|listify_test_[a-f0-9]{12}|listify_local)$/;
 
 function sha256(value: string): string {
   return createHash('sha256').update(value).digest('hex');
@@ -111,6 +119,9 @@ export function deriveLocalWorktreeAccountName(
   assertBinding(binding);
   if (!LOCAL_WORKTREE_CREDENTIAL_ROLES.includes(role) || !Number.isInteger(version) || version < 1 || version > 999) {
     throw new Error('Local database identity refused: role or credential version is invalid.');
+  }
+  if (binding.databaseName === 'listify_local' && role !== 'read-only') {
+    throw new Error('Local credential refused: clean-main-local supports only a dedicated read-only identity.');
   }
   const digest = sha256(
     `property-listify-local-db-role:v1\0${binding.ownershipKey}\0${binding.targetFingerprint}\0${role}`,
@@ -283,12 +294,15 @@ function assertRecordMatches(
     key => record[key as keyof LocalWorktreeCredentialRecord] !== binding[key as keyof LocalWorktreeCredentialBinding],
   );
   if (
-    record.recordVersion !== 1 ||
+    ![1, 2].includes(record.recordVersion) ||
     record.role !== role ||
     record.credentialVersion !== version ||
     record.accountName !== expectedName ||
     record.accountHost !== '127.0.0.1' ||
     record.password.length < 16 ||
+    (record.recordVersion === 2 &&
+      (!SHA256.test(record.rolePlanDigest ?? '') || !SHA256.test(record.grantPlanDigest ?? ''))) ||
+    (record.recordVersion === 1 && (record.rolePlanDigest !== undefined || record.grantPlanDigest !== undefined)) ||
     mismatchedBindingFields.length > 0
   ) {
     throw new Error('Local credential refused: record does not match the exact worktree, target, role, and account identity.');
@@ -313,13 +327,16 @@ export function storeProvisionedLocalWorktreeCredential(
   version: number,
   generatedPassword: string,
   root?: string,
+  planBinding?: { rolePlanDigest: string; grantPlanDigest: string },
 ): LocalCredentialMetadata {
   const directory = ensureTargetDirectory(binding, root);
   if (
     !LOCAL_WORKTREE_CREDENTIAL_ROLES.includes(role) ||
     !Number.isInteger(version) || version < 1 || version > 999 ||
     generatedPassword.length < 16 || generatedPassword.length > 255 ||
-    hasAsciiControlCharacter(generatedPassword)
+    hasAsciiControlCharacter(generatedPassword) ||
+    (planBinding !== undefined &&
+      (!SHA256.test(planBinding.rolePlanDigest) || !SHA256.test(planBinding.grantPlanDigest)))
   ) {
     throw new Error('Local credential storage refused: generated credential is invalid.');
   }
@@ -338,7 +355,8 @@ export function storeProvisionedLocalWorktreeCredential(
   }
   const record: LocalWorktreeCredentialRecord = {
     ...binding,
-    recordVersion: 1,
+    recordVersion: planBinding ? 2 : 1,
+    ...(planBinding ? planBinding : {}),
     role,
     accountName: deriveLocalWorktreeAccountName(binding, role, version),
     accountHost: '127.0.0.1',
@@ -354,6 +372,7 @@ export function storeProvisionedLocalWorktreeCredential(
     accountName: record.accountName,
     active: false,
     targetFingerprintHash: binding.targetFingerprintHash,
+    ...(planBinding ?? {}),
   };
 }
 
@@ -389,6 +408,9 @@ export function stageLocalWorktreeCredentialRotation(
     accountName: deriveLocalWorktreeAccountName(binding, role, nextVersion),
     active: false,
     targetFingerprintHash: binding.targetFingerprintHash,
+    ...(pointer.rolePlanDigest && pointer.grantPlanDigest
+      ? { rolePlanDigest: pointer.rolePlanDigest, grantPlanDigest: pointer.grantPlanDigest }
+      : {}),
   };
 }
 
@@ -400,6 +422,7 @@ function assertVerifiedCredentialEvidence(
     selectedDatabase: string;
     grantPlanDigest: string;
     observedGrantDigest: string;
+    rolePlanDigest?: string;
   },
   action: 'activation' | 'rollback',
 ): void {
@@ -407,7 +430,9 @@ function assertVerifiedCredentialEvidence(
     evidence.currentUser !== `${record.accountName}@127.0.0.1` ||
     evidence.selectedDatabase !== binding.databaseName ||
     !SHA256.test(evidence.grantPlanDigest) ||
-    evidence.grantPlanDigest !== evidence.observedGrantDigest
+    evidence.grantPlanDigest !== evidence.observedGrantDigest ||
+    (record.recordVersion === 2 &&
+      (evidence.rolePlanDigest !== record.rolePlanDigest || evidence.grantPlanDigest !== record.grantPlanDigest))
   ) {
     throw new Error(`Credential ${action} refused: identity, target, or exact grant verification differs.`);
   }
@@ -421,6 +446,9 @@ function persistActiveCredentialPointer(
 ): void {
   const pointer: ActiveCredentialPointer = {
     pointerVersion: 1,
+    ...(record.recordVersion === 2
+      ? { rolePlanDigest: record.rolePlanDigest, grantPlanDigest: record.grantPlanDigest }
+      : {}),
     role,
     credentialVersion: record.credentialVersion,
     accountName: record.accountName,
@@ -444,6 +472,7 @@ export function activateLocalWorktreeCredentialVersion(
     selectedDatabase: string;
     grantPlanDigest: string;
     observedGrantDigest: string;
+    rolePlanDigest?: string;
   },
   root?: string,
 ): LocalCredentialMetadata {
@@ -465,6 +494,7 @@ export function activateLocalWorktreeCredentialVersion(
     ) {
       throw new Error('Credential activation refused: existing active identity is not the exact predecessor.');
     }
+    readActiveLocalWorktreeCredentialUrl(binding, role, root);
   } else if (version !== 1) {
     throw new Error('Credential activation refused: first active identity must be version 1.');
   }
@@ -475,6 +505,9 @@ export function activateLocalWorktreeCredentialVersion(
     accountName: record.accountName,
     active: true,
     targetFingerprintHash: binding.targetFingerprintHash,
+    ...(record.recordVersion === 2
+      ? { rolePlanDigest: record.rolePlanDigest, grantPlanDigest: record.grantPlanDigest }
+      : {}),
   };
 }
 
@@ -488,6 +521,7 @@ export function rollbackLocalWorktreeCredentialVersion(
     selectedDatabase: string;
     grantPlanDigest: string;
     observedGrantDigest: string;
+    rolePlanDigest?: string;
   },
   root?: string,
 ): LocalCredentialMetadata {
@@ -504,6 +538,7 @@ export function rollbackLocalWorktreeCredentialVersion(
   ) {
     throw new Error('Credential rollback refused: active identity or immediate predecessor is uncertain.');
   }
+  readActiveLocalWorktreeCredentialUrl(binding, role, root);
   const record = readPrivateJson<LocalWorktreeCredentialRecord>(credentialPath(directory, role, previousVersion));
   assertRecordMatches(record, binding, role, previousVersion);
   assertVerifiedCredentialEvidence(record, binding, evidence, 'rollback');
@@ -514,6 +549,9 @@ export function rollbackLocalWorktreeCredentialVersion(
     accountName: record.accountName,
     active: true,
     targetFingerprintHash: binding.targetFingerprintHash,
+    ...(record.recordVersion === 2
+      ? { rolePlanDigest: record.rolePlanDigest, grantPlanDigest: record.grantPlanDigest }
+      : {}),
   };
 }
 
@@ -541,7 +579,11 @@ export function readActiveLocalWorktreeCredentialUrl(
     credentialPath(directory, role, pointer.credentialVersion),
   );
   assertRecordMatches(record, binding, role, pointer.credentialVersion);
-  if (record.accountName !== pointer.accountName) {
+  if (
+    record.accountName !== pointer.accountName ||
+    pointer.rolePlanDigest !== record.rolePlanDigest ||
+    pointer.grantPlanDigest !== record.grantPlanDigest
+  ) {
     throw new Error('Local credential refused: active pointer account differs from its credential record.');
   }
   const url = new URL(binding.targetFingerprint);
@@ -597,12 +639,22 @@ export function listLocalWorktreeCredentialMetadata(
       const path = credentialPath(directory, role, version);
       const record = readPrivateJson<LocalWorktreeCredentialRecord>(path);
       assertRecordMatches(record, binding, role, version);
+      if (version === activeVersion) {
+        const pointer = readPrivateJson<ActiveCredentialPointer>(activeFile);
+        if (
+          pointer.rolePlanDigest !== record.rolePlanDigest ||
+          pointer.grantPlanDigest !== record.grantPlanDigest
+        ) throw new Error('Local credential inventory refused: active plan digest differs from its credential record.');
+      }
       output.push({
         role,
         credentialVersion: version,
         accountName: record.accountName,
         active: version === activeVersion,
         targetFingerprintHash: binding.targetFingerprintHash,
+        ...(record.recordVersion === 2
+          ? { rolePlanDigest: record.rolePlanDigest, grantPlanDigest: record.grantPlanDigest }
+          : {}),
       });
     }
   }
@@ -645,7 +697,16 @@ export function inspectLocalCredentialAccountReferences(
             versions.push(version);
             versionsByRole.set(role, versions);
             if (record.accountName === accountName) {
-              references.push({ ownershipKey, targetFingerprintHash: record.targetFingerprintHash, role, version, active: false });
+              references.push({
+                ownershipKey,
+                targetFingerprintHash: record.targetFingerprintHash,
+                role,
+                version,
+                active: false,
+                ...(record.recordVersion === 2
+                  ? { rolePlanDigest: record.rolePlanDigest, grantPlanDigest: record.grantPlanDigest }
+                  : {}),
+              });
             }
             continue;
           }
@@ -669,7 +730,9 @@ export function inspectLocalCredentialAccountReferences(
               pointer.targetFingerprintHash.slice(0, 20) !== targetKey ||
               pointer.targetFingerprint !== credentialRecord.targetFingerprint ||
               pointer.targetFingerprintHash !== credentialRecord.targetFingerprintHash ||
-              pointer.accountName !== credentialRecord.accountName
+              pointer.accountName !== credentialRecord.accountName ||
+              pointer.rolePlanDigest !== credentialRecord.rolePlanDigest ||
+              pointer.grantPlanDigest !== credentialRecord.grantPlanDigest
             ) return { complete: false, references: [] };
             activeReferences.add(`${ownershipKey}:${credentialRecord.targetFingerprintHash}:${role}:${version}`);
             continue;

@@ -173,6 +173,7 @@
     "db:authority:identity:plan": "tsx scripts/databaseAuthorityCli.ts identity:plan",
     "db:authority:identity:inventory": "tsx scripts/databaseAuthorityCli.ts identity:inventory",
     "db:authority:identity:disposal-plan": "tsx scripts/databaseAuthorityCli.ts identity:disposal-plan",
+    "db:authority:identity:provision": "tsx scripts/databaseAuthorityCli.ts identity:provision",
     "db:authority:lifecycle": "tsx scripts/databaseLifecycleContractCheck.ts",
     "db:authority:manifest": "tsx scripts/databaseAuthorityCli.ts manifest",
     "db:authority:service:recover": "bash scripts/local-db.sh recover",

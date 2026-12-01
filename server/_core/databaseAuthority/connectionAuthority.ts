@@ -217,11 +217,79 @@ export async function createLocalLifecycleAdminConnection(
   assertAuthorizedDatabaseOperation(authority, decision, [
     'database-create',
     'database-dispose',
+    'database-identity-provision',
     'reset',
     'rebuild',
     'lifecycle-admin',
   ]);
   return openLocalLifecycleAdminConnection(authority, input);
+}
+
+/** Authenticate a newly provisioned local role and read its own grants without logging its secret. */
+export async function verifyLocalProvisionedRoleConnection(input: {
+  authority: ResolvedDatabaseAuthority;
+  decision: AuthorizedDatabaseOperation;
+  binding: {
+    host: string;
+    port: string;
+    databaseName: string;
+    targetFingerprint: string;
+    targetFingerprintHash: string;
+  };
+  accountName: string;
+  password: string;
+}): Promise<{ currentUser: string; selectedDatabase: string; grants: readonly string[] }> {
+  const { authority, decision, binding, accountName, password } = input;
+  assertAuthorizedDatabaseOperation(authority, decision, ['database-identity-provision']);
+  if (
+    authority.context.targetClass !== 'disposable-worktree' ||
+    !authority.context.local ||
+    authority.context.host !== '127.0.0.1' ||
+    authority.context.port !== '3307' ||
+    authority.context.credentialClass !== 'lifecycle-admin' ||
+    binding.host !== authority.context.host ||
+    binding.port !== authority.context.port ||
+    binding.databaseName !== authority.context.databaseName ||
+    binding.targetFingerprint !== authority.context.targetFingerprint ||
+    binding.targetFingerprintHash !== authority.context.targetFingerprintHash ||
+    !/^[a-z0-9_]{1,32}$/.test(accountName) ||
+    password.length < 16
+  ) {
+    throw new Error('Local role verification refused: identity or exact target binding differs.');
+  }
+  let connection: mysql.Connection | undefined;
+  try {
+    connection = await mysql.createConnection({
+      host: binding.host,
+      port: Number(binding.port),
+      database: binding.databaseName,
+      user: accountName,
+      password,
+      timezone: 'Z',
+      multipleStatements: false,
+      connectTimeout: 10000,
+    });
+    const [identityRows] = await connection.query(
+      'SELECT CURRENT_USER() AS current_user, DATABASE() AS selected_database',
+    );
+    const identityRow = (identityRows as Array<Record<string, unknown>>)[0] ?? {};
+    const currentUser = String(identityRow.current_user ?? '');
+    const selectedDatabase = String(identityRow.selected_database ?? '');
+    if (currentUser !== `${accountName}@127.0.0.1` || selectedDatabase !== binding.databaseName) {
+      throw new Error('Local role verification refused: authenticated account or selected database differs.');
+    }
+    const [grantRows] = await connection.query('SHOW GRANTS');
+    const grants = (grantRows as Array<Record<string, unknown>>).flatMap(row =>
+      Object.values(row).map(String),
+    );
+    if (grants.length === 0) throw new Error('Local role verification refused: grant set is empty.');
+    return { currentUser, selectedDatabase, grants: Object.freeze(grants) };
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith('Local role verification refused:')) throw error;
+    throw new Error('Local role verification refused: exact target login or grant inspection failed.');
+  } finally {
+    if (connection) await connection.end().catch(() => undefined);
+  }
 }
 
 const LOCAL_ACCOUNT_INVENTORY_READS = new Set([

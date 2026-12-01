@@ -36,6 +36,8 @@ import {
 import {
   createAuthoritySqlConnection,
   createLocalAccountInventoryConnection,
+  createLocalLifecycleAdminConnection,
+  verifyLocalProvisionedRoleConnection,
 } from '../server/_core/databaseAuthority/connectionAuthority';
 import { provisionB08AzureInspectionIdentity } from '../server/_core/databaseAuthority/b08AzureInspectionIdentity';
 import {
@@ -61,6 +63,7 @@ import {
 } from '../server/_core/databaseAuthority/lifecycle';
 import { buildLocalWorktreeAccountPlan, buildLocalWorktreeAccountDisposalPlan } from '../server/_core/databaseAuthority/localWorktreeAccountPlan';
 import { inspectLocalWorktreeAccountInventory } from '../server/_core/databaseAuthority/localWorktreeAccountInventory';
+import { provisionLocalWorktreeAccountRoles, type LocalWorktreeAccountProvisioningPhase } from '../server/_core/databaseAuthority/localWorktreeAccountProvisioning';
 import { assessRuntimeDatabaseReadiness } from '../server/_core/databaseAuthority/readiness';
 import {
   prepareCanonicalPlaces,
@@ -159,6 +162,7 @@ type Command =
   | 'identity:plan'
   | 'identity:inventory'
   | 'identity:disposal-plan'
+  | 'identity:provision'
   | 'migration:plan'
   | 'migration:apply'
   | 'places:prepare'
@@ -556,6 +560,45 @@ async function run(command: Command): Promise<void> {
     const authority = authorityFor('database-identity-inventory', 'lifecycle-admin');
     const result = localWorktreeAccountPlan(authority);
     print(result.plan);
+    return;
+  }
+
+  if (command === 'identity:provision') {
+    const phase = option('phase') as LocalWorktreeAccountProvisioningPhase | undefined;
+    if (phase !== 'pre-migration' && phase !== 'post-migration') {
+      throw new Error('Local account provisioning requires --phase=pre-migration or --phase=post-migration.');
+    }
+    if (option('credential') !== 'lifecycle-admin') {
+      throw new Error('Local account provisioning requires the explicit --credential=lifecycle-admin selection.');
+    }
+    const approvedPlanDigest = requiredOption('plan-digest');
+    const authority = authorityFor('database-identity-provision', 'lifecycle-admin');
+    const decision = authorizationFor(authority, option('ack'));
+    const { identity, target, plan } = localWorktreeAccountPlan(authority);
+    const connection = await createLocalLifecycleAdminConnection(authority, decision);
+    try {
+      const result = await provisionLocalWorktreeAccountRoles({
+        authority,
+        decision,
+        connection,
+        identity,
+        binding: target,
+        plan,
+        approvedPlanDigest,
+        phase,
+        root: process.cwd(),
+        verifyRole: ({ accountName, password }) => verifyLocalProvisionedRoleConnection({
+          authority,
+          decision,
+          binding: target,
+          accountName,
+          password,
+        }),
+      });
+      print(result);
+    } finally {
+      await connection.end();
+    }
     return;
   }
 
@@ -1159,6 +1202,7 @@ const commands = new Set<Command>([
   'identity:plan',
   'identity:inventory',
   'identity:disposal-plan',
+  'identity:provision',
   'migration:plan',
   'migration:apply',
   'release:plan',
