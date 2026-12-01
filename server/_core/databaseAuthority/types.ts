@@ -29,6 +29,7 @@ export const DATABASE_OPERATIONS = [
   'database-create',
   'database-dispose',
   'database-identity-inventory',
+  'database-identity-provision',
   'lifecycle-admin',
   'release-plan',
   'release-apply',

@@ -197,7 +197,7 @@ describe('bounded Database Authority data adapters', () => {
   it('rejects the shared listify_local identity before adapter selection', () => {
     expect(() =>
       authority('mysql://listify_app:private@127.0.0.1:3307/listify_local', 'reference-seed'),
-    ).toThrow('the shared listify_local target has no worktree-owned identity');
+    ).toThrow('clean-main-local permits only its dedicated read-only identity');
   });
 
   it('keeps worktree profile strict while routing authorized disposable-test reference adapters', async () => {

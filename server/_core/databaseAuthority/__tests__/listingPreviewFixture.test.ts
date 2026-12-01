@@ -80,7 +80,7 @@ describe('listing-preview Database Authority fixture', () => {
         credentialClass: 'local-owner',
         processEnv: { NODE_ENV: 'development', APP_ENV: 'development' },
       }),
-    ).toThrow('the shared listify_local target has no worktree-owned identity');
+    ).toThrow('clean-main-local permits only its dedicated read-only identity');
   });
 
   it('refuses a target owned by another registered worktree', () => {

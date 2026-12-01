@@ -230,6 +230,18 @@ export async function inspectLocalWorktreeAccountInventory(input: {
     const matchingReference = references.references.find(reference =>
       reference.ownershipKey === binding.ownershipKey && reference.targetFingerprintHash === binding.targetFingerprintHash,
     );
+    if (
+      matchingReference?.rolePlanDigest !== undefined &&
+      matchingReference.rolePlanDigest !== plan.planDigest
+    ) credentialInventoryComplete = false;
+    if (
+      role && matchingReference?.grantPlanDigest !== undefined &&
+      matchingReference.grantPlanDigest !== (role === 'runtime'
+        ? plan.runtime.grantDigest
+        : role === 'migration'
+          ? plan.migration.grantDigest
+          : plan.readOnly.grantDigest)
+    ) credentialInventoryComplete = false;
     const liveConnectionCount = processRows.filter(row =>
       String(row.account_name ?? row.USER ?? '') === account.accountName,
     ).length;
@@ -241,6 +253,8 @@ export async function inspectLocalWorktreeAccountInventory(input: {
       referencedOwnershipKeys: [...new Set(ownershipKeys)],
       credentialVersion: matchingReference?.version,
       activeCredential: matchingReference?.active,
+      rolePlanDigest: matchingReference?.rolePlanDigest,
+      grantPlanDigest: matchingReference?.grantPlanDigest,
     });
     if (targetGrants.some(grant => grantScope(grant).kind === 'unknown')) unknownGrantPresent = true;
   }

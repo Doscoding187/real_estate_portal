@@ -458,15 +458,24 @@ export function resolveDatabaseAuthority(input: {
         runtimeTarget: parsed,
       })
     : undefined;
-  const localTarget = targetClass === 'disposable-worktree' || targetClass === 'disposable-test';
+  const localTarget = targetClass === 'disposable-worktree' ||
+    targetClass === 'disposable-test' || targetClass === 'clean-main-local';
+  const cleanMainReadOnlyTarget = targetClass === 'clean-main-local' &&
+    LOCAL_ROLE_OPERATIONS[input.operation] === 'read-only';
   const localCredentialRole: LocalWorktreeCredentialRole | null = localTarget && !isolatedGitHubCi
     ? LOCAL_ROLE_OPERATIONS[input.operation] ?? null
-    : null;
+    : cleanMainReadOnlyTarget && !isolatedGitHubCi
+      ? 'read-only'
+      : null;
   if (localTarget && !isolatedGitHubCi && LOCAL_CREDENTIAL_OPERATIONS.has(input.operation) && !localCredentialRole) {
     throw new Error(`Database credential role refused: no target-specific local role is registered for ${input.operation}.`);
   }
-  if (targetClass === 'clean-main-local' && LOCAL_CREDENTIAL_OPERATIONS.has(input.operation)) {
-    throw new Error('Database credential role refused: the shared listify_local target has no worktree-owned identity.');
+  if (targetClass === 'clean-main-local' && LOCAL_CREDENTIAL_OPERATIONS.has(input.operation) &&
+      localCredentialRole !== 'read-only') {
+    throw new Error('Database credential role refused: clean-main-local permits only its dedicated read-only identity.');
+  }
+  if (cleanMainReadOnlyTarget && !cleanMainOwnershipMatches) {
+    throw new Error('Database credential role refused: clean-main-local read-only access requires clean main at current origin/main.');
   }
   if (localCredentialRole) {
     assertLocalCredentialRoleSelection(
@@ -481,7 +490,8 @@ export function resolveDatabaseAuthority(input: {
     : undefined;
   const localCredentialUrl = localCredentialRole && localBinding
     ? () => {
-        if (!identity.registered || !ownershipMatches) {
+        if (!identity.registered || !ownershipMatches ||
+            (targetClass === 'clean-main-local' && !cleanMainOwnershipMatches)) {
           throw new Error('Local credential refused: exact registered worktree ownership is unavailable.');
         }
         if (targetClass === 'disposable-worktree') {
@@ -588,7 +598,9 @@ export function databaseAuthorityChildEnvironment(
   const isTargetSpecificLocal =
     !isIsolatedCi &&
     authority.context.local &&
-    (authority.context.targetClass === 'disposable-worktree' || authority.context.targetClass === 'disposable-test');
+    (authority.context.targetClass === 'disposable-worktree' ||
+      authority.context.targetClass === 'disposable-test' ||
+      authority.context.targetClass === 'clean-main-local');
   const { DATABASE_BOOTSTRAP_URL: _ignoredBootstrapUrl, ...withoutBootstrap } = base;
   const safeBase = (() => {
     if (isTargetSpecificLocal) {
