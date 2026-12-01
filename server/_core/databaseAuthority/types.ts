@@ -28,6 +28,7 @@ export const DATABASE_OPERATIONS = [
   'rebuild',
   'database-create',
   'database-dispose',
+  'database-identity-inventory',
   'lifecycle-admin',
   'release-plan',
   'release-apply',
@@ -68,12 +69,16 @@ export const DATABASE_CREDENTIAL_CLASSES = [
 
 export type DatabaseCredentialClass = (typeof DATABASE_CREDENTIAL_CLASSES)[number];
 
+export const DATABASE_CREDENTIAL_ROLES = ['runtime', 'migration', 'read-only'] as const;
+export type DatabaseCredentialRole = (typeof DATABASE_CREDENTIAL_ROLES)[number];
+
 /**
  * Sanitized evidence of the credential channel selected for an operation.
  * The URL and its username/password remain private to the credential vault.
  */
 export type DatabaseCredentialSource =
   | 'database-url'
+  | 'local-worktree-role-file'
   | 'protected-migration-url'
   | 'isolated-ci-role-url'
   | 'isolated-ci-bootstrap-url';
@@ -129,6 +134,8 @@ export type ResolvedDatabaseContext = {
     certificateVerificationRequired: boolean;
   };
   credentialClass: DatabaseCredentialClass;
+  /** Concrete database login selected by the operation-specific authority route. */
+  credentialRole: DatabaseCredentialRole | null;
   credentialSource: DatabaseCredentialSource;
   repository: {
     root: string;

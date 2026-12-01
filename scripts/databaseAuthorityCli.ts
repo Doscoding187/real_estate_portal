@@ -33,7 +33,10 @@ import {
   expectedDatabaseAcknowledgement,
   protectedDatabaseApprovalFromEnvironment,
 } from '../server/_core/databaseAuthority/authorization';
-import { createAuthoritySqlConnection } from '../server/_core/databaseAuthority/connectionAuthority';
+import {
+  createAuthoritySqlConnection,
+  createLocalAccountInventoryConnection,
+} from '../server/_core/databaseAuthority/connectionAuthority';
 import { provisionB08AzureInspectionIdentity } from '../server/_core/databaseAuthority/b08AzureInspectionIdentity';
 import {
   provisionB08AzureMigrationIdentity,
@@ -54,7 +57,10 @@ import type { GitWorktreeIdentity } from '../server/_core/databaseAuthority/type
 import {
   createOwnedWorktreeDatabase,
   disposeOwnedWorktreeDatabase,
+  identityFromAuthority,
 } from '../server/_core/databaseAuthority/lifecycle';
+import { buildLocalWorktreeAccountPlan, buildLocalWorktreeAccountDisposalPlan } from '../server/_core/databaseAuthority/localWorktreeAccountPlan';
+import { inspectLocalWorktreeAccountInventory } from '../server/_core/databaseAuthority/localWorktreeAccountInventory';
 import { assessRuntimeDatabaseReadiness } from '../server/_core/databaseAuthority/readiness';
 import {
   prepareCanonicalPlaces,
@@ -150,6 +156,9 @@ type Command =
   | 'worktree:create'
   | 'worktree:dispose'
   | 'worktree:ack'
+  | 'identity:plan'
+  | 'identity:inventory'
+  | 'identity:disposal-plan'
   | 'migration:plan'
   | 'migration:apply'
   | 'places:prepare'
@@ -247,6 +256,29 @@ function authorizationFor(authority: ReturnType<typeof authorityFor>, acknowledg
 
 function print(value: unknown): void {
   console.log(JSON.stringify(value, null, 2));
+}
+
+function localWorktreeAccountPlan(authority: ReturnType<typeof authorityFor>) {
+  const context = authority.context;
+  if (
+    !context.local ||
+    !['disposable-worktree', 'disposable-test'].includes(context.targetClass) ||
+    !context.worktree.registered || !context.worktree.ownershipMatches
+  ) {
+    throw new Error('Local account operation refused: target is not the exact registered worktree-owned database.');
+  }
+  const identity = identityFromAuthority(authority);
+  const target = {
+    ownershipKey: identity.ownershipKey,
+    worktreePath: identity.worktreePath,
+    gitCommonDirectoryFingerprint: identity.gitCommonDirectoryFingerprint,
+    databaseName: context.databaseName,
+    host: context.host,
+    port: context.port,
+    targetFingerprint: context.targetFingerprint,
+    targetFingerprintHash: context.targetFingerprintHash,
+  };
+  return { identity, target, plan: buildLocalWorktreeAccountPlan({ root: process.cwd(), target }) };
 }
 
 type LocalServiceContextReport =
@@ -517,6 +549,34 @@ async function run(command: Command): Promise<void> {
     const acknowledgement = option('ack');
     const decision = authorizationFor(authority, acknowledgement);
     print(await disposeOwnedWorktreeDatabase({ authority, decision }));
+    return;
+  }
+
+  if (command === 'identity:plan') {
+    const authority = authorityFor('database-identity-inventory', 'lifecycle-admin');
+    const result = localWorktreeAccountPlan(authority);
+    print(result.plan);
+    return;
+  }
+
+  if (command === 'identity:inventory' || command === 'identity:disposal-plan') {
+    const authority = authorityFor('database-identity-inventory', 'lifecycle-admin');
+    const decision = authorizationFor(authority);
+    const { identity, target, plan } = localWorktreeAccountPlan(authority);
+    const connection = await createLocalAccountInventoryConnection(authority, decision);
+    try {
+      const inventory = await inspectLocalWorktreeAccountInventory({
+        connection,
+        binding: target,
+        plan,
+        identity,
+      });
+      print(command === 'identity:inventory'
+        ? inventory
+        : { inventory, disposalPlan: buildLocalWorktreeAccountDisposalPlan({ plan, inventory }) });
+    } finally {
+      await connection.end();
+    }
     return;
   }
 
@@ -1096,6 +1156,9 @@ const commands = new Set<Command>([
   'worktree:create',
   'worktree:dispose',
   'worktree:ack',
+  'identity:plan',
+  'identity:inventory',
+  'identity:disposal-plan',
   'migration:plan',
   'migration:apply',
   'release:plan',

@@ -72,17 +72,14 @@ describe('immutable resolved database context and operation authorization', () =
     expect(() => authorizeDatabaseOperation(migration, { root: process.cwd() })).not.toThrow();
     expect(() => authorizeDatabaseOperation(verifier, { root: process.cwd() })).not.toThrow();
 
-    const runtimeAsVerifier = authority('runtime-connect', 'read-only');
-    const migrationAsRuntime = authority('migration-apply', 'runtime');
-    const verifierAsAdmin = authority('verification', 'lifecycle-admin');
-    expect(() => authorizeDatabaseOperation(runtimeAsVerifier, { root: process.cwd() })).toThrow(
-      'credential class read-only is not allowed for runtime-connect',
+    expect(() => authority('runtime-connect', 'read-only')).toThrow(
+      'runtime-connect requires the runtime identity',
     );
-    expect(() => authorizeDatabaseOperation(migrationAsRuntime, { root: process.cwd() })).toThrow(
-      'credential class runtime is not allowed for migration-apply',
+    expect(() => authority('migration-apply', 'runtime')).toThrow(
+      'migration-apply requires the migration identity',
     );
-    expect(() => authorizeDatabaseOperation(verifierAsAdmin, { root: process.cwd() })).toThrow(
-      'credential class lifecycle-admin is not allowed for verification',
+    expect(() => authority('verification', 'lifecycle-admin')).toThrow(
+      'verification requires the read-only identity',
     );
   });
 
@@ -106,7 +103,8 @@ describe('immutable resolved database context and operation authorization', () =
     expect(authority.context.environmentSource).toBe('explicit-caller');
     expect(authority.context.databaseName).toBe(identity.expectedWorktreeDatabase);
     expect(authority.context.targetClass).toBe('disposable-worktree');
-    expect(authority.context.credentialSource).toBe('database-url');
+    expect(authority.context.credentialSource).toBe('local-worktree-role-file');
+    expect(authority.context.credentialRole).toBe('read-only');
     expect(Object.isFrozen(authority.context)).toBe(true);
   });
 
@@ -697,18 +695,13 @@ describe('immutable resolved database context and operation authorization', () =
 
   it('prevents a feature worktree from mutating listify_local', () => {
     const identity = fixtureIdentity();
-    const authority = resolveDatabaseAuthority({
+    expect(() => resolveDatabaseAuthority({
       operation: 'migration-apply',
       cwd: identity.worktreePath,
       gitIdentity: identity,
       explicitDatabaseUrl: 'mysql://user:secret@127.0.0.1:3307/listify_local',
       processEnv: { NODE_ENV: 'development', APP_ENV: 'development' },
-    });
-    expect(authority.context.targetClass).toBe('clean-main-local');
-    expect(authority.context.worktree.cleanMainOwnershipMatches).toBe(false);
-    expect(() => authorizeDatabaseOperation(authority, { root: process.cwd() })).toThrow(
-      'not allowed for clean-main-local',
-    );
+    })).toThrow('the shared listify_local target has no worktree-owned identity');
   });
 
   it('authorizes an explicitly declared repository-owned CI test target without exposing credentials', () => {
@@ -803,7 +796,7 @@ describe('immutable resolved database context and operation authorization', () =
       credentialClass: 'test-owner',
       processEnv: { CI: 'true', APP_ENV: 'test', NODE_ENV: 'test' },
     });
-    const wrongCredential = resolveDatabaseAuthority({
+    expect(() => resolveDatabaseAuthority({
       operation: 'verification',
       cwd: identity.worktreePath,
       gitIdentity: identity,
@@ -811,15 +804,11 @@ describe('immutable resolved database context and operation authorization', () =
       explicitDatabaseUrl: 'mysql://synthetic:synthetic@127.0.0.1:3306/listify_test',
       credentialClass: 'lifecycle-admin',
       processEnv: { CI: 'true', APP_ENV: 'test', NODE_ENV: 'test' },
-    });
+    })).toThrow('verification requires the read-only identity');
 
     expect(remote.context.targetClass).toBe('shared-remote');
     expect(() => authorizeDatabaseOperation(remote, { root: process.cwd() })).toThrow(
       'fails closed',
-    );
-    expect(wrongCredential.context.targetClass).toBe('disposable-test');
-    expect(() => authorizeDatabaseOperation(wrongCredential, { root: process.cwd() })).toThrow(
-      'credential class lifecycle-admin is not allowed',
     );
   });
 

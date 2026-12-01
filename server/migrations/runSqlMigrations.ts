@@ -303,7 +303,29 @@ export function assertRehearsalReleaseScope(input: {
   }
 }
 
-export function assertReadOnlyDatabaseGrants(rows: Array<Record<string, unknown>>): void {
+function readOnlyGrantScope(statement: string): {
+  database: string;
+  object: string;
+  databasePatternIsExact: boolean;
+} | undefined {
+  const match = statement.match(/^GRANT\s+.+?\s+ON\s+(\*|`(?:``|[^`])+`|[A-Za-z0-9_$%-]+)\.(\*|`(?:``|[^`])+`|[A-Za-z0-9_$%-]+)\s+TO\s+/i);
+  if (!match) return undefined;
+  const unquote = (value: string) =>
+    value.startsWith('`') && value.endsWith('`') ? value.slice(1, -1).replace(/``/g, '`') : value;
+  // Database-level GRANT identifiers treat `_` and `%` as patterns unless
+  // escaped. The local authority renderer escapes them to bind the exact
+  // schema; normalize those escapes before comparing with the registered name.
+  const databasePattern = unquote(match[1]);
+  const object = unquote(match[2]);
+  const databasePatternIsExact = object !== '*' || !databasePattern.replace(/\\[_%]/g, '').match(/[_%]/);
+  const database = databasePattern.replace(/\\([_%])/g, '$1');
+  return { database, object, databasePatternIsExact };
+}
+
+export function assertReadOnlyDatabaseGrants(
+  rows: Array<Record<string, unknown>>,
+  authorizedDatabaseName: string,
+): void {
   const statements = rows.flatMap(row =>
     Object.values(row).filter((value): value is string => typeof value === 'string'),
   );
@@ -313,13 +335,18 @@ export function assertReadOnlyDatabaseGrants(rows: Array<Record<string, unknown>
   for (const statement of statements) {
     const grant = statement.match(/^GRANT\s+(.+?)\s+ON\s+.+?\s+TO\s+/i);
     const privileges = grant?.[1].split(/\s*,\s*/).map(privilege => privilege.trim().toUpperCase());
+    const scope = readOnlyGrantScope(statement);
+    const globalUsageOnly = scope?.database === '*' && scope.object === '*' &&
+      privileges?.length === 1 && privileges[0] === 'USAGE';
+    const targetScoped = scope?.database === authorizedDatabaseName && scope.databasePatternIsExact;
     if (
       !privileges?.length ||
       privileges.some(privilege => !['USAGE', 'SELECT', 'SHOW VIEW'].includes(privilege)) ||
+      (!globalUsageOnly && !targetScoped) ||
       /\bWITH\s+(?:GRANT|ADMIN)\s+OPTION\b|\bGRANTED\s+BY\b/i.test(statement)
     ) {
       throw new Error(
-        'Migration runner refused: read-only credential has write-capable or unrecognized database grants.',
+        'Migration runner refused: read-only credential has write-capable, cross-target, or unrecognized database grants.',
       );
     }
   }
@@ -327,6 +354,7 @@ export function assertReadOnlyDatabaseGrants(rows: Array<Record<string, unknown>
 
 async function verifyReadOnlyDatabaseGrants(
   connection: AuthoritySqlConnection,
+  authorizedDatabaseName: string,
 ): Promise<void> {
   let rows: Array<Record<string, unknown>>;
   try {
@@ -334,7 +362,7 @@ async function verifyReadOnlyDatabaseGrants(
   } catch {
     throw new Error('Migration runner refused: read-only account grants could not be verified.');
   }
-  assertReadOnlyDatabaseGrants(rows);
+  assertReadOnlyDatabaseGrants(rows, authorizedDatabaseName);
 }
 
 export function canonicalBaselineCutoverError(
@@ -855,11 +883,14 @@ export async function runSqlMigrations(options: SqlMigrationOptions = {}) {
   let lockEvidence: MigrationLockEvidence | null = null;
   let freshSessionEvidence: FreshEstablishmentSessionEvidence | null = null;
   try {
-    if (authority.context.credentialClass === 'read-only') {
-      // This is the first runner query; refuse before reading migration state or building a plan.
-      await verifyReadOnlyDatabaseGrants(connection);
-    }
+    // Verify the selected schema before inspecting grants on a caller-supplied
+    // connection. This keeps even read-only preflight queries inside the
+    // authority-bound target.
     await assertRunnerConnectionTarget(connection, authority);
+    if (authority.context.credentialRole === 'read-only') {
+      // Refuse before reading migration state or building a plan.
+      await verifyReadOnlyDatabaseGrants(connection, authority.context.databaseName);
+    }
     const initialState = await readDatabaseMigrationState(connection, manifest);
     const initialControlState = assertMigrationControlState({
       state: initialState,

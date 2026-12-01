@@ -3,12 +3,20 @@ import { resolve } from 'path';
 
 // Load .env.test when NODE_ENV=test
 if (process.env.NODE_ENV === 'test') {
-  config({ path: resolve(process.cwd(), '.env.test'), override: true });
+  // Preserve values selected by Database Authority in the parent test runner.
+  // A worktree .env.test must not replace its target or role identity.
+  config({ path: resolve(process.cwd(), '.env.test'), override: false });
+  const safeDatabaseTarget = (value: string | undefined): string => {
+    if (!value) return 'undefined';
+    try {
+      const target = new URL(value);
+      return `${target.protocol}//${target.hostname}:${target.port || '3306'}${target.pathname}`;
+    } catch {
+      return '[invalid database target]';
+    }
+  };
   console.log('[Test Setup] Loaded .env.test');
-  console.log(
-    '[Test Setup] DATABASE_URL:',
-    process.env.DATABASE_URL?.replace(/:[^:@]+@/, ':****@'),
-  );
+  console.log('[Test Setup] Database target:', safeDatabaseTarget(process.env.DATABASE_URL));
 }
 
 import { beforeAll } from 'vitest';
