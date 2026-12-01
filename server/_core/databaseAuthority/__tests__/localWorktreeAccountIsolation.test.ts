@@ -147,6 +147,24 @@ describe('target-bound local credential identities', () => {
     });
   });
 
+  it('rejects ASCII control characters in generated credentials', () => {
+    const home = mkdtempSync(join(tmpdir(), 'listify-credential-control-'));
+    roots.push(home);
+    const target = binding();
+    const storageRoot = join(home, 'identities');
+    for (const control of ['\u0000', '\u001f', '\u007f']) {
+      expect(() =>
+        storeProvisionedLocalWorktreeCredential(
+          target,
+          'runtime',
+          1,
+          `generated-secret-${control}-suffix`,
+          storageRoot,
+        ),
+      ).toThrow('generated credential is invalid');
+    }
+  });
+
   it('stages rotation as a new identity and switches the pointer only after verification', () => {
     const home = mkdtempSync(join(tmpdir(), 'listify-credential-rotation-'));
     roots.push(home);

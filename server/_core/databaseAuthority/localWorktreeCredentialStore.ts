@@ -80,6 +80,14 @@ function sha256(value: string): string {
   return createHash('sha256').update(value).digest('hex');
 }
 
+function hasAsciiControlCharacter(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const codeUnit = value.charCodeAt(index);
+    if (codeUnit <= 0x1f || codeUnit === 0x7f) return true;
+  }
+  return false;
+}
+
 function assertBinding(binding: LocalWorktreeCredentialBinding): void {
   if (
     !OWNERSHIP_KEY.test(binding.ownershipKey) ||
@@ -311,7 +319,7 @@ export function storeProvisionedLocalWorktreeCredential(
     !LOCAL_WORKTREE_CREDENTIAL_ROLES.includes(role) ||
     !Number.isInteger(version) || version < 1 || version > 999 ||
     generatedPassword.length < 16 || generatedPassword.length > 255 ||
-    /[\u0000-\u001f\u007f]/.test(generatedPassword)
+    hasAsciiControlCharacter(generatedPassword)
   ) {
     throw new Error('Local credential storage refused: generated credential is invalid.');
   }
