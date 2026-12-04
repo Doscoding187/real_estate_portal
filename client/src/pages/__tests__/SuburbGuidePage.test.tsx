@@ -7,7 +7,12 @@ const { getPlaceGuide, metaControl } = vi.hoisted(() => ({
 }));
 
 vi.mock('@/lib/trpc', () => ({
-  trpc: { placeAuthority: { getPlaceGuide: { useQuery: getPlaceGuide } } },
+  trpc: {
+    placeAuthority: { getPlaceGuide: { useQuery: getPlaceGuide } },
+    locationBillboard: {
+      public: { getForPlace: { useQuery: () => ({ data: null, isLoading: false }) } },
+    },
+  },
 }));
 vi.mock('@/components/ListingNavbar', () => ({
   ListingNavbar: () => <nav data-testid="site-navbar" />,

@@ -308,3 +308,26 @@ export async function assertUploadedMediaObject(
   // proxy does not expose a reliable HEAD contract here.
   throw new Error('Uploaded media storage is unavailable for verification.');
 }
+
+/**
+ * Server-side put of an already-validated object under a server-generated key.
+ * Used for operator-uploaded billboard artwork on the S3 adapter.
+ */
+export async function putServerMediaObject(
+  key: string,
+  body: Buffer,
+  contentType: string,
+): Promise<void> {
+  if (!useS3 || !s3Client) {
+    throw new Error('AWS S3 is not configured for media uploads.');
+  }
+  await s3Client.send(
+    new PutObjectCommand({
+      Bucket: ENV.s3BucketName,
+      Key: key,
+      Body: body,
+      ContentType: contentType,
+      CacheControl: 'public, max-age=31536000, immutable',
+    }),
+  );
+}

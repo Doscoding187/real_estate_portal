@@ -5,7 +5,9 @@ import { isLocalParityPilotActive } from '../_core/localParityPreview';
 import { resolveAppRuntimeEnv, type AppRuntimeEnv } from '../_core/runtimeBootstrap';
 import {
   COMMERCIAL_ACTIVATION_STATE,
+  LOCATION_BILLBOARD_PRODUCT_KEY,
   PAID_MVP_LAUNCH_ACCESS_PRODUCT_KEYS,
+  isLocationBillboardProductKey,
   isPaidMvpLaunchAccessProductKey,
   type PaidMvpLaunchAccessProductKey,
 } from '../../shared/commercialActivation';
@@ -51,20 +53,29 @@ function runtimeEnvironment(environment: RuntimeEnvironment): AppRuntimeEnv {
   return resolveAppRuntimeEnv(environment as NodeJS.ProcessEnv);
 }
 
-function parseProductKeys(value: string, source: string): readonly PaidMvpLaunchAccessProductKey[] {
+function splitProductKeyList(value: string, source: string): string[] {
   const parts = value.split(',');
   if (parts.length === 0 || parts.some(part => part.trim().length === 0)) {
     throw new Error(`${source} must be a comma-separated list without empty components.`);
   }
 
   const keys = parts.map(part => part.trim());
-  if (keys.some(key => !isPaidMvpLaunchAccessProductKey(key))) {
+  if (keys.some(key => !isPaidMvpLaunchAccessProductKey(key) && !isLocationBillboardProductKey(key))) {
     throw new Error(`${source} contains an unknown Paid MVP product key.`);
   }
   if (new Set(keys).size !== keys.length) {
     throw new Error(`${source} must not contain duplicate product keys.`);
   }
+  return keys;
+}
 
+/**
+ * Launch Access keys only. The location billboard key is a separate product:
+ * it is validated here but never appears in `enabledProductKeys`, so it can
+ * not open any Launch Access flow.
+ */
+function parseProductKeys(value: string, source: string): readonly PaidMvpLaunchAccessProductKey[] {
+  const keys = splitProductKeyList(value, source).filter(isPaidMvpLaunchAccessProductKey);
   return Object.freeze(keys as PaidMvpLaunchAccessProductKey[]);
 }
 
@@ -132,14 +143,23 @@ export function resolveCommercialActivationConfiguration(
   }
 
   const keys = parseProductKeys(rawKeys, PAID_MVP_ENABLED_PRODUCT_KEYS_ENV);
-  if (keys.length === 0) {
+  if (keys.length === 0 && !splitProductKeyList(rawKeys, PAID_MVP_ENABLED_PRODUCT_KEYS_ENV).length) {
     throw new Error(`${PAID_MVP_ENABLED_PRODUCT_KEYS_ENV} must not be empty when configured.`);
   }
   if (runtimeEnv === 'production') {
+    // Accepted: exactly the three Launch Access keys; those three plus
+    // location_billboard; or location_billboard alone. Any other subset of the
+    // Launch Access keys is rejected.
     const exactLaunchSet = new Set(PAID_MVP_LAUNCH_ACCESS_PRODUCT_KEYS);
-    if (keys.length !== exactLaunchSet.size || keys.some(key => !exactLaunchSet.has(key))) {
+    const billboardListed = splitProductKeyList(rawKeys, PAID_MVP_ENABLED_PRODUCT_KEYS_ENV).includes(
+      LOCATION_BILLBOARD_PRODUCT_KEY,
+    );
+    const exactLaunch =
+      keys.length === exactLaunchSet.size && keys.every(key => exactLaunchSet.has(key));
+    const billboardAlone = billboardListed && keys.length === 0;
+    if (!exactLaunch && !billboardAlone) {
       throw new Error(
-        'Production commercial activation requires exactly the three approved Paid MVP product keys.',
+        'Production commercial activation requires exactly the three approved Paid MVP product keys, optionally with location_billboard, or location_billboard alone.',
       );
     }
   }
@@ -158,6 +178,40 @@ export function resolveCommercialActivationConfiguration(
     // PAID_MVP_ADMITTED_OWNERS variables are no longer read and are ignored if present.
     salesPaused: rawSalesPause === 'true',
   });
+}
+
+/**
+ * The location billboard is on only when the release allow-list names it AND
+ * the usual release configuration is valid (release id, approval reference).
+ * Default is off. A sales pause does not hide an already-sold placement; it
+ * only stops new quotes and invoices (see requireLocationBillboardSalesOpen).
+ */
+export function isLocationBillboardEnabled(environment: RuntimeEnvironment = process.env): boolean {
+  try {
+    const config = getConfiguration(environment);
+    if (config.mode === 'preparation_only') return false;
+    const source =
+      config.mode === 'governed_test_fixture'
+        ? environment[CONTROLLED_PRODUCT_KEYS_ENV]
+        : environment[PAID_MVP_ENABLED_PRODUCT_KEYS_ENV];
+    if (!source) return false;
+    return splitProductKeyList(source, 'product list').includes(LOCATION_BILLBOARD_PRODUCT_KEY);
+  } catch {
+    return false;
+  }
+}
+
+export function requireLocationBillboardSalesOpen(
+  operation: string,
+  environment: RuntimeEnvironment = process.env,
+): void {
+  if (!isLocationBillboardEnabled(environment)) {
+    throw new TRPCError({
+      code: 'PRECONDITION_FAILED',
+      message: `${operation} is unavailable: the location billboard product is not enabled.`,
+    });
+  }
+  requirePaidMvpSalesOpen(operation, environment);
 }
 
 let processActivationConfiguration: CommercialActivationConfiguration | null = null;
@@ -206,6 +260,8 @@ export function getCommercialActivationStatus(environment: RuntimeEnvironment = 
     enabled: config.enabled,
     enabledProductKeys: config.enabledProductKeys,
     productAvailability,
+    // Separate product: never part of Launch Access productAvailability.
+    locationBillboardEnabled: isLocationBillboardEnabled(environment),
     salesPaused: config.salesPaused,
   };
 }
@@ -279,8 +335,10 @@ function requirePaidMvpOwnerAdmitted(
   // Preserve the already-governed disposable fixture contract. A hosted
   // runtime cannot resolve to that mode, even with test selectors present.
   if (config.mode === 'governed_test_fixture') return;
-  // Owner admission is open: any owner may buy once paid mode is on.
-  if (config.mode === 'paid_mvp_release') return;
+  // Owner admission is open: any owner may buy once Launch Access is on. A
+  // release that lists only location_billboard has NO Launch Access key
+  // enabled, so Launch Access stays closed.
+  if (config.mode === 'paid_mvp_release' && config.enabledProductKeys.length > 0) return;
   throw new TRPCError({
     code: 'PRECONDITION_FAILED',
     message: PAID_INTAKE_CLOSED_MESSAGE,

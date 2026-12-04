@@ -1,4 +1,5 @@
 import {
+  LOCATION_BILLBOARD_PRODUCT_KEY,
   isPaidMvpLaunchAccessProductKey,
   type PaidMvpLaunchAccessProductKey,
 } from '@shared/commercialActivation';
@@ -12,9 +13,14 @@ export function useCommercialActivationAvailability() {
     staleTime: 0,
   });
 
+  // The location billboard is its own product: available only when the server
+  // reports it enabled. Launch Access keys keep reading productAvailability.
   const isProductAvailable = (productKey: unknown) =>
-    isPaidMvpLaunchAccessProductKey(productKey) &&
-    query.data?.productAvailability?.[productKey] === true;
+    productKey === LOCATION_BILLBOARD_PRODUCT_KEY
+      ? (query.data as { locationBillboardEnabled?: boolean } | undefined)
+          ?.locationBillboardEnabled === true
+      : isPaidMvpLaunchAccessProductKey(productKey) &&
+        query.data?.productAvailability?.[productKey] === true;
 
   return {
     ...query,

@@ -478,9 +478,11 @@ export function CommercialDeveloperBillingPanel() {
                     <TableCell>
                       {invoice.commercialTermKind === 'paid_launch_access'
                         ? 'Developer Launch Access · 90 days'
-                        : invoice.planId
-                          ? `Plan ${invoice.planId}`
-                          : 'Commercial invoice'}
+                        : invoice.description
+                          ? invoice.description
+                          : invoice.planId
+                            ? `Plan ${invoice.planId}`
+                            : 'Commercial invoice'}
                     </TableCell>
                     <TableCell>{formatInvoiceAmount(invoice.amountDue)}</TableCell>
                     <TableCell>

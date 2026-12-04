@@ -25,6 +25,7 @@ import { distributionReferralEvidenceRetentionScheduler } from '../services/dist
 import sitemapRouter from '../routes/sitemap';
 import developmentSupersessionRedirectRouter from '../routes/developmentSupersessionRedirect';
 import canonicalPlaceUrlRedirect from '../routes/canonicalPlaceUrlRedirect';
+import { createBillboardClickRouter } from '../routes/billboardClick';
 import agentOnboardingRouter from '../routes/agentOnboarding';
 import { ENV } from './env';
 import { registerLocalMediaRoutes } from './localMediaRoutes';
@@ -243,6 +244,7 @@ async function startServer() {
   app.use('/', developmentSupersessionRedirectRouter);
   registerAuthRoutes(app);
   stopFounderGoogleIdentityProof = registerFounderGoogleIdentityRoutes(app);
+  app.use(createBillboardClickRouter());
   app.use('/api/agent', agentOnboardingRouter);
   registerHealthEndpoint(app, { authRateLimitStore });
   registerVersionEndpoint(app);

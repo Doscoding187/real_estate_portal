@@ -50,6 +50,7 @@ const AgentListings = lazy(() => import('./pages/agent/AgentListings'));
 const AgentLeads = lazy(() => import('./pages/AgentLeads'));
 const AgentCanvassing = lazy(() => import('./pages/agent/AgentCanvassing'));
 const AgentMarketingHub = lazy(() => import('./pages/agent/AgentMarketingHub'));
+const AgentAdvertising = lazy(() => import('./pages/agent/AgentAdvertising'));
 const AgentEarnings = lazy(() => import('./pages/agent/AgentEarnings'));
 const AgentReferrals = lazy(() => import('./pages/agent/AgentReferrals'));
 const AgentAnalytics = lazy(() => import('./pages/AgentAnalytics'));
@@ -130,6 +131,7 @@ const DeveloperSetupWizardEnhanced = lazy(
 );
 
 // Import Developer Dashboard Pages
+const BillboardCampaignsPage = lazy(() => import('./pages/BillboardCampaignsPage'));
 const SubscriptionPlans = lazy(() => import('./pages/SubscriptionPlans'));
 // Import Developer Layout directly for specific tab routing
 const DeveloperRouteBoundary = lazy(() =>
@@ -207,7 +209,7 @@ const DistributionReferralApplyPage = lazy(
 // Import SearchResults page for SEO-friendly URLs
 const SearchResults = lazy(() => import('./pages/SearchResults'));
 
-function Router() {
+export function Router() {
   // Auto-migrate guest data on login
   useGuestDataMigration();
 
@@ -253,6 +255,8 @@ function Router() {
 
           {/* Resolve public brand slugs before entering the authenticated developer workspace. */}
           <Route path="/developer/developments/:developmentId" component={DeveloperRouteBoundary} />
+          {/* `:rest*` matches a single segment, so deeper workspace paths need their own entry. */}
+          <Route path="/developer/advertising/:rest*" component={DeveloperRouteBoundary} />
           <Route path="/developer/:rest*" component={DeveloperRouteBoundary} />
 
           {/* Developer Brand Directory (public) */}
@@ -373,6 +377,18 @@ function Router() {
           <Route path="/agent/marketing">
             <RequireRole role="agent" unauthenticatedAuthEntry="signin">
               <AgentMarketingHub />
+            </RequireRole>
+          </Route>
+          {/* Both forms: wouter's `:rest*` does not match the bare path, so
+              /agent/advertising would fall through to the public /agent/:id profile. */}
+          <Route path="/agent/advertising">
+            <RequireRole role="agent" unauthenticatedAuthEntry="signin">
+              <AgentAdvertising />
+            </RequireRole>
+          </Route>
+          <Route path="/agent/advertising/:rest*">
+            <RequireRole role="agent" unauthenticatedAuthEntry="signin">
+              <AgentAdvertising />
             </RequireRole>
           </Route>
           <Route path="/agent/earnings">
@@ -693,6 +709,8 @@ function Router() {
             }}
           />
           <Route path="/subscription-plans" component={SubscriptionPlans} />
+          {/* Advertiser view; must precede the dynamic /:province/:place routes. */}
+          <Route path="/billboard/campaigns" component={BillboardCampaignsPage} />
 
           {/* Super Admin Dashboard Routes */}
           {ADMIN_DASHBOARD_ROUTES.map(route => (

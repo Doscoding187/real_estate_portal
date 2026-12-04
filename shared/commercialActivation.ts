@@ -5,6 +5,20 @@ export const PAID_MVP_LAUNCH_ACCESS_PRODUCT_KEYS = [
   'developer_launch_access',
 ] as const;
 
+/**
+ * Commercial products that are NOT part of the Launch Access cohort. They are
+ * kept in a separate list so enabling one can never enable Launch Access, and
+ * the exact-three production check on Launch Access keys is unaffected.
+ */
+export const LOCATION_BILLBOARD_PRODUCT_KEY = 'location_billboard' as const;
+export const NON_LAUNCH_ACCESS_COMMERCIAL_PRODUCT_KEYS = [LOCATION_BILLBOARD_PRODUCT_KEY] as const;
+
+export function isLocationBillboardProductKey(
+  value: unknown,
+): value is typeof LOCATION_BILLBOARD_PRODUCT_KEY {
+  return value === LOCATION_BILLBOARD_PRODUCT_KEY;
+}
+
 export type PaidMvpLaunchAccessProductKey =
   (typeof PAID_MVP_LAUNCH_ACCESS_PRODUCT_KEYS)[number];
 

@@ -8,6 +8,7 @@ import NotFound from '@/pages/NotFound';
 import { isLandPublicDiscoveryAvailable } from '@shared/landLaunchPolicy';
 import { useSearch } from 'wouter';
 import SuburbGuidePage from '@/pages/SuburbGuidePage';
+import { LocationBillboardSlot } from '@/components/location/LocationBillboardSlot';
 import { PlaceDevelopmentsSection } from '@/components/location/PlaceDevelopmentsSection';
 
 type PropertyGuideMode = 'sale' | 'rent';
@@ -112,6 +113,11 @@ export default function CanonicalPlacePage() {
             </nav>
           }
         />
+
+        {/* The billboard is the first thing under the title. */}
+        {isBroadPlace ? (
+          <LocationBillboardSlot canonicalPlaceId={place.placeId} placeName={place.label} />
+        ) : null}
 
         {isBroadPlace && guideMode ? (
           <section

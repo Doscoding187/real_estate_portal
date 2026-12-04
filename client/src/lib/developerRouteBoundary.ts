@@ -14,6 +14,7 @@ const PRIVATE_DEVELOPER_ROUTE_SEGMENTS = new Set([
   'settings',
   'subscription',
   'plans',
+  'advertising',
   'notifications',
   'setup',
   'success',

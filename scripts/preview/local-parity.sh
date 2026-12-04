@@ -5,6 +5,9 @@
 # PARITY_LAUNCH_MODE=pilot (default) | reactivation. pilot = after pilot start:
 # agent/agency/developer launch access honoured (dev-only opt-in, local DB only);
 # reactivation = paid access off (preparation_only). Production is unaffected.
+# PARITY_BILLBOARD=1 (default 0) also enables the location billboard product:
+# pilot adds location_billboard to the launch keys; reactivation enables the
+# billboard alone (Launch Access stays off).
 # Prerequisite: the documented DB sequence in docs/local-development-setup.md
 # ("Local parity preview: place search and place pages") has been run.
 # Local-only: binds 127.0.0.1, reads no env files itself (JWT_SECRET comes from
@@ -86,6 +89,15 @@ case "${1:-status}" in
     if [ "$LAUNCH_MODE" = "pilot" ]; then
       MODE_ENV+=(PROPERTY_LISTIFY_LOCAL_PARITY_PILOT=1
         PAID_MVP_ENABLED_PRODUCT_KEYS=agent_launch_access,agency_launch_access,developer_launch_access
+        PAID_MVP_RELEASE_ID=local-parity-pilot PAID_MVP_APPROVAL_REF=local-parity-only)
+      if [ "${PARITY_BILLBOARD:-0}" = "1" ]; then
+        MODE_ENV+=(PAID_MVP_ENABLED_PRODUCT_KEYS=agent_launch_access,agency_launch_access,developer_launch_access,location_billboard)
+      fi
+    elif [ "${PARITY_BILLBOARD:-0}" = "1" ]; then
+      # Billboard alone: Launch Access stays off (no Launch Access key listed).
+      # The pilot flag is only what makes the dev policy honour the key list.
+      MODE_ENV+=(PROPERTY_LISTIFY_LOCAL_PARITY_PILOT=1
+        PAID_MVP_ENABLED_PRODUCT_KEYS=location_billboard
         PAID_MVP_RELEASE_ID=local-parity-pilot PAID_MVP_APPROVAL_REF=local-parity-only)
     fi
     if [ "$LAND_MODE" = "on" ]; then MODE_ENV+=(PROPERTY_LISTIFY_LOCAL_PARITY_LAND=1); fi
