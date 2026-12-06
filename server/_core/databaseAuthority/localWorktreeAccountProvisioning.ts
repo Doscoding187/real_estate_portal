@@ -205,7 +205,8 @@ async function selectAndVerifyTarget(
   if (!/^listify_wt_[a-z0-9_]+_[a-f0-9]{12}$/.test(binding.databaseName)) {
     throw new Error('Local account provisioning refused: target identifier is outside the worktree database namespace.');
   }
-  await connection.execute(`USE \`${binding.databaseName}\``);
+  // USE is not supported by the prepared-statement protocol (ER_UNSUPPORTED_PS); use the text protocol.
+  await connection.query(`USE \`${binding.databaseName}\``);
   const rows = rowsFromResult(await connection.execute('SELECT DATABASE() AS selected_database'));
   if (String(rowValue(rows[0] ?? {}, 'selected_database')) !== binding.databaseName) {
     throw new Error('Local account provisioning refused: lifecycle connection selected a different database.');
