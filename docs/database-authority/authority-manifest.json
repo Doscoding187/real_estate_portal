@@ -41,6 +41,7 @@
     "db:authority:context",
     "db:authority:identity:plan",
     "db:authority:identity:inventory",
+    "db:authority:identity:preflight",
     "db:authority:identity:disposal-plan",
     "db:authority:identity:provision",
     "db:worktree:create",

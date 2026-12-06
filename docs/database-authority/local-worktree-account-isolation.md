@@ -13,6 +13,26 @@ Each registered local worktree identity is bound to its Authority `ownershipKey`
 | Migration | Migration apply and test-fixture operations | Exact table-scoped privileges derived from the 201 migration files, including the two migration ledgers. The plan contains no schema-wide DDL grants. |
 | Read-only | Migration planning, verification, readiness, diagnostics, and read-only connections | One target-schema `SELECT` grant, so planning works before application tables and migration ledgers exist. No write privileges. |
 
+## Read-only identity preflight
+
+`db:authority:identity:preflight` is a separate diagnostic for reviewing a registered disposable worktree target before account provisioning. It reuses the existing `database-identity-inventory` authorization (`lifecycle-admin`, exact local worktree owner) and the root-socket inventory connection. The required `--database`, `--ownership-key`, `--target-fingerprint`, and `--target-fingerprint-hash` values are assertions against the resolved Authority context; they do not override or select a connection target. The matching private worktree ownership profile must exist and match before the socket is opened.
+
+The diagnostic reports schema existence and counts for base tables, views, procedures, functions, triggers, and events; collisions for the three planned account names across account, privilege, proxy, role, default-role, and process metadata; the full relevant proxy grant fields; `SELECT VERSION()`; supported proxy/authentication variables; and loaded authentication-plugin metadata. A missing schema is a conflict, not an empty schema. Each check is marked `verified`, `unverified`, or `conflicting`, and the report always contains `executionAuthority: none`.
+
+The command is isolated from the provisioning CLI entry point. It has no provisioning import or database mutation path. Its connection wrapper accepts only fixed inventory SELECT statements and one fixed `SHOW GLOBAL VARIABLES` statement. It does not emit credential values, authentication hashes, process SQL text, environment contents, or private credential paths. SQL failures are reported as unverified without forwarding server error text.
+
+Example (all values must match the current registered worktree and profile exactly):
+
+```sh
+pnpm db:authority:identity:preflight \
+  --database=listify_wt_example_0123456789ab \
+  --ownership-key=0123456789abcdef01234567 \
+  --target-fingerprint=mysql://127.0.0.1:3307/listify_wt_example_0123456789ab \
+  --target-fingerprint-hash=<sha256-of-target-fingerprint>
+```
+
+This command neither provisions accounts or grants nor authorizes provisioning. Review of its implementation and test evidence is required before running it against the live Authority server.
+
 The local Authority test runner receives separate runtime and migration URLs from their active private role records. `.env.test` no longer overrides the target selected by the Authority parent. Test setup logs only the database target, without the account name or password. Isolated GitHub Actions credentials continue to use their separate, existing role URL channel. Hosted protected-target and B08 paths are unchanged.
 
 ## Local role provisioning
@@ -108,6 +128,7 @@ Read-only commands added:
 ```sh
 pnpm db:authority:identity:plan
 pnpm db:authority:identity:inventory
+pnpm db:authority:identity:preflight --database=<target> --ownership-key=<owner> --target-fingerprint=<mysql-target> --target-fingerprint-hash=<sha256>
 pnpm db:authority:identity:disposal-plan
 # Provision only after separate approval for the exact target, phase, and digest:
 pnpm db:authority:identity:provision --phase=pre-migration --plan-digest=<reviewed-digest> --credential=lifecycle-admin --ack=<exact-target-ack>
