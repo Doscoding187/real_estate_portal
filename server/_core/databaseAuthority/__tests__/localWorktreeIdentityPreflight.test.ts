@@ -12,6 +12,7 @@ import { resolveDatabaseAuthority } from '../context';
 import { deriveLocalWorktreeAccountName } from '../localWorktreeCredentialStore';
 import {
   assertLocalWorktreeIdentityPreflightBinding,
+  deriveLocalWorktreeIdentityPreflightTarget,
   inspectLocalWorktreeIdentityPreflight,
   type IdentityPreflightExpectation,
 } from '../localWorktreeIdentityPreflight';
@@ -123,6 +124,33 @@ describe('read-only local worktree identity preflight', () => {
   it('requires the exact target, registered owner, and fingerprint before issuing SQL', async () => {
     const context = setup();
     const connection = fakeConnection();
+    expect(
+      deriveLocalWorktreeIdentityPreflightTarget({
+        identity: context.identity,
+        expected: context.expected,
+        profileRoot: context.profileRoot,
+      }),
+    ).toBe(context.expected.targetFingerprint);
+    expect(() =>
+      deriveLocalWorktreeIdentityPreflightTarget({
+        identity: context.identity,
+        expected: {
+          ...context.expected,
+          databaseName: 'listify_local',
+          targetFingerprint: 'mysql://127.0.0.1:3307/listify_local',
+          targetFingerprintHash: sha256('mysql://127.0.0.1:3307/listify_local'),
+        },
+        profileRoot: context.profileRoot,
+      }),
+    ).toThrow('exact registered target, owner, and fingerprint binding differs');
+    expect(() =>
+      deriveLocalWorktreeIdentityPreflightTarget({
+        identity: context.identity,
+        expected: context.expected,
+        profileRoot: join(context.profileRoot, 'missing-profile-root'),
+      }),
+    ).toThrow('matching Authority ownership profile is unavailable');
+
     const mismatchCases: IdentityPreflightExpectation[] = [
       { ...context.expected, databaseName: 'listify_wt_other_0123456789ab' },
       { ...context.expected, ownershipKey: 'f'.repeat(24) },

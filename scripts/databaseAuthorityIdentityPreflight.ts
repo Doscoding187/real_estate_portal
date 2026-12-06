@@ -3,9 +3,11 @@ import { createLocalAccountInventoryConnection } from '../server/_core/databaseA
 import { resolveDatabaseAuthority } from '../server/_core/databaseAuthority/context';
 import {
   assertLocalWorktreeIdentityPreflightBinding,
+  deriveLocalWorktreeIdentityPreflightTarget,
   inspectLocalWorktreeIdentityPreflight,
   type IdentityPreflightExpectation,
 } from '../server/_core/databaseAuthority/localWorktreeIdentityPreflight';
+import { readRuntimeWorktreeIdentity } from '../server/_core/databaseAuthority/worktreeIdentity';
 
 function option(name: string): string | undefined {
   const prefix = `--${name}=`;
@@ -55,9 +57,12 @@ function expectedTarget(): IdentityPreflightExpectation {
 async function main(): Promise<void> {
   assertOnlyApprovedOptions();
   const expected = expectedTarget();
+  const identity = readRuntimeWorktreeIdentity(process.cwd());
+  const databaseUrl = deriveLocalWorktreeIdentityPreflightTarget({ identity, expected });
   const authority = resolveDatabaseAuthority({
     operation: 'database-identity-inventory',
     credentialClass: 'lifecycle-admin',
+    explicitDatabaseUrl: databaseUrl,
   });
 
   // Check the exact expected binding and private ownership profile before a

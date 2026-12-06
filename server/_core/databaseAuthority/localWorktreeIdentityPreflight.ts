@@ -161,6 +161,52 @@ function sha256(value: string): string {
   return createHash('sha256').update(value).digest('hex');
 }
 
+/**
+ * Derives the only target the CLI may select from the current registered
+ * checkout. User-supplied target values are assertions against this binding,
+ * never an arbitrary database selector.
+ */
+export function deriveLocalWorktreeIdentityPreflightTarget(input: {
+  identity: GitWorktreeIdentity;
+  expected: IdentityPreflightExpectation;
+  profileRoot?: string;
+}): string {
+  const { identity, expected } = input;
+  const fingerprint = `mysql://127.0.0.1:3307/${identity.expectedWorktreeDatabase}`;
+  if (
+    !identity.registered ||
+    identity.ownershipKey !== expected.ownershipKey ||
+    identity.expectedWorktreeDatabase !== expected.databaseName ||
+    fingerprint !== expected.targetFingerprint ||
+    sha256(fingerprint) !== expected.targetFingerprintHash
+  ) {
+    throw new Error(
+      'Identity preflight refused: exact registered target, owner, and fingerprint binding differs.',
+    );
+  }
+
+  let profile;
+  try {
+    profile = readWorktreeDatabaseProfile(identity, input.profileRoot);
+  } catch {
+    throw new Error(
+      'Identity preflight refused: matching Authority ownership profile is unavailable.',
+    );
+  }
+  if (
+    !profile ||
+    profile.ownershipKey !== expected.ownershipKey ||
+    profile.databaseName !== expected.databaseName ||
+    profile.worktreePath !== identity.worktreePath ||
+    profile.gitCommonDirectoryFingerprint !== identity.gitCommonDirectoryFingerprint
+  ) {
+    throw new Error(
+      'Identity preflight refused: matching Authority ownership profile is unavailable.',
+    );
+  }
+  return fingerprint;
+}
+
 function rowsFromResult(result: unknown): Array<Record<string, unknown>> {
   if (Array.isArray(result)) {
     if (Array.isArray(result[0])) {
