@@ -301,6 +301,20 @@ const LOCAL_ACCOUNT_INVENTORY_READS = new Set([
   'SELECT USER AS account_name, HOST AS client_host, DB AS database_name FROM information_schema.PROCESSLIST',
   'SELECT FROM_USER AS role_name, FROM_HOST AS role_host, TO_USER AS member_name, TO_HOST AS member_host FROM mysql.role_edges',
   'SELECT HOST AS account_host, USER AS account_name, DEFAULT_ROLE_HOST AS role_host, DEFAULT_ROLE_USER AS role_name FROM mysql.default_roles',
+  'SELECT TABLE_TYPE AS object_type, COUNT(*) AS object_count FROM information_schema.tables WHERE TABLE_SCHEMA = ? GROUP BY TABLE_TYPE',
+  'SELECT ROUTINE_TYPE AS routine_type, COUNT(*) AS object_count FROM information_schema.routines WHERE ROUTINE_SCHEMA = ? GROUP BY ROUTINE_TYPE',
+  'SELECT COUNT(*) AS object_count FROM information_schema.triggers WHERE TRIGGER_SCHEMA = ?',
+  'SELECT COUNT(*) AS object_count FROM information_schema.events WHERE EVENT_SCHEMA = ?',
+  'SELECT User AS account_name, Host AS account_host, plugin AS authentication_plugin FROM mysql.user WHERE User IN (?, ?, ?) ORDER BY User, Host',
+  "SELECT 'mysql.db' AS source_table, User AS account_name, Host AS account_host, Db AS database_name, '*' AS object_name FROM mysql.db WHERE User IN (?, ?, ?) UNION ALL SELECT 'mysql.tables_priv' AS source_table, User AS account_name, Host AS account_host, Db AS database_name, Table_name AS object_name FROM mysql.tables_priv WHERE User IN (?, ?, ?) UNION ALL SELECT 'mysql.columns_priv' AS source_table, User AS account_name, Host AS account_host, Db AS database_name, CONCAT(Table_name, '.', Column_name) AS object_name FROM mysql.columns_priv WHERE User IN (?, ?, ?) UNION ALL SELECT 'mysql.procs_priv' AS source_table, User AS account_name, Host AS account_host, Db AS database_name, Routine_name AS object_name FROM mysql.procs_priv WHERE User IN (?, ?, ?)",
+  'SELECT USER AS account_name, HOST AS account_host, PRIV AS privilege_name FROM mysql.global_grants WHERE USER IN (?, ?, ?) ORDER BY USER, HOST, PRIV',
+  'SELECT User AS grantee_user, Host AS grantee_host, Proxied_user AS proxied_user, Proxied_host AS proxied_host, With_grant AS delegation_capability, Grantor AS grantor, Timestamp AS granted_at FROM mysql.proxies_priv ORDER BY User, Host, Proxied_user, Proxied_host',
+  'SELECT FROM_USER AS role_name, FROM_HOST AS role_host, TO_USER AS member_name, TO_HOST AS member_host FROM mysql.role_edges WHERE FROM_USER IN (?, ?, ?) OR TO_USER IN (?, ?, ?) ORDER BY FROM_USER, FROM_HOST, TO_USER, TO_HOST',
+  'SELECT HOST AS account_host, USER AS account_name, DEFAULT_ROLE_HOST AS role_host, DEFAULT_ROLE_USER AS role_name FROM mysql.default_roles WHERE USER IN (?, ?, ?) OR DEFAULT_ROLE_USER IN (?, ?, ?) ORDER BY USER, HOST, DEFAULT_ROLE_USER, DEFAULT_ROLE_HOST',
+  'SELECT USER AS account_name, HOST AS client_host, DB AS database_name, COMMAND AS command FROM information_schema.PROCESSLIST WHERE USER IN (?, ?, ?) ORDER BY USER, HOST, DB',
+  'SELECT VERSION() AS server_version, @@version_comment AS version_comment',
+  "SHOW GLOBAL VARIABLES WHERE Variable_name IN ('check_proxy_users', 'mysql_native_password_proxy_users', 'sha256_password_proxy_users', 'default_authentication_plugin', 'authentication_policy')",
+  "SELECT PLUGIN_NAME AS plugin_name, PLUGIN_STATUS AS plugin_status, PLUGIN_TYPE AS plugin_type FROM information_schema.PLUGINS WHERE PLUGIN_TYPE = 'AUTHENTICATION' ORDER BY PLUGIN_NAME",
 ]);
 
 export function assertLocalAccountInventoryReadStatement(statement: string): void {
