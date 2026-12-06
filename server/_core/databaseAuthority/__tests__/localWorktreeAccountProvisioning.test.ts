@@ -103,7 +103,9 @@ class FreshTargetConnection implements AuthoritySqlConnection {
     if (statement.startsWith('SELECT FROM_USER AS role_name')) return resultRows([]);
     if (statement.startsWith('SELECT USER AS account_name FROM information_schema.PROCESSLIST')) return resultRows([]);
     if (statement.startsWith('GRANT ')) return resultRows([]);
-    if (statement.startsWith('USE `')) return resultRows([]);
+    if (/^USE\s/i.test(statement)) {
+      throw Object.assign(new Error('This command is not supported in the prepared statement protocol yet'), { code: 'ER_UNSUPPORTED_PS', errno: 1295 });
+    }
     throw new Error(`Unexpected test SQL: ${statement}`);
   }
 
@@ -112,6 +114,7 @@ class FreshTargetConnection implements AuthoritySqlConnection {
     if (statement === 'SELECT VERSION() AS version') {
       return resultRows([{ version: this.version }]);
     }
+    if (/^USE `listify_wt_[a-z0-9_]+_[a-f0-9]{12}`$/.test(statement)) return resultRows([]);
     const match = statement.match(/^CREATE USER '([a-z0-9_]+)'@'127\.0\.0\.1' IDENTIFIED BY RANDOM PASSWORD$/);
     if (!match) throw new Error(`Unexpected test SQL: ${statement}`);
     this.accounts.add(match[1]);
@@ -190,6 +193,44 @@ describe('digest-bound local worktree role provisioning', () => {
     expect(stored.find(item => item.role === 'migration')?.grantPlanDigest).toBe(plan.migration.grantDigest);
     expect(stored.find(item => item.role === 'read-only')?.grantPlanDigest).toBe(plan.readOnly.grantDigest);
     expect(JSON.stringify(result)).not.toContain('test-secret');
+  });
+
+  it('selects the target schema over the text protocol', async () => {
+    const identity = fixtureIdentity();
+    const target = bindingFor(identity);
+    const profileRoot = join(identity.repositoryRoot, 'profiles');
+    const credentialRoot = join(identity.repositoryRoot, 'credentials');
+    writeWorktreeDatabaseProfile(identity, {}, profileRoot);
+    const plan = buildLocalWorktreeAccountPlan({ root: process.cwd(), target });
+    const { authority, decision } = contextFor(identity, target);
+    const connection = new FreshTargetConnection(target.databaseName);
+
+    await provisionLocalWorktreeAccountRoles({
+      authority,
+      decision,
+      connection,
+      identity,
+      binding: target,
+      plan,
+      approvedPlanDigest: plan.planDigest,
+      phase: 'pre-migration',
+      root: process.cwd(),
+      profileRoot,
+      credentialRoot,
+      verifyRole: async ({ accountName, role }) => {
+        const statements = role === 'migration'
+          ? plan.migration.statements
+          : plan.readOnly.statements;
+        return {
+          currentUser: `${accountName}@127.0.0.1`,
+          selectedDatabase: target.databaseName,
+          grants: [`GRANT USAGE ON *.* TO '${accountName}'@'127.0.0.1'`, ...statements],
+        };
+      },
+    });
+
+    expect(connection.queried).toContain(`USE \`${target.databaseName}\``);
+    expect(connection.executed.filter(statement => /^USE\s/i.test(statement))).toEqual([]);
   });
 
   it('refuses a stale plan digest before opening a provisioning SQL path', async () => {
