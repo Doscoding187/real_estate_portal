@@ -325,7 +325,7 @@ describe('read-only local worktree identity preflight', () => {
     });
   });
 
-  it('includes full proxy mapping fields and flags wildcard proxy delegation', async () => {
+  it('includes full proxy fields and distinguishes root administration from a planned mapping', async () => {
     const context = setup();
     const plannedRuntimeAccount = deriveLocalWorktreeAccountName(
       {
@@ -348,9 +348,9 @@ describe('read-only local worktree identity preflight', () => {
             grantee_user: 'root',
             grantee_host: 'localhost',
             proxied_user: '',
-            proxied_host: '%',
+            proxied_host: '',
             delegation_capability: 'Y',
-            grantor: 'root@localhost',
+            grantor: 'boot@',
             granted_at: '2026-12-01 12:00:00',
           },
           {
@@ -379,11 +379,11 @@ describe('read-only local worktree identity preflight', () => {
         granteeUser: 'root',
         granteeHost: 'localhost',
         proxiedUser: '',
-        proxiedHost: '%',
+        proxiedHost: '',
         delegationCapability: true,
-        grantor: 'root@localhost',
+        grantor: 'boot@',
         grantedAt: '2026-12-01 12:00:00',
-        relevance: 'wildcard-proxy-delegation',
+        relevance: 'server-admin-delegation',
       },
       {
         granteeUser: 'proxy-user',
@@ -397,6 +397,52 @@ describe('read-only local worktree identity preflight', () => {
       },
     ]);
     expect(report.accountMetadata.status).toBe('conflicting');
+  });
+
+  it('reports the standard root proxy-delegation capability without treating it as a planned account conflict', async () => {
+    const context = setup();
+    const connection = fakeConnection(statement => {
+      const base = emptyInventory(statement, context.expected.databaseName);
+      if (statement.startsWith('SELECT User AS grantee_user')) {
+        return [
+          {
+            grantee_user: 'root',
+            grantee_host: 'localhost',
+            proxied_user: '',
+            proxied_host: '',
+            delegation_capability: 'Y',
+            grantor: 'boot@',
+            granted_at: '2026-08-04 18:50:51',
+          },
+        ];
+      }
+      return base;
+    });
+    const report = await inspectLocalWorktreeIdentityPreflight({
+      authority: context.authority,
+      decision: context.decision,
+      connection,
+      expected: context.expected,
+      profileRoot: context.profileRoot,
+    });
+
+    expect(report.status).toBe('verified');
+    expect(report.accountMetadata.status).toBe('verified');
+    expect(report.accountMetadata.proxyRows).toEqual([
+      {
+        granteeUser: 'root',
+        granteeHost: 'localhost',
+        proxiedUser: '',
+        proxiedHost: '',
+        delegationCapability: true,
+        grantor: 'boot@',
+        grantedAt: '2026-08-04 18:50:51',
+        relevance: 'server-admin-delegation',
+      },
+    ]);
+    expect(
+      report.findings.find(finding => finding.check === 'planned-account-metadata')?.summary,
+    ).toContain('standard root proxy-delegation capability is recorded separately');
   });
 
   it('executes only allowlisted read statements and rejects mutation SQL', async () => {

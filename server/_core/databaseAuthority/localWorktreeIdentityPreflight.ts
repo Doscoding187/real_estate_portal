@@ -71,7 +71,7 @@ export type LocalWorktreeIdentityPreflightReport = {
       delegationCapability: boolean;
       grantor: string;
       grantedAt: string;
-      relevance: 'planned-grantee' | 'planned-proxied-account' | 'wildcard-proxy-delegation';
+      relevance: 'planned-grantee' | 'planned-proxied-account' | 'server-admin-delegation';
     }>;
     roleRows: Array<{ roleName: string; roleHost: string; memberName: string; memberHost: string }>;
     defaultRoleRows: Array<{
@@ -476,14 +476,19 @@ export async function inspectLocalWorktreeIdentityPreflight(input: {
     const granteeHost = text(row.grantee_host ?? row.Host);
     const proxiedUser = text(row.proxied_user ?? row.Proxied_user);
     const proxiedHost = text(row.proxied_host ?? row.Proxied_host);
+    const delegationCapability = mysqlBoolean(row.delegation_capability ?? row.With_grant);
     const relevance:
       | LocalWorktreeIdentityPreflightReport['accountMetadata']['proxyRows'][number]['relevance']
       | null = plannedSet.has(granteeUser)
       ? 'planned-grantee'
       : plannedSet.has(proxiedUser)
         ? 'planned-proxied-account'
-        : proxiedUser === ''
-          ? 'wildcard-proxy-delegation'
+        : granteeUser === 'root' &&
+            granteeHost === 'localhost' &&
+            proxiedUser === '' &&
+            proxiedHost === '' &&
+            delegationCapability
+          ? 'server-admin-delegation'
           : null;
     if (!relevance) return [];
     return [
@@ -492,7 +497,7 @@ export async function inspectLocalWorktreeIdentityPreflight(input: {
         granteeHost,
         proxiedUser,
         proxiedHost,
-        delegationCapability: mysqlBoolean(row.delegation_capability ?? row.With_grant),
+        delegationCapability,
         grantor: text(row.grantor ?? row.Grantor),
         grantedAt: text(row.granted_at ?? row.Timestamp),
         relevance,
@@ -533,7 +538,7 @@ export async function inspectLocalWorktreeIdentityPreflight(input: {
     accounts.length +
       privileges.length +
       globalPrivileges.length +
-      proxies.length +
+      proxies.filter(proxy => proxy.relevance !== 'server-admin-delegation').length +
       roles.length +
       defaultRoles.length +
       liveConnections.length >
@@ -585,7 +590,9 @@ export async function inspectLocalWorktreeIdentityPreflight(input: {
         ? 'One or more account, grant, proxy, role, or process metadata reads were unavailable.'
         : hasAccountConflict
           ? 'Planned account names or potentially applicable proxy metadata already exist.'
-          : 'No account, privilege, proxy, role, or live-process metadata matched the planned identities.',
+          : proxies.some(proxy => proxy.relevance === 'server-admin-delegation')
+            ? 'No planned identity collisions were found; the standard root proxy-delegation capability is recorded separately.'
+            : 'No account, privilege, proxy, role, or live-process metadata matched the planned identities.',
     },
     {
       status: queryStatus(versionRows),
