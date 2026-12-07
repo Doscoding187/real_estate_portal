@@ -246,7 +246,7 @@ assert_no_runtime_openers() {
   done
 }
 
-assert_socket_lock_state() {
+assert_socket_lock_artifacts() {
   local expected_pid="${1:-}"
   if [ ! -e "$LOCK_FILE" ] && [ ! -L "$LOCK_FILE" ]; then
     [ -z "$expected_pid" ] || die "running service has no exact MySQL socket lock: $LOCK_FILE"
@@ -263,7 +263,12 @@ assert_socket_lock_state() {
   lock_pid="$(read_socket_lock_pid 2>/dev/null || true)"
   [[ "$lock_pid" =~ ^[0-9]+$ ]] || die "socket lock contains a malformed PID: $LOCK_FILE"
   [ "$lock_pid" = "$expected_pid" ] || die "socket lock PID does not match the exact service PID: $LOCK_FILE"
-  pid_matches_service "$lock_pid" || die "socket lock PID does not match the exact running service: $LOCK_FILE"
+}
+
+assert_socket_lock_state() {
+  assert_socket_lock_artifacts "$@"
+  [ -z "${1:-}" ] || pid_matches_service "$1" ||
+    die "socket lock PID does not match the exact running service: $LOCK_FILE"
 }
 
 assert_known_process_or_stopped() {
@@ -272,7 +277,12 @@ assert_known_process_or_stopped() {
   local pid
   if pid="$(read_service_pid)"; then
     [ -d "/proc/$pid" ] || die "service PID file is stale; preserved evidence requires review: $PID_FILE"
-    pid_matches_service "$pid" || die "service PID belongs to an unexpected process; no process was terminated"
+    if ! pid_matches_service "$pid"; then
+      if [ "$(readlink "/proc/$pid/exe" 2>/dev/null || true)" = '/usr/sbin/mysqld (deleted)' ]; then
+        die "running MySQL executable was unlinked; verify package provenance through the reviewed recovery procedure"
+      fi
+      die "service PID belongs to an unexpected process; no process was terminated"
+    fi
     [ -S "$SOCKET_PATH" ] || die "running service has no exact canonical Unix socket: $SOCKET_PATH"
     assert_data_state
     [ -d "$DATA_DIR/mysql" ] || die "running service has no initialized exact data directory: $DATA_DIR"
@@ -458,7 +468,14 @@ start() {
     return 0
   fi
   native_initialize_if_needed
-  mysqld \
+  launch_native_mysql mysqld
+  wait_for_tcp
+}
+
+launch_native_mysql() {
+  local executable="$1"
+  shift
+  "$executable" \
     --no-defaults \
     --daemonize \
     --datadir="$DATA_DIR" \
@@ -467,8 +484,7 @@ start() {
     --log-error="$LOG_FILE" \
     --bind-address="$HOST" \
     --port="$PORT" \
-    --mysqlx=0
-  wait_for_tcp
+    --mysqlx=0 "$@"
 }
 
 status() {
@@ -558,6 +574,10 @@ case "${1:-help}" in
   status) status ;;
   stop) stop ;;
   recover) recover ;;
+  package-recovery-plan|package-recovery-run|package-recovery-inventory)
+    source "$(dirname "${BASH_SOURCE[0]}")/local-db-package-recovery.sh"
+    package_recovery "$@"
+    ;;
   destroy|test:rebuild|listing-performance-e2e:reset|listing-performance-e2e:drop|prospect-journey-e2e:reset|prospect-journey-e2e:drop) retired ;;
   *)
     cat <<EOF

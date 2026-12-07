@@ -661,6 +661,11 @@
       "purpose": "Owns only the pinned native 127.0.0.1:3307 service under the authority-derived AppArmor-compatible /var/tmp/property-listify-<uid>/mysql-3307 directory; it never creates an application database, user, grant, migration, or data."
     },
     {
+      "path": "scripts/local-db-package-recovery.sh",
+      "classification": "approved local/test lifecycle infrastructure",
+      "purpose": "ENG-001 socket-only recovery and fixed read-only inventory for the two named local checkout identities. No schema or account changes."
+    },
+    {
       "path": "scripts/localDbWorkflow.ts",
       "classification": "approved guarded local orchestration",
       "purpose": "Compatibility exports only; direct fixed-database orchestration is retired and exact operation-specific adapters own data preparation."

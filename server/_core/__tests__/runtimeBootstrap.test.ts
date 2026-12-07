@@ -162,3 +162,25 @@ describe('local visual journey listener', () => {
     expect(() => resolveHttpListenHost({ ...local, ...override })).toThrow('authority-wrapped');
   });
 });
+
+describe('local parity listener', () => {
+  const local = {
+    PROPERTY_LISTIFY_LOCAL_PARITY_PREVIEW: '1',
+    NODE_ENV: 'development',
+    APP_ENV: 'development',
+  };
+
+  it('binds the local parity API to IPv4 loopback', () => {
+    expect(resolveHttpListenHost(local)).toBe('127.0.0.1');
+  });
+
+  it.each([
+    { NODE_ENV: 'production' },
+    { APP_ENV: 'production' },
+    { RAILWAY_ENVIRONMENT: 'production' },
+    { VERCEL_ENV: 'production' },
+    { CONTAINER_APP_NAME: 'hosted-api' },
+  ])('refuses hosted or non-development parity mode: %j', override => {
+    expect(() => resolveHttpListenHost({ ...local, ...override })).toThrow('undeployed development');
+  });
+});

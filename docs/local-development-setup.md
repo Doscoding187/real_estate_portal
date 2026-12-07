@@ -567,3 +567,38 @@ Use three rings:
 3. Staging: production-like env with `APP_ENV=staging`, database name `listify_staging`, production-style integrations in sandbox/test mode, and explicit smoke checks before promotion.
 
 For risky database or referral-engine work, run local integration tests first, then deploy a preview against a non-production DB, then promote only after the distribution/referrer flow is visually checked end to end.
+
+## ENG-001 native MySQL package replacement
+
+An Ubuntu package upgrade can unlink the executable of the still-running native
+daemon. The normal lifecycle refuses that process. Verify its exact provenance
+and review the incident before any graceful shutdown. The ENG-001 recovery
+commands are pinned to the signed Ubuntu 8.0.46 amd64 builds recorded for this
+incident and port 3307. They cannot accommodate another package pair.
+
+From the reviewed recovery worktree, use a clean shell environment with the
+system executable path:
+
+```sh
+env -i HOME="$HOME" PATH=/usr/sbin:/usr/bin bash scripts/local-db.sh package-recovery-plan
+env -i HOME="$HOME" PATH=/usr/sbin:/usr/bin bash scripts/local-db.sh package-recovery-run --plan-digest=<reviewed-digest>
+pnpm db:authority:service:wait
+pnpm db:authority:service:status
+env -i HOME="$HOME" PATH=/usr/sbin:/usr/bin bash scripts/local-db.sh package-recovery-inventory
+```
+
+The plan queries socket-local identity, client and transaction state. The run
+requires the fresh plan digest and makes a single shutdown and restart attempt.
+It verifies a cold archive on EXT4 before restart, runs MySQL with
+`--upgrade=NONE`, and records evidence in the private local backup directory.
+A failed check ends the attempt. Preserve that evidence and request a separate
+review for any further recovery. Inventory reads only the two named checkout
+targets. This procedure grants no authority to establish or change them.
+
+For the full parity browser smoke, require the web listener on
+`127.0.0.1:3020` and the real API on `127.0.0.1:5070`. Confirm the API's
+readiness response before starting the browser journey. Use a bounded navigation
+wait for the HTML, then a separate bounded wait for a rendered app element and
+a successful data response. Allow up to 120 seconds for the first Vite module
+graph on a cold checkout. On timeout, capture pending module requests, console
+errors and the API response before classifying the failure.

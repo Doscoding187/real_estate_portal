@@ -86,6 +86,7 @@
   },
   "serviceLifecycle": {
     "path": "scripts/local-db.sh",
+    "packageReplacementIncident": "scripts/local-db-package-recovery.sh",
     "servicePathAuthority": "server/_core/databaseAuthority/localServicePaths.ts",
     "serviceDirectory": "/var/tmp/property-listify-<uid>/mysql-3307",
     "host": "127.0.0.1",

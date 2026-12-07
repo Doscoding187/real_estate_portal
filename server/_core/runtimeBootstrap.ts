@@ -29,8 +29,21 @@ export function resolveAppRuntimeEnv(env: NodeJS.ProcessEnv = process.env): AppR
   return normalizeRuntimeEnv(env.NODE_ENV) ?? 'development';
 }
 
-/** The dedicated local demo must never bind to a network interface. */
+/** Parity and visual journey previews are loopback only. */
 export function resolveHttpListenHost(env: NodeJS.ProcessEnv = process.env): string {
+  if (env.PROPERTY_LISTIFY_LOCAL_PARITY_PREVIEW === '1') {
+    if (
+      env.NODE_ENV !== 'development' ||
+      env.APP_ENV !== 'development' ||
+      Object.entries(env).some(([key, value]) =>
+        /^(RAILWAY_|VERCEL_|CONTAINER_APP_|WEBSITE_SITE_NAME$|KUBERNETES_SERVICE_HOST$)/.test(key) &&
+        value,
+      )
+    ) {
+      throw new Error('The local parity preview requires an undeployed development runtime.');
+    }
+    return '127.0.0.1';
+  }
   if (env.PROPERTY_LISTIFY_LOCAL_VISUAL_JOURNEY !== 'true') return '0.0.0.0';
   if (
     env.NODE_ENV !== 'test' ||
