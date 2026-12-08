@@ -82,6 +82,23 @@ package_require_executable "$DATA_DIR/datafile" "${hash}"
     expect(result.calls).toBe('');
   });
 
+  it.each([
+    ['the previous guarded launch', '/usr/sbin/mysqld', '--upgrade=NONE', 0],
+    ['the original pre-recovery launcher', 'mysqld', '', 1],
+    ['a launch with automatic upgrades', '/usr/sbin/mysqld', '--upgrade=AUTO', 1],
+    ['a launch with conflicting port options', '/usr/sbin/mysqld', '--upgrade=NONE --port=3306', 1],
+  ])('checks exact arguments for %s', (_reason, executable, options, status) => {
+    const result = shell('package_assert_options 23', `
+package_hash() {
+  [ "$1" = /proc/23/cmdline ]
+  printf '%s\\0' '${executable}' --no-defaults --daemonize "--datadir=$DATA_DIR" "--socket=$SOCKET_PATH" \\
+    "--pid-file=$PID_FILE" "--log-error=$LOG_FILE" "--bind-address=$HOST" "--port=$PORT" --mysqlx=0 ${options} \\
+    | sha256sum | awk '{print $1}'
+}
+`);
+    expect(result.status, result.stderr).toBe(status);
+  });
+
   it('refuses the system port before any lifecycle call', () => {
     const result = shell('PORT=3306; package_assert_base', 'assert_native_mode() { :; }');
     expect(result.status).toBe(1);

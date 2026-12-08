@@ -1,10 +1,10 @@
 # ENG-001 operator path, sourced only by local-db.sh's explicit recovery commands.
 # These executable hashes were independently matched to Ubuntu-signed amd64
 # noble-security snapshot packages. A caller cannot supply alternative hashes.
-readonly PACKAGE_OLD_VERSION=8.0.46-0ubuntu0.24.04.3
-readonly PACKAGE_NEW_VERSION=8.0.46-0ubuntu0.24.04.5
-readonly PACKAGE_OLD_EXE=87a1e35efb6219d7c22df47f78d02d4d14277f981ec54ad251f51c2df88350f0
-readonly PACKAGE_NEW_EXE=55c8aae4bbe37a9a4e30b6a042e5ad2cf27cf79e085d12229c11dab14d79ced9
+readonly PACKAGE_OLD_VERSION=8.0.46-0ubuntu0.24.04.5
+readonly PACKAGE_NEW_VERSION=8.0.46-0ubuntu0.24.04.6
+readonly PACKAGE_OLD_EXE=55c8aae4bbe37a9a4e30b6a042e5ad2cf27cf79e085d12229c11dab14d79ced9
+readonly PACKAGE_NEW_EXE=607995cdef34f3b51893ec6eacd9eefe76b35d57910c813ced9b7cddea9927db
 readonly PACKAGE_MYSQLD=/usr/sbin/mysqld
 readonly PACKAGE_BACKUP_ROOT="$SERVICE_USER_HOME/.config/property-listify/backups"
 readonly PACKAGE_CURRENT_DB=listify_wt_real_estate_portal_04ac8b11214e
@@ -36,15 +36,13 @@ package_assert_base() {
 }
 
 package_assert_options() {
-  local pid="$1" installed_path="$2" mode="$3" expected actual
+  local pid="$1" expected actual
   # Require the complete launcher argv. Extra options could select another
   # socket, data directory, host or port, even if the expected ones appear too.
   local -a args=(--no-defaults --daemonize "--datadir=$DATA_DIR" "--socket=$SOCKET_PATH"
-    "--pid-file=$PID_FILE" "--log-error=$LOG_FILE" "--bind-address=$HOST" "--port=$PORT" --mysqlx=0)
-  if [ "$mode" = new ]; then args+=(--upgrade=NONE); fi
-  if [ "$mode" = old ]; then installed_path=mysqld; fi
+    "--pid-file=$PID_FILE" "--log-error=$LOG_FILE" "--bind-address=$HOST" "--port=$PORT" --mysqlx=0 --upgrade=NONE)
   actual="$(package_hash "/proc/$pid/cmdline")" || die "cannot read process arguments"
-  expected="$(printf '%s\0' "$installed_path" "${args[@]}" | sha256sum | awk '{print $1}')"
+  expected="$(printf '%s\0' "$PACKAGE_MYSQLD" "${args[@]}" | sha256sum | awk '{print $1}')"
   [ "$actual" = "$expected" ] || die "MySQL process arguments do not match the exact native launcher"
 }
 
@@ -73,7 +71,7 @@ package_assert_identity() {
   [ "$(readlink "/proc/$pid/exe")" = "$expected_exe" ] || die "unexpected executable link"
   package_require_executable "/proc/$pid/exe" "$expected_hash"
   [ "$(readlink "/proc/$pid/cwd")" = "$DATA_DIR" ] || die "process data directory differs"
-  package_assert_options "$pid" "$PACKAGE_MYSQLD" "$mode"
+  package_assert_options "$pid"
   assert_socket_lock_artifacts "$pid"
   package_assert_listeners "$pid"
 }
