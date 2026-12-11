@@ -124,12 +124,14 @@ function renderGrant(privileges: readonly string[], scope: string, user: string)
 }
 
 function unquoteName(value: string): string {
-  return value.replace(/^`|`$/g, '').toLowerCase();
+  // Preserve case: MySQL table names are case-sensitive on this host
+  // (lower_case_table_names=0), and table-level grants must match exactly.
+  return value.replace(/^`|`$/g, '');
 }
 
 function migrationTable(value: string, filename: string): string {
   const parts = value.split('.').map(unquoteName);
-  if (parts.length > 1 || !/^[a-z0-9_]+$/.test(parts[0] ?? '')) {
+  if (parts.length > 1 || !/^[A-Za-z0-9_]+$/.test(parts[0] ?? '')) {
     throw new Error(`Migration privilege analysis refused: non-canonical table reference in ${filename}.`);
   }
   return parts[0];
@@ -142,11 +144,11 @@ function updateTables(statement: string, filename: string): { targets: string[];
   const first = header.match(/^UPDATE\s+(?:LOW_PRIORITY\s+)?(?:IGNORE\s+)?(`?[a-zA-Z0-9_]+`?)(?:\s+(`?[a-zA-Z0-9_]+`?))?/i);
   if (!first) throw new Error(`Migration privilege analysis refused: UPDATE target is unknown in ${filename}.`);
   const reserved = new Set(['set', 'join', 'where', 'order', 'limit', 'partition']);
-  const firstAlias = first[2] && !reserved.has(unquoteName(first[2])) ? first[2] : undefined;
+  const firstAlias = first[2] && !reserved.has(unquoteName(first[2]).toLowerCase()) ? first[2] : undefined;
   const aliasToTable = new Map<string, string>();
   const addTable = (tableToken: string, aliasToken?: string) => {
     const table = migrationTable(tableToken, filename);
-    const alias = aliasToken && !reserved.has(unquoteName(aliasToken)) ? aliasToken : undefined;
+    const alias = aliasToken && !reserved.has(unquoteName(aliasToken).toLowerCase()) ? aliasToken : undefined;
     aliasToTable.set(unquoteName(alias ?? tableToken), table);
     aliasToTable.set(table, table);
   };

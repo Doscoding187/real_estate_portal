@@ -493,8 +493,12 @@ describe('source-bound role and disposal plans', () => {
     });
     expect(plan.migration.statements).toHaveLength(plan.migration.tablePrivileges.length);
     expect(plan.migration.statements.every(statement =>
-      /^GRANT .+ ON `[^`]+`\.`[a-z0-9_]+` TO /.test(statement),
+      /^GRANT .+ ON `[^`]+`\.`[A-Za-z0-9_]+` TO /.test(statement),
     )).toBe(true);
+    // MySQL on this host is case-sensitive (lower_case_table_names=0); a
+    // lower-cased camelCase grant does not match the table it must create.
+    expect(plan.migration.statements.some(statement => statement.includes('`propertyImages`'))).toBe(true);
+    expect(plan.migration.statements.some(statement => statement.includes('`propertyimages`'))).toBe(false);
     expect(plan.migration.grantPhase).toBe('before-migrations');
     expect(plan.readOnly.grantPhase).toBe('before-migrations');
     expect(plan.readOnly.statements).toEqual([
