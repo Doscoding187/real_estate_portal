@@ -7,10 +7,15 @@ import {
 } from './rehearsalAuthority';
 import { createHash, randomUUID } from 'node:crypto';
 import { buildMysqlConnectionSecurityConfig } from '../databaseTls';
-import { storeDatabaseCredentialUrl, readDatabaseCredentialUrl } from './credentialVault';
+import { storeDatabaseCredentialUrl, storeDatabaseCredentialResolver, readDatabaseCredentialUrl } from './credentialVault';
 import { resolveDatabaseEnvironment } from './environment';
 import { isProtectedIntegrationBranch, readRuntimeWorktreeIdentity } from './worktreeIdentity';
 import { readWorktreeDatabaseProfile } from './worktreeProfile';
+import {
+  readActiveLocalWorktreeCredentialUrl,
+  type LocalWorktreeCredentialBinding,
+  type LocalWorktreeCredentialRole,
+} from './localWorktreeCredentialStore';
 import {
   isIsolatedGitHubCiService,
   isolatedCiCredentialClassForOperation,
@@ -18,6 +23,7 @@ import {
 } from './isolatedCiCredentials';
 import type {
   DatabaseCredentialClass,
+  DatabaseCredentialRole,
   DatabaseOperation,
   DatabaseTargetClass,
   GitWorktreeIdentity,
@@ -104,6 +110,65 @@ function requiresProtectedMigrationCredential(
       targetClass === 'staging' ||
       targetClass === 'production')
   );
+}
+
+const LOCAL_ROLE_OPERATIONS: Readonly<Partial<Record<DatabaseOperation, LocalWorktreeCredentialRole>>> = {
+  'runtime-connect': 'runtime',
+  'worker-connect': 'runtime',
+  'browser-verification': 'runtime',
+  'read-only-connect': 'read-only',
+  'migration-plan': 'read-only',
+  'verification': 'read-only',
+  'readiness': 'read-only',
+  'diagnostics': 'read-only',
+  'migration-apply': 'migration',
+  // Seed/setup commands inspect the migration ledger before writing data.
+  // Keep that control-table read (and reference-data writes the runtime
+  // identity deliberately cannot perform) on the migration identity,
+  // matching isolatedCiCredentials. Application behavior remains bound
+  // to runtime-connect below.
+  'reference-seed': 'migration',
+  'foundation-seed': 'runtime',
+  'demo-seed': 'runtime',
+  'scenario-seed': 'runtime',
+  'test-fixture': 'migration',
+};
+
+const LOCAL_CREDENTIAL_OPERATIONS = new Set<DatabaseOperation>(Object.keys(LOCAL_ROLE_OPERATIONS) as DatabaseOperation[]);
+
+function localCredentialBinding(
+  identity: GitWorktreeIdentity,
+  target: DatabaseTargetIdentity,
+  targetFingerprintHash: string,
+): LocalWorktreeCredentialBinding {
+  return {
+    ownershipKey: identity.ownershipKey,
+    worktreePath: identity.worktreePath,
+    gitCommonDirectoryFingerprint: identity.gitCommonDirectoryFingerprint,
+    databaseName: target.databaseName,
+    host: target.host,
+    port: target.port,
+    targetFingerprint: target.fingerprint,
+    targetFingerprintHash,
+  };
+}
+
+function assertLocalCredentialRoleSelection(
+  operation: DatabaseOperation,
+  explicit: DatabaseCredentialClass | undefined,
+  environmentValue: string | undefined,
+  expected: LocalWorktreeCredentialRole,
+): void {
+  const requested = explicit ?? (environmentValue as DatabaseCredentialClass | undefined);
+  // `local-owner` and `test-owner` remain policy labels for compatibility with
+  // lifecycle authorization. They never select a login or trigger a fallback.
+  if (
+    requested === 'local-owner' || requested === 'test-owner' || requested === undefined ||
+    (expected === 'runtime' && requested === 'worker')
+  ) return;
+  if (requested !== expected) {
+    throw new Error(`Database credential role refused: ${operation} requires the ${expected} identity for this exact worktree target.`);
+  }
 }
 
 function requireVerifiedRemoteTls(databaseUrl: string): string {
@@ -244,6 +309,7 @@ export function resolveDatabaseAuthority(input: {
   gitIdentity?: GitWorktreeIdentity;
   centralPath?: string;
   profileRoot?: string;
+  localCredentialRoot?: string;
 }): ResolvedDatabaseAuthority {
   const cwd = input.cwd ?? process.cwd();
   const processEnv = input.processEnv ?? process.env;
@@ -397,15 +463,74 @@ export function resolveDatabaseAuthority(input: {
         runtimeTarget: parsed,
       })
     : undefined;
+  const localTarget = targetClass === 'disposable-worktree' ||
+    targetClass === 'disposable-test' || targetClass === 'clean-main-local';
+  const cleanMainReadOnlyTarget = targetClass === 'clean-main-local' &&
+    LOCAL_ROLE_OPERATIONS[input.operation] === 'read-only';
+  const localCredentialRole: LocalWorktreeCredentialRole | null = localTarget && !isolatedGitHubCi
+    ? LOCAL_ROLE_OPERATIONS[input.operation] ?? null
+    : cleanMainReadOnlyTarget && !isolatedGitHubCi
+      ? 'read-only'
+      : null;
+  if (localTarget && !isolatedGitHubCi && LOCAL_CREDENTIAL_OPERATIONS.has(input.operation) && !localCredentialRole) {
+    throw new Error(`Database credential role refused: no target-specific local role is registered for ${input.operation}.`);
+  }
+  if (targetClass === 'clean-main-local' && LOCAL_CREDENTIAL_OPERATIONS.has(input.operation) &&
+      localCredentialRole !== 'read-only') {
+    throw new Error('Database credential role refused: clean-main-local permits only its dedicated read-only identity.');
+  }
+  if (cleanMainReadOnlyTarget && !cleanMainOwnershipMatches) {
+    throw new Error('Database credential role refused: clean-main-local read-only access requires clean main at current origin/main.');
+  }
+  if (localCredentialRole) {
+    assertLocalCredentialRoleSelection(
+      input.operation,
+      input.credentialClass,
+      environment.values.DATABASE_CREDENTIAL_CLASS,
+      localCredentialRole,
+    );
+  }
+  const localBinding = localCredentialRole
+    ? localCredentialBinding(identity, resolvedTargetIdentity, targetFingerprintHash)
+    : undefined;
+  const localCredentialUrl = localCredentialRole && localBinding
+    ? () => {
+        if (!identity.registered || !ownershipMatches ||
+            (targetClass === 'clean-main-local' && !cleanMainOwnershipMatches)) {
+          throw new Error('Local credential refused: exact registered worktree ownership is unavailable.');
+        }
+        if (targetClass === 'disposable-worktree') {
+          const profile = readWorktreeDatabaseProfile(identity, input.profileRoot);
+          if (!profile || profile.databaseName !== resolvedDatabaseName) {
+            throw new Error('Local credential refused: matching Database Authority worktree profile is unavailable.');
+          }
+        }
+        return readActiveLocalWorktreeCredentialUrl(localBinding, localCredentialRole, input.localCredentialRoot);
+      }
+    : undefined;
+  const safeTargetUrl = new URL(targetDatabaseUrl);
+  if (localTarget) {
+    safeTargetUrl.username = '';
+    safeTargetUrl.password = '';
+  }
   const credentialUrl = selectedIsolatedCiCredential
     ? selectedIsolatedCiCredential.credentialUrl
-    : requiresMigrationCredential
-      ? selectProtectedMigrationCredential({
-          processEnv,
-          runtimeTarget: parsed,
-          runtimeTargetIdentity: resolvedTargetIdentity,
-        })
-      : parsed.toString();
+    : localCredentialUrl
+      ? undefined
+      : localTarget
+        ? safeTargetUrl.toString()
+      : requiresMigrationCredential
+        ? selectProtectedMigrationCredential({
+            processEnv,
+            runtimeTarget: parsed,
+            runtimeTargetIdentity: resolvedTargetIdentity,
+          })
+        : parsed.toString();
+  const credentialRole: DatabaseCredentialRole | null =
+    localCredentialRole ??
+    (credentialClass === 'runtime' || credentialClass === 'migration' || credentialClass === 'read-only'
+      ? credentialClass
+      : null);
   const resolvedAt = input.resolvedAt ?? new Date();
   const context: ResolvedDatabaseContext = deepFreeze({
     rehearsal: targetClass === 'disposable-rehearsal' ? rehearsalBindingForContext : undefined,
@@ -432,8 +557,10 @@ export function resolveDatabaseAuthority(input: {
       certificateVerificationRequired,
     },
     credentialClass,
+    credentialRole,
     credentialSource:
       selectedIsolatedCiCredential?.source ??
+      (localCredentialRole ? 'local-worktree-role-file' : undefined) ??
       (requiresMigrationCredential ? 'protected-migration-url' : 'database-url'),
     repository: {
       root: identity.repositoryRoot,
@@ -458,30 +585,75 @@ export function resolveDatabaseAuthority(input: {
     // Keep the canonical target URL stable for child context resolution. The
     // selected connection credential below carries the mandatory strict TLS
     // marker, and each child resolution enforces it again by target class.
-    targetCredential: storeDatabaseCredentialUrl(targetDatabaseUrl),
-    credential: storeDatabaseCredentialUrl(credentialUrl),
+    targetCredential: storeDatabaseCredentialUrl(localTarget ? safeTargetUrl.toString() : targetDatabaseUrl),
+    credential: localCredentialUrl
+      ? storeDatabaseCredentialResolver(localCredentialUrl)
+      : storeDatabaseCredentialUrl(credentialUrl ?? parsed.toString()),
   });
 }
 
 export function databaseAuthorityChildEnvironment(
   authority: ResolvedDatabaseAuthority,
   base: NodeJS.ProcessEnv = process.env,
+  options: { localCredentialRoot?: string } = {},
 ): NodeJS.ProcessEnv {
   const isIsolatedCi =
     authority.context.credentialSource === 'isolated-ci-role-url' ||
     authority.context.credentialSource === 'isolated-ci-bootstrap-url';
+  const isTargetSpecificLocal =
+    !isIsolatedCi &&
+    authority.context.local &&
+    (authority.context.targetClass === 'disposable-worktree' ||
+      authority.context.targetClass === 'disposable-test' ||
+      authority.context.targetClass === 'clean-main-local');
   const { DATABASE_BOOTSTRAP_URL: _ignoredBootstrapUrl, ...withoutBootstrap } = base;
   const safeBase = (() => {
+    if (isTargetSpecificLocal) {
+      const {
+        DATABASE_RUNTIME_URL: _ignoredRuntimeUrl,
+        DATABASE_WORKER_URL: _ignoredWorkerUrl,
+        DATABASE_VERIFIER_URL: _ignoredVerifierUrl,
+        DATABASE_MIGRATION_URL: _ignoredMigrationUrl,
+        ...withoutRoleUrls
+      } = withoutBootstrap;
+      return withoutRoleUrls;
+    }
     if (isIsolatedCi) return withoutBootstrap;
     const { DATABASE_MIGRATION_URL: _ignoredMigrationUrl, ...withoutMigration } = withoutBootstrap;
     return withoutMigration;
   })();
+  const localFixtureRoleUrls = (() => {
+    if (!isTargetSpecificLocal || authority.context.operation !== 'test-fixture') return undefined;
+    const context = authority.context;
+    const binding: LocalWorktreeCredentialBinding = {
+      ownershipKey: context.worktree.ownershipKey,
+      worktreePath: context.worktree.path,
+      gitCommonDirectoryFingerprint: context.repository.gitCommonDirectoryFingerprint,
+      databaseName: context.databaseName,
+      host: context.host,
+      port: context.port,
+      targetFingerprint: context.targetFingerprint,
+      targetFingerprintHash: context.targetFingerprintHash,
+    };
+    return {
+      runtime: readActiveLocalWorktreeCredentialUrl(binding, 'runtime', options.localCredentialRoot),
+      migration: readActiveLocalWorktreeCredentialUrl(binding, 'migration', options.localCredentialRoot),
+    };
+  })();
+  // CI's target handle is credential-free; pass the role selected for this operation.
+  const childDatabaseUrl =
+    localFixtureRoleUrls?.runtime ??
+    (isIsolatedCi
+      ? readDatabaseCredentialUrl(authority.credential)
+      : readDatabaseCredentialUrl(authority.targetCredential));
   return {
     ...safeBase,
-    DATABASE_URL: readDatabaseCredentialUrl(authority.targetCredential),
-    ...(authority.context.credentialSource === 'protected-migration-url'
-      ? { DATABASE_MIGRATION_URL: readDatabaseCredentialUrl(authority.credential) }
-      : {}),
+    DATABASE_URL: childDatabaseUrl,
+    ...(localFixtureRoleUrls
+      ? { DATABASE_MIGRATION_URL: localFixtureRoleUrls.migration }
+      : authority.context.credentialSource === 'protected-migration-url'
+        ? { DATABASE_MIGRATION_URL: readDatabaseCredentialUrl(authority.credential) }
+        : {}),
     DATABASE_AUTHORITY_PARENT_FINGERPRINT: authority.context.targetFingerprintHash,
     DATABASE_AUTHORITY_CORRELATION_ID: authority.context.correlationId,
     ...(isIsolatedCi ? {} : { DATABASE_CREDENTIAL_CLASS: authority.context.credentialClass }),

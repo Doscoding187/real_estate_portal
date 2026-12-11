@@ -6,6 +6,7 @@ import {
   type PlaceReleaseCommand,
 } from './placeReleaseCommand';
 import {
+  existsSync,
   readFileSync,
 } from 'node:fs';
 import {
@@ -33,7 +34,12 @@ import {
   expectedDatabaseAcknowledgement,
   protectedDatabaseApprovalFromEnvironment,
 } from '../server/_core/databaseAuthority/authorization';
-import { createAuthoritySqlConnection } from '../server/_core/databaseAuthority/connectionAuthority';
+import {
+  createAuthoritySqlConnection,
+  createLocalAccountInventoryConnection,
+  createLocalLifecycleAdminConnection,
+  verifyLocalProvisionedRoleConnection,
+} from '../server/_core/databaseAuthority/connectionAuthority';
 import { provisionB08AzureInspectionIdentity } from '../server/_core/databaseAuthority/b08AzureInspectionIdentity';
 import {
   provisionB08AzureMigrationIdentity,
@@ -49,12 +55,17 @@ import {
   verifyB08AzureEstablishment,
 } from '../server/_core/databaseAuthority/b08AzurePostApplyVerification';
 import { resolveDatabaseAuthority } from '../server/_core/databaseAuthority/context';
+import { ensureWorktreeLink, resolveCentralLocalEnvironment } from './localEnvironmentAuthority';
 import { readInstallerWorktreeIdentity } from '../server/_core/databaseAuthority/worktreeIdentity';
 import type { GitWorktreeIdentity } from '../server/_core/databaseAuthority/types';
 import {
   createOwnedWorktreeDatabase,
   disposeOwnedWorktreeDatabase,
+  identityFromAuthority,
 } from '../server/_core/databaseAuthority/lifecycle';
+import { buildLocalWorktreeAccountPlan, buildLocalWorktreeAccountDisposalPlan } from '../server/_core/databaseAuthority/localWorktreeAccountPlan';
+import { inspectLocalWorktreeAccountInventory } from '../server/_core/databaseAuthority/localWorktreeAccountInventory';
+import { provisionLocalWorktreeAccountRoles, type LocalWorktreeAccountProvisioningPhase } from '../server/_core/databaseAuthority/localWorktreeAccountProvisioning';
 import { assessRuntimeDatabaseReadiness } from '../server/_core/databaseAuthority/readiness';
 import {
   prepareCanonicalPlaces,
@@ -150,6 +161,10 @@ type Command =
   | 'worktree:create'
   | 'worktree:dispose'
   | 'worktree:ack'
+  | 'identity:plan'
+  | 'identity:inventory'
+  | 'identity:disposal-plan'
+  | 'identity:provision'
   | 'migration:plan'
   | 'migration:apply'
   | 'places:prepare'
@@ -247,6 +262,29 @@ function authorizationFor(authority: ReturnType<typeof authorityFor>, acknowledg
 
 function print(value: unknown): void {
   console.log(JSON.stringify(value, null, 2));
+}
+
+function localWorktreeAccountPlan(authority: ReturnType<typeof authorityFor>) {
+  const context = authority.context;
+  if (
+    !context.local ||
+    !['disposable-worktree', 'disposable-test'].includes(context.targetClass) ||
+    !context.worktree.registered || !context.worktree.ownershipMatches
+  ) {
+    throw new Error('Local account operation refused: target is not the exact registered worktree-owned database.');
+  }
+  const identity = identityFromAuthority(authority);
+  const target = {
+    ownershipKey: identity.ownershipKey,
+    worktreePath: identity.worktreePath,
+    gitCommonDirectoryFingerprint: identity.gitCommonDirectoryFingerprint,
+    databaseName: context.databaseName,
+    host: context.host,
+    port: context.port,
+    targetFingerprint: context.targetFingerprint,
+    targetFingerprintHash: context.targetFingerprintHash,
+  };
+  return { identity, target, plan: buildLocalWorktreeAccountPlan({ root: process.cwd(), target }) };
 }
 
 type LocalServiceContextReport =
@@ -508,6 +546,15 @@ async function run(command: Command): Promise<void> {
   if (command === 'worktree:create') {
     const authority = authorityFor('database-create', 'lifecycle-admin');
     const decision = authorizationFor(authority);
+    // A fresh worktree must resolve the central machine-local environment
+    // through the canonical .env.local link before any app startup. The
+    // retired bootstrap used to ensure this link; nothing else calls
+    // ensureWorktreeLink, so provisioning owns it here. Fail closed on a
+    // conflicting regular file rather than overwriting local values.
+    const centralPath = resolveCentralLocalEnvironment();
+    if (existsSync(centralPath)) {
+      ensureWorktreeLink(process.cwd(), centralPath);
+    }
     print(await createOwnedWorktreeDatabase({ authority, decision }));
     return;
   }
@@ -517,6 +564,73 @@ async function run(command: Command): Promise<void> {
     const acknowledgement = option('ack');
     const decision = authorizationFor(authority, acknowledgement);
     print(await disposeOwnedWorktreeDatabase({ authority, decision }));
+    return;
+  }
+
+  if (command === 'identity:plan') {
+    const authority = authorityFor('database-identity-inventory', 'lifecycle-admin');
+    const result = localWorktreeAccountPlan(authority);
+    print(result.plan);
+    return;
+  }
+
+  if (command === 'identity:provision') {
+    const phase = option('phase') as LocalWorktreeAccountProvisioningPhase | undefined;
+    if (phase !== 'pre-migration' && phase !== 'post-migration') {
+      throw new Error('Local account provisioning requires --phase=pre-migration or --phase=post-migration.');
+    }
+    if (option('credential') !== 'lifecycle-admin') {
+      throw new Error('Local account provisioning requires the explicit --credential=lifecycle-admin selection.');
+    }
+    const approvedPlanDigest = requiredOption('plan-digest');
+    const authority = authorityFor('database-identity-provision', 'lifecycle-admin');
+    const decision = authorizationFor(authority, option('ack'));
+    const { identity, target, plan } = localWorktreeAccountPlan(authority);
+    const connection = await createLocalLifecycleAdminConnection(authority, decision);
+    try {
+      const result = await provisionLocalWorktreeAccountRoles({
+        authority,
+        decision,
+        connection,
+        identity,
+        binding: target,
+        plan,
+        approvedPlanDigest,
+        phase,
+        root: process.cwd(),
+        verifyRole: ({ accountName, password }) => verifyLocalProvisionedRoleConnection({
+          authority,
+          decision,
+          binding: target,
+          accountName,
+          password,
+        }),
+      });
+      print(result);
+    } finally {
+      await connection.end();
+    }
+    return;
+  }
+
+  if (command === 'identity:inventory' || command === 'identity:disposal-plan') {
+    const authority = authorityFor('database-identity-inventory', 'lifecycle-admin');
+    const decision = authorizationFor(authority);
+    const { identity, target, plan } = localWorktreeAccountPlan(authority);
+    const connection = await createLocalAccountInventoryConnection(authority, decision);
+    try {
+      const inventory = await inspectLocalWorktreeAccountInventory({
+        connection,
+        binding: target,
+        plan,
+        identity,
+      });
+      print(command === 'identity:inventory'
+        ? inventory
+        : { inventory, disposalPlan: buildLocalWorktreeAccountDisposalPlan({ plan, inventory }) });
+    } finally {
+      await connection.end();
+    }
     return;
   }
 
@@ -1096,6 +1210,10 @@ const commands = new Set<Command>([
   'worktree:create',
   'worktree:dispose',
   'worktree:ack',
+  'identity:plan',
+  'identity:inventory',
+  'identity:disposal-plan',
+  'identity:provision',
   'migration:plan',
   'migration:apply',
   'release:plan',

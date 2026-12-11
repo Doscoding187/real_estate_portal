@@ -165,10 +165,11 @@ class FakeMigrationConnection implements AuthoritySqlConnection {
   ignoreGeneratedKeySetting = false;
   switchConnectionAfterSetting = false;
   primaryKeyConflict: 'null' | 'duplicate' | null = null;
-  grants = ["GRANT SELECT, SHOW VIEW ON *.* TO 'release-reader'@'%'"];
+  grants: string[];
 
   constructor(selectedDatabase: string) {
     this.selectedDatabase = selectedDatabase;
+    this.grants = [`GRANT SELECT, SHOW VIEW ON \`${selectedDatabase.replace(/_/g, '\\_')}\`.* TO 'release-reader'@'%'`];
   }
 
   async execute(statement: string, values: readonly unknown[] = []): Promise<unknown> {
@@ -395,26 +396,31 @@ describe('disposable rehearsal release authority', () => {
     }
   });
 
-  it('accepts only read privileges and fails closed on write or unknown grant forms', () => {
+  it('accepts only target-scoped read privileges and fails closed on cross-target grants', () => {
+    const targetDatabaseName = 'propertylistify_database';
     expect(() => assertReadOnlyDatabaseGrants([
       { grant: "GRANT USAGE ON *.* TO 'reader'@'%'" },
-      { grant: "GRANT SELECT, SHOW VIEW ON `propertylistify_database`.* TO 'reader'@'%'" },
-    ])).not.toThrow();
+      { grant: "GRANT SELECT, SHOW VIEW ON `propertylistify\\_database`.* TO 'reader'@'%'" },
+      { grant: "GRANT SELECT ON `propertylistify_database`.`users` TO 'reader'@'%'" },
+    ], targetDatabaseName)).not.toThrow();
     for (const grant of [
       "GRANT SELECT, INSERT ON *.* TO 'reader'@'%'",
+      "GRANT SELECT ON *.* TO 'reader'@'%'",
+      "GRANT SELECT ON `propertylistify_database`.* TO 'reader'@'%'",
+      "GRANT SELECT ON `another_database`.* TO 'reader'@'%'",
       "GRANT SELECT ON *.* TO 'reader'@'%' WITH GRANT OPTION",
       "GRANT 'writer_role' TO 'reader'@'%'",
     ]) {
-      expect(() => assertReadOnlyDatabaseGrants([{ grant }])).toThrow(
-        'write-capable or unrecognized',
+      expect(() => assertReadOnlyDatabaseGrants([{ grant }], targetDatabaseName)).toThrow(
+        'write-capable, cross-target, or unrecognized',
       );
     }
-    expect(() => assertReadOnlyDatabaseGrants([])).toThrow('could not be verified');
+    expect(() => assertReadOnlyDatabaseGrants([], targetDatabaseName)).toThrow('could not be verified');
   });
 });
 
 describe('manifest migration planning and durable attempts', () => {
-  it('checks actual read-only account grants before reading migration state or planning', async () => {
+  it('checks the authorized target before inspecting read-only grants or migration state', async () => {
     const fixture = migrationFixture(false);
     const { authority, authorization } = protectedAuthorityFor('plan');
     const connection = new FakeMigrationConnection(authority.context.databaseName);
@@ -430,8 +436,11 @@ describe('manifest migration planning and durable attempts', () => {
       acceptedOldHead: null,
       expectedNewHead: fixture.entries[0].filename,
       connectionFactory: async () => connection,
-    })).rejects.toThrow('write-capable or unrecognized');
-    expect(connection.calls.map(call => call.statement)).toEqual(['SHOW GRANTS FOR CURRENT_USER']);
+    })).rejects.toThrow('write-capable, cross-target, or unrecognized');
+    expect(connection.calls.map(call => call.statement)).toEqual([
+      'SELECT DATABASE() AS database_name',
+      'SHOW GRANTS FOR CURRENT_USER',
+    ]);
   });
 
   it('refuses an unsupported provider before opening a connection', async () => {

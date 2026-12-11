@@ -67,7 +67,6 @@ describe('homepage journey preview Database Authority fixture', () => {
   });
 
   it.each([
-    'mysql://listify_app:private@127.0.0.1:3307/listify_local',
     'mysql://listify_app:private@127.0.0.1:3307/listify_arbitrary',
     'mysql://listify_app:private@remote.example/listify_shared',
   ])('refuses protected, arbitrary, or remote target %s before SQL', url => {
@@ -82,6 +81,19 @@ describe('homepage journey preview Database Authority fixture', () => {
     expect(() => assertHomepageJourneyPreviewTarget(authority)).toThrow(
       'exact owned disposable worktree database',
     );
+  });
+
+  it('rejects the shared listify_local identity during authority resolution', () => {
+    expect(() =>
+      resolveDatabaseAuthority({
+        operation: 'demo-seed',
+        cwd: ROOT,
+        gitIdentity: identity(),
+        explicitDatabaseUrl: 'mysql://listify_app:private@127.0.0.1:3307/listify_local',
+        credentialClass: 'local-owner',
+        processEnv: { NODE_ENV: 'development', APP_ENV: 'development' },
+      }),
+    ).toThrow('clean-main-local permits only its dedicated read-only identity');
   });
 
   it('refuses a target owned by another registered worktree', () => {

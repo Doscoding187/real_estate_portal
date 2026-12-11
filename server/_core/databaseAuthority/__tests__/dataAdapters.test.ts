@@ -178,7 +178,6 @@ describe('bounded Database Authority data adapters', () => {
   });
 
   it.each([
-    'mysql://listify_app:private@127.0.0.1:3307/listify_local',
     'mysql://listify_app:private@127.0.0.1:3307/listify_other',
     'mysql://listify_app:private@remote.example/listify_wt_other_deadbeef1234',
   ])('refuses non-exact owned adapter target %s before SQL', async url => {
@@ -193,6 +192,12 @@ describe('bounded Database Authority data adapters', () => {
       }),
     ).rejects.toThrow(/exact owned disposable worktree|fails closed|not the exact/);
     expect(connection.calls).toBe(0);
+  });
+
+  it('rejects the shared listify_local identity before adapter selection', () => {
+    expect(() =>
+      authority('mysql://listify_app:private@127.0.0.1:3307/listify_local', 'reference-seed'),
+    ).toThrow('clean-main-local permits only its dedicated read-only identity');
   });
 
   it('keeps worktree profile strict while routing authorized disposable-test reference adapters', async () => {

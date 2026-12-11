@@ -217,10 +217,140 @@ export async function createLocalLifecycleAdminConnection(
   assertAuthorizedDatabaseOperation(authority, decision, [
     'database-create',
     'database-dispose',
+    'database-identity-provision',
     'reset',
     'rebuild',
     'lifecycle-admin',
   ]);
+  return openLocalLifecycleAdminConnection(authority, input);
+}
+
+/** Authenticate a newly provisioned local role and read its own grants without logging its secret. */
+export async function verifyLocalProvisionedRoleConnection(input: {
+  authority: ResolvedDatabaseAuthority;
+  decision: AuthorizedDatabaseOperation;
+  binding: {
+    host: string;
+    port: string;
+    databaseName: string;
+    targetFingerprint: string;
+    targetFingerprintHash: string;
+  };
+  accountName: string;
+  password: string;
+}): Promise<{ currentUser: string; selectedDatabase: string; grants: readonly string[] }> {
+  const { authority, decision, binding, accountName, password } = input;
+  assertAuthorizedDatabaseOperation(authority, decision, ['database-identity-provision']);
+  if (
+    authority.context.targetClass !== 'disposable-worktree' ||
+    !authority.context.local ||
+    authority.context.host !== '127.0.0.1' ||
+    authority.context.port !== '3307' ||
+    authority.context.credentialClass !== 'lifecycle-admin' ||
+    binding.host !== authority.context.host ||
+    binding.port !== authority.context.port ||
+    binding.databaseName !== authority.context.databaseName ||
+    binding.targetFingerprint !== authority.context.targetFingerprint ||
+    binding.targetFingerprintHash !== authority.context.targetFingerprintHash ||
+    !/^[a-z0-9_]{1,32}$/.test(accountName) ||
+    password.length < 16
+  ) {
+    throw new Error('Local role verification refused: identity or exact target binding differs.');
+  }
+  let connection: mysql.Connection | undefined;
+  try {
+    connection = await mysql.createConnection({
+      host: binding.host,
+      port: Number(binding.port),
+      database: binding.databaseName,
+      user: accountName,
+      password,
+      timezone: 'Z',
+      multipleStatements: false,
+      connectTimeout: 10000,
+    });
+    const [identityRows] = await connection.query(
+      // CURRENT_USER is reserved in MySQL 8.0.46; the alias must be quoted
+      // or the query fails with ER_PARSE_ERROR (1064) at 'current_user'.
+      'SELECT CURRENT_USER() AS `current_user`, DATABASE() AS `selected_database`',
+    );
+    const identityRow = (identityRows as Array<Record<string, unknown>>)[0] ?? {};
+    const currentUser = String(identityRow.current_user ?? '');
+    const selectedDatabase = String(identityRow.selected_database ?? '');
+    if (currentUser !== `${accountName}@127.0.0.1` || selectedDatabase !== binding.databaseName) {
+      throw new Error('Local role verification refused: authenticated account or selected database differs.');
+    }
+    const [grantRows] = await connection.query('SHOW GRANTS');
+    const grants = (grantRows as Array<Record<string, unknown>>).flatMap(row =>
+      Object.values(row).map(String),
+    );
+    if (grants.length === 0) throw new Error('Local role verification refused: grant set is empty.');
+    return { currentUser, selectedDatabase, grants: Object.freeze(grants) };
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith('Local role verification refused:')) throw error;
+    throw new Error('Local role verification refused: exact target login or grant inspection failed.');
+  } finally {
+    if (connection) await connection.end().catch(() => undefined);
+  }
+}
+
+const LOCAL_ACCOUNT_INVENTORY_READS = new Set([
+  'SELECT SCHEMA_NAME AS schema_name FROM information_schema.schemata WHERE SCHEMA_NAME = ?',
+  'SELECT User AS account_name, Host AS account_host FROM mysql.user ORDER BY User, Host',
+  'SELECT User AS account_name, Host AS account_host, Db AS database_name FROM mysql.db UNION ALL SELECT User AS account_name, Host AS account_host, Db AS database_name FROM mysql.tables_priv UNION ALL SELECT User AS account_name, Host AS account_host, Db AS database_name FROM mysql.columns_priv UNION ALL SELECT User AS account_name, Host AS account_host, Db AS database_name FROM mysql.procs_priv',
+  'SELECT USER AS account_name, HOST AS account_host FROM mysql.global_grants',
+  'SELECT User AS account_name, Host AS account_host FROM mysql.proxies_priv',
+  'SELECT USER AS account_name, HOST AS client_host, DB AS database_name FROM information_schema.PROCESSLIST',
+  'SELECT FROM_USER AS role_name, FROM_HOST AS role_host, TO_USER AS member_name, TO_HOST AS member_host FROM mysql.role_edges',
+  'SELECT HOST AS account_host, USER AS account_name, DEFAULT_ROLE_HOST AS role_host, DEFAULT_ROLE_USER AS role_name FROM mysql.default_roles',
+  'SELECT TABLE_TYPE AS object_type, COUNT(*) AS object_count FROM information_schema.tables WHERE TABLE_SCHEMA = ? GROUP BY TABLE_TYPE',
+  'SELECT ROUTINE_TYPE AS routine_type, COUNT(*) AS object_count FROM information_schema.routines WHERE ROUTINE_SCHEMA = ? GROUP BY ROUTINE_TYPE',
+  'SELECT COUNT(*) AS object_count FROM information_schema.triggers WHERE TRIGGER_SCHEMA = ?',
+  'SELECT COUNT(*) AS object_count FROM information_schema.events WHERE EVENT_SCHEMA = ?',
+  'SELECT User AS account_name, Host AS account_host, plugin AS authentication_plugin FROM mysql.user WHERE User IN (?, ?, ?) ORDER BY User, Host',
+  "SELECT 'mysql.db' AS source_table, User AS account_name, Host AS account_host, Db AS database_name, '*' AS object_name FROM mysql.db WHERE User IN (?, ?, ?) UNION ALL SELECT 'mysql.tables_priv' AS source_table, User AS account_name, Host AS account_host, Db AS database_name, Table_name AS object_name FROM mysql.tables_priv WHERE User IN (?, ?, ?) UNION ALL SELECT 'mysql.columns_priv' AS source_table, User AS account_name, Host AS account_host, Db AS database_name, CONCAT(Table_name, '.', Column_name) AS object_name FROM mysql.columns_priv WHERE User IN (?, ?, ?) UNION ALL SELECT 'mysql.procs_priv' AS source_table, User AS account_name, Host AS account_host, Db AS database_name, Routine_name AS object_name FROM mysql.procs_priv WHERE User IN (?, ?, ?)",
+  'SELECT USER AS account_name, HOST AS account_host, PRIV AS privilege_name FROM mysql.global_grants WHERE USER IN (?, ?, ?) ORDER BY USER, HOST, PRIV',
+  'SELECT User AS grantee_user, Host AS grantee_host, Proxied_user AS proxied_user, Proxied_host AS proxied_host, With_grant AS delegation_capability, Grantor AS grantor, Timestamp AS granted_at FROM mysql.proxies_priv ORDER BY User, Host, Proxied_user, Proxied_host',
+  'SELECT FROM_USER AS role_name, FROM_HOST AS role_host, TO_USER AS member_name, TO_HOST AS member_host FROM mysql.role_edges WHERE FROM_USER IN (?, ?, ?) OR TO_USER IN (?, ?, ?) ORDER BY FROM_USER, FROM_HOST, TO_USER, TO_HOST',
+  'SELECT HOST AS account_host, USER AS account_name, DEFAULT_ROLE_HOST AS role_host, DEFAULT_ROLE_USER AS role_name FROM mysql.default_roles WHERE USER IN (?, ?, ?) OR DEFAULT_ROLE_USER IN (?, ?, ?) ORDER BY USER, HOST, DEFAULT_ROLE_USER, DEFAULT_ROLE_HOST',
+  'SELECT USER AS account_name, HOST AS client_host, DB AS database_name, COMMAND AS command FROM information_schema.PROCESSLIST WHERE USER IN (?, ?, ?) ORDER BY USER, HOST, DB',
+  'SELECT VERSION() AS server_version, @@version_comment AS version_comment',
+  "SHOW GLOBAL VARIABLES WHERE Variable_name IN ('check_proxy_users', 'mysql_native_password_proxy_users', 'sha256_password_proxy_users', 'default_authentication_plugin', 'authentication_policy')",
+  "SELECT PLUGIN_NAME AS plugin_name, PLUGIN_STATUS AS plugin_status, PLUGIN_TYPE AS plugin_type FROM information_schema.PLUGINS WHERE PLUGIN_TYPE = 'AUTHENTICATION' ORDER BY PLUGIN_NAME",
+]);
+
+export function assertLocalAccountInventoryReadStatement(statement: string): void {
+  const normalized = statement.trim().replace(/\s+/g, ' ').replace(/;$/, '');
+  if (LOCAL_ACCOUNT_INVENTORY_READS.has(normalized)) return;
+  if (/^SHOW GRANTS FOR '[A-Za-z0-9_.$:%-]{1,128}'@'[A-Za-z0-9_.$:%-]{1,128}'$/i.test(normalized)) return;
+  throw new Error('Account inventory connection refused: statement is outside the read-only inventory allowlist.');
+}
+
+export async function createLocalAccountInventoryConnection(
+  authority: ResolvedDatabaseAuthority,
+  decision: AuthorizedDatabaseOperation,
+  input: { socketPath?: string; password?: string } = {},
+): Promise<AuthoritySqlConnection> {
+  assertAuthorizedDatabaseOperation(authority, decision, ['database-identity-inventory']);
+  const connection = await openLocalLifecycleAdminConnection(authority, input, false);
+  return {
+    execute: (statement, values) => {
+      assertLocalAccountInventoryReadStatement(statement);
+      return connection.execute(statement, values);
+    },
+    query: (statement, values) => {
+      assertLocalAccountInventoryReadStatement(statement);
+      return connection.query(statement, values);
+    },
+    end: () => connection.end(),
+  };
+}
+
+async function openLocalLifecycleAdminConnection(
+  authority: ResolvedDatabaseAuthority,
+  input: { socketPath?: string; password?: string },
+  configureSession = true,
+): Promise<AuthoritySqlConnection> {
   if (
     !authority.context.local ||
     authority.context.port !== '3307' ||
@@ -240,11 +370,13 @@ export async function createLocalLifecycleAdminConnection(
       query: (statement, values) => connection.query(statement, values as any),
       end: () => connection.end(),
     };
-    try {
-      await configureUtcSession(wrapped);
-    } catch (error) {
-      await wrapped.end();
-      throw error;
+    if (configureSession) {
+      try {
+        await configureUtcSession(wrapped);
+      } catch (error) {
+        await wrapped.end();
+        throw error;
+      }
     }
     return wrapped;
   } catch {
