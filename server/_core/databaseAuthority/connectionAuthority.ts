@@ -270,7 +270,9 @@ export async function verifyLocalProvisionedRoleConnection(input: {
       connectTimeout: 10000,
     });
     const [identityRows] = await connection.query(
-      'SELECT CURRENT_USER() AS current_user, DATABASE() AS selected_database',
+      // CURRENT_USER is reserved in MySQL 8.0.46; the alias must be quoted
+      // or the query fails with ER_PARSE_ERROR (1064) at 'current_user'.
+      'SELECT CURRENT_USER() AS `current_user`, DATABASE() AS `selected_database`',
     );
     const identityRow = (identityRows as Array<Record<string, unknown>>)[0] ?? {};
     const currentUser = String(identityRow.current_user ?? '');

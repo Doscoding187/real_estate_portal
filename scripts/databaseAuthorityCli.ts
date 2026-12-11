@@ -6,6 +6,7 @@ import {
   type PlaceReleaseCommand,
 } from './placeReleaseCommand';
 import {
+  existsSync,
   readFileSync,
 } from 'node:fs';
 import {
@@ -54,6 +55,7 @@ import {
   verifyB08AzureEstablishment,
 } from '../server/_core/databaseAuthority/b08AzurePostApplyVerification';
 import { resolveDatabaseAuthority } from '../server/_core/databaseAuthority/context';
+import { ensureWorktreeLink, resolveCentralLocalEnvironment } from './localEnvironmentAuthority';
 import { readInstallerWorktreeIdentity } from '../server/_core/databaseAuthority/worktreeIdentity';
 import type { GitWorktreeIdentity } from '../server/_core/databaseAuthority/types';
 import {
@@ -544,6 +546,15 @@ async function run(command: Command): Promise<void> {
   if (command === 'worktree:create') {
     const authority = authorityFor('database-create', 'lifecycle-admin');
     const decision = authorizationFor(authority);
+    // A fresh worktree must resolve the central machine-local environment
+    // through the canonical .env.local link before any app startup. The
+    // retired bootstrap used to ensure this link; nothing else calls
+    // ensureWorktreeLink, so provisioning owns it here. Fail closed on a
+    // conflicting regular file rather than overwriting local values.
+    const centralPath = resolveCentralLocalEnvironment();
+    if (existsSync(centralPath)) {
+      ensureWorktreeLink(process.cwd(), centralPath);
+    }
     print(await createOwnedWorktreeDatabase({ authority, decision }));
     return;
   }

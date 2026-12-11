@@ -151,6 +151,13 @@ describe('local visual journey listener', () => {
     expect(resolveHttpListenHost(local)).toBe('127.0.0.1');
     expect(resolveHttpListenHost({ NODE_ENV: 'production' })).toBe('0.0.0.0');
   });
+  it('binds local development previews to loopback only', () => {
+    expect(resolveHttpListenHost({ NODE_ENV: 'development' })).toBe('127.0.0.1');
+    expect(resolveHttpListenHost({ NODE_ENV: 'development', APP_ENV: 'development' })).toBe('127.0.0.1');
+    expect(resolveHttpListenHost({})).toBe('127.0.0.1');
+    expect(resolveHttpListenHost({ NODE_ENV: 'staging' })).toBe('0.0.0.0');
+    expect(resolveHttpListenHost({ NODE_ENV: 'development', RAILWAY_ENVIRONMENT_NAME: 'production' })).toBe('0.0.0.0');
+  });
   it.each([
     { APP_ENV: 'production' },
     { NODE_ENV: 'development' },

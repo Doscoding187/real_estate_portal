@@ -235,7 +235,7 @@ describe('local operation role resolution', () => {
         cwd: identity.worktreePath,
         gitIdentity: identity,
         explicitDatabaseUrl: targetUrl,
-        credentialClass: operation === 'runtime-connect' || operation.endsWith('-seed') ? 'runtime' : operation === 'migration-plan' ? 'read-only' : 'migration',
+        credentialClass: operation === 'runtime-connect' || operation === 'foundation-seed' || operation === 'demo-seed' || operation === 'scenario-seed' ? 'runtime' : operation === 'migration-plan' ? 'read-only' : 'migration',
         processEnv: { NODE_ENV: 'development', APP_ENV: 'development' },
         profileRoot,
         localCredentialRoot,
@@ -258,7 +258,10 @@ describe('local operation role resolution', () => {
     expect(missingCredentialError).not.toContain('legacy-shared-secret');
     expect(resolve('migration-plan').context.credentialRole).toBe('read-only');
     expect(resolve('migration-apply').context.credentialRole).toBe('migration');
-    for (const operation of ['reference-seed', 'foundation-seed', 'demo-seed', 'scenario-seed'] as const) {
+    // reference-seed runs on the migration identity (ledger check plus
+    // reference-data writes runtime cannot perform); other seeds stay runtime.
+    expect(resolve('reference-seed').context.credentialRole).toBe('migration');
+    for (const operation of ['foundation-seed', 'demo-seed', 'scenario-seed'] as const) {
       expect(resolve(operation).context.credentialRole).toBe('runtime');
     }
   });
@@ -491,10 +494,28 @@ describe('source-bound role and disposal plans', () => {
     expect(plan.migration.tablePrivileges.find(item => item.table === 'sql_migration_attempts')).toMatchObject({
       table: 'sql_migration_attempts', privileges: expect.arrayContaining(['CREATE', 'INSERT', 'SELECT', 'UPDATE']),
     });
+    // ADD PRIMARY KEY migrations (0093/0094) need SELECT for the runner's
+    // null/duplicate precondition checks on the target table.
+    expect(plan.migration.tablePrivileges.find(item => item.table === 'user_onboarding_state')).toMatchObject({
+      table: 'user_onboarding_state', privileges: expect.arrayContaining(['SELECT']),
+    });
+    expect(plan.migration.tablePrivileges.find(item => item.table === 'content_topics')).toMatchObject({
+      table: 'content_topics', privileges: expect.arrayContaining(['SELECT']),
+    });
+    // The Places reference-data adapter upserts as the migration identity.
+    for (const placeTable of ['place', 'place_name', 'place_relationship', 'place_evidence', 'place_external_mapping']) {
+      expect(plan.migration.tablePrivileges.find(item => item.table === placeTable)).toMatchObject({
+        table: placeTable, privileges: expect.arrayContaining(['INSERT', 'SELECT', 'UPDATE']),
+      });
+    }
     expect(plan.migration.statements).toHaveLength(plan.migration.tablePrivileges.length);
     expect(plan.migration.statements.every(statement =>
-      /^GRANT .+ ON `[^`]+`\.`[a-z0-9_]+` TO /.test(statement),
+      /^GRANT .+ ON `[^`]+`\.`[A-Za-z0-9_]+` TO /.test(statement),
     )).toBe(true);
+    // MySQL on this host is case-sensitive (lower_case_table_names=0); a
+    // lower-cased camelCase grant does not match the table it must create.
+    expect(plan.migration.statements.some(statement => statement.includes('`propertyImages`'))).toBe(true);
+    expect(plan.migration.statements.some(statement => statement.includes('`propertyimages`'))).toBe(false);
     expect(plan.migration.grantPhase).toBe('before-migrations');
     expect(plan.readOnly.grantPhase).toBe('before-migrations');
     expect(plan.readOnly.statements).toEqual([
@@ -502,10 +523,16 @@ describe('source-bound role and disposal plans', () => {
     ]);
     expect(plan.runtime.grantPhase).toBe('after-migrations');
     expect(plan.runtime.requiredMigrationHead).toBe('0200_services_provider_credentials.sql');
-    expect(plan.runtime.statements).toHaveLength(227);
+    expect(plan.runtime.statements).toHaveLength(229);
     expect(plan.runtime.statements.every(statement => statement.includes(`ON \`${target.databaseName}\`.`))).toBe(true);
     expect(plan.runtime.statements.join('\n')).not.toMatch(/ALL\s+PRIVILEGES|ON\s+\*\.\*/i);
-    expect(plan.runtime.statements.join('\n')).not.toMatch(/sql_migration_(?:history|attempts)/);
+    // Runtime may SELECT the runner ledgers (accepted-head checks in the
+    // seed/verify adapters) but never write them.
+    for (const ledger of ['sql_migration_history', 'sql_migration_attempts']) {
+      const ledgerStatements = plan.runtime.statements.filter(statement => statement.includes(`\`${ledger}\``));
+      expect(ledgerStatements).toHaveLength(1);
+      expect(ledgerStatements[0]).toMatch(/^GRANT SELECT ON /);
+    }
     expect(plan.migration.statements.join('\n')).not.toContain('SESSION_VARIABLES_ADMIN');
     expect(plan.migration.sessionVariablePolicy).toContain('does not require SESSION_VARIABLES_ADMIN');
     expect(plan.planDigest).toMatch(/^[a-f0-9]{64}$/);

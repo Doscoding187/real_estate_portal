@@ -19,6 +19,16 @@ const EXPECTED_MIGRATION_HEAD = '0200_services_provider_credentials.sql';
 const EXPECTED_MIGRATION_COUNT = 201;
 const EXPECTED_0197_MODEL_DIGEST = '869f441f3131b0f1bf4b56d416d049292bb48204918f8172d3699625c3208da7';
 const READ_ONLY_MIGRATION_TABLES = ['sql_migration_history', 'sql_migration_attempts'] as const;
+// Tables written by the canonical Places reference-data adapter
+// (places:prepare-national runs as the migration identity). No migration
+// inserts into them, so source analysis alone would grant no DML.
+const PLACE_SEED_TABLES = [
+  'place',
+  'place_name',
+  'place_relationship',
+  'place_evidence',
+  'place_external_mapping',
+] as const;
 const GRANT_SOURCE_FILES = [
   'server/_core/databaseAuthority/isolatedCiCredentials.ts',
   'server/_core/databaseAuthority/runtimeGrant0197Plan.ts',
@@ -124,12 +134,14 @@ function renderGrant(privileges: readonly string[], scope: string, user: string)
 }
 
 function unquoteName(value: string): string {
-  return value.replace(/^`|`$/g, '').toLowerCase();
+  // Preserve case: MySQL table names are case-sensitive on this host
+  // (lower_case_table_names=0), and table-level grants must match exactly.
+  return value.replace(/^`|`$/g, '');
 }
 
 function migrationTable(value: string, filename: string): string {
   const parts = value.split('.').map(unquoteName);
-  if (parts.length > 1 || !/^[a-z0-9_]+$/.test(parts[0] ?? '')) {
+  if (parts.length > 1 || !/^[A-Za-z0-9_]+$/.test(parts[0] ?? '')) {
     throw new Error(`Migration privilege analysis refused: non-canonical table reference in ${filename}.`);
   }
   return parts[0];
@@ -142,11 +154,11 @@ function updateTables(statement: string, filename: string): { targets: string[];
   const first = header.match(/^UPDATE\s+(?:LOW_PRIORITY\s+)?(?:IGNORE\s+)?(`?[a-zA-Z0-9_]+`?)(?:\s+(`?[a-zA-Z0-9_]+`?))?/i);
   if (!first) throw new Error(`Migration privilege analysis refused: UPDATE target is unknown in ${filename}.`);
   const reserved = new Set(['set', 'join', 'where', 'order', 'limit', 'partition']);
-  const firstAlias = first[2] && !reserved.has(unquoteName(first[2])) ? first[2] : undefined;
+  const firstAlias = first[2] && !reserved.has(unquoteName(first[2]).toLowerCase()) ? first[2] : undefined;
   const aliasToTable = new Map<string, string>();
   const addTable = (tableToken: string, aliasToken?: string) => {
     const table = migrationTable(tableToken, filename);
-    const alias = aliasToken && !reserved.has(unquoteName(aliasToken)) ? aliasToken : undefined;
+    const alias = aliasToken && !reserved.has(unquoteName(aliasToken).toLowerCase()) ? aliasToken : undefined;
     aliasToTable.set(unquoteName(alias ?? tableToken), table);
     aliasToTable.set(table, table);
   };
@@ -233,6 +245,13 @@ function addMigrationStatementPrivileges(
     const table = addTablePrivileges(tablePrivileges, alterTable[1], ['ALTER', 'INSERT'], filename);
     if (/\b(?:ADD|DROP|RENAME)\s+(?:(?:UNIQUE|FULLTEXT|SPATIAL)\s+)?(?:KEY|INDEX)\b|\b(?:ADD|DROP)\s+PRIMARY\s+KEY\b|\bADD\s+(?:CONSTRAINT\s+[`a-zA-Z0-9_]+\s+)?FOREIGN\s+KEY\b/i.test(sql)) {
       addTablePrivileges(tablePrivileges, table, ['INDEX'], filename);
+    }
+    if (/\bADD\s+PRIMARY\s+KEY\b/i.test(sql)) {
+      // The migration runner's primary-key preconditions
+      // (assertPrimaryKeyMigrationPreconditions) SELECT null/duplicate
+      // identity components from the target table before applying such a
+      // migration, so the migration role needs SELECT on it (0093/0094).
+      addTablePrivileges(tablePrivileges, table, ['SELECT'], filename);
     }
     if (/\bDROP\s+PARTITION\b/i.test(sql)) addTablePrivileges(tablePrivileges, table, ['DROP'], filename);
     const rename = sql.match(/\bRENAME\s+TO\s+(`?[a-zA-Z0-9_]+`?)/i);
@@ -380,6 +399,16 @@ function analyzeMigrations(root: string) {
     privileges.add('UPDATE');
     tablePrivileges.set(table, privileges);
   }
+  for (const table of PLACE_SEED_TABLES) {
+    const privileges = tablePrivileges.get(table) ?? new Set<string>();
+    // The Places reference-data adapter upserts these tables as the
+    // migration identity (INSERT ... ON DUPLICATE KEY UPDATE); no
+    // migration performs that DML, so source analysis grants none.
+    privileges.add('INSERT');
+    privileges.add('UPDATE');
+    privileges.add('SELECT');
+    tablePrivileges.set(table, privileges);
+  }
   const grantSourceDigests = Object.freeze(Object.fromEntries(GRANT_SOURCE_FILES.map(path => [
     path,
     sha256(readFileSync(resolve(root, path), 'utf8')),
@@ -494,6 +523,15 @@ export function buildLocalWorktreeAccountPlan(input: {
   const runtimeStatements = [...runtimeTablePrivileges.entries()]
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([table, privileges]) => renderGrant(privileges, `${quotedIdentifier(target.databaseName)}.${quotedIdentifier(table)}`, accounts.runtime));
+  // Seed/verify adapters run on the runtime connection and must confirm the
+  // accepted migration head from the runner ledgers. information_schema
+  // hides tables the user has no privilege on, so SELECT-only ledger grants
+  // are required for that check; no write access is granted to runtime.
+  for (const table of [...READ_ONLY_MIGRATION_TABLES].sort()) {
+    runtimeStatements.push(
+      renderGrant(['SELECT'], `${quotedIdentifier(target.databaseName)}.${quotedIdentifier(table)}`, accounts.runtime),
+    );
+  }
   const runtimeGrantDigest = grantStatementsDigest(runtimeStatements);
 
   const migrationStatements = [

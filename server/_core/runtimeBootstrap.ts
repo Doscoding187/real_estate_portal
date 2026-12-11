@@ -31,7 +31,13 @@ export function resolveAppRuntimeEnv(env: NodeJS.ProcessEnv = process.env): AppR
 
 /** The dedicated local demo must never bind to a network interface. */
 export function resolveHttpListenHost(env: NodeJS.ProcessEnv = process.env): string {
-  if (env.PROPERTY_LISTIFY_LOCAL_VISUAL_JOURNEY !== 'true') return '0.0.0.0';
+  if (env.PROPERTY_LISTIFY_LOCAL_VISUAL_JOURNEY !== 'true') {
+    // Local development previews must not expose the application (or its
+    // database-backed responses) beyond this machine. Hosted runtimes
+    // (staging/production, incl. Railway/Vercel hints) keep the platform
+    // requirement of binding all interfaces.
+    return resolveAppRuntimeEnv(env) === 'development' ? '127.0.0.1' : '0.0.0.0';
+  }
   if (
     env.NODE_ENV !== 'test' ||
     env.APP_ENV !== 'test' ||
