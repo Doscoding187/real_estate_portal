@@ -514,10 +514,16 @@ describe('source-bound role and disposal plans', () => {
     ]);
     expect(plan.runtime.grantPhase).toBe('after-migrations');
     expect(plan.runtime.requiredMigrationHead).toBe('0200_services_provider_credentials.sql');
-    expect(plan.runtime.statements).toHaveLength(227);
+    expect(plan.runtime.statements).toHaveLength(229);
     expect(plan.runtime.statements.every(statement => statement.includes(`ON \`${target.databaseName}\`.`))).toBe(true);
     expect(plan.runtime.statements.join('\n')).not.toMatch(/ALL\s+PRIVILEGES|ON\s+\*\.\*/i);
-    expect(plan.runtime.statements.join('\n')).not.toMatch(/sql_migration_(?:history|attempts)/);
+    // Runtime may SELECT the runner ledgers (accepted-head checks in the
+    // seed/verify adapters) but never write them.
+    for (const ledger of ['sql_migration_history', 'sql_migration_attempts']) {
+      const ledgerStatements = plan.runtime.statements.filter(statement => statement.includes(`\`${ledger}\``));
+      expect(ledgerStatements).toHaveLength(1);
+      expect(ledgerStatements[0]).toMatch(/^GRANT SELECT ON /);
+    }
     expect(plan.migration.statements.join('\n')).not.toContain('SESSION_VARIABLES_ADMIN');
     expect(plan.migration.sessionVariablePolicy).toContain('does not require SESSION_VARIABLES_ADMIN');
     expect(plan.planDigest).toMatch(/^[a-f0-9]{64}$/);

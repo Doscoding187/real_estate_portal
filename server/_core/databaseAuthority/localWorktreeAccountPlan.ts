@@ -503,6 +503,15 @@ export function buildLocalWorktreeAccountPlan(input: {
   const runtimeStatements = [...runtimeTablePrivileges.entries()]
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([table, privileges]) => renderGrant(privileges, `${quotedIdentifier(target.databaseName)}.${quotedIdentifier(table)}`, accounts.runtime));
+  // Seed/verify adapters run on the runtime connection and must confirm the
+  // accepted migration head from the runner ledgers. information_schema
+  // hides tables the user has no privilege on, so SELECT-only ledger grants
+  // are required for that check; no write access is granted to runtime.
+  for (const table of [...READ_ONLY_MIGRATION_TABLES].sort()) {
+    runtimeStatements.push(
+      renderGrant(['SELECT'], `${quotedIdentifier(target.databaseName)}.${quotedIdentifier(table)}`, accounts.runtime),
+    );
+  }
   const runtimeGrantDigest = grantStatementsDigest(runtimeStatements);
 
   const migrationStatements = [
