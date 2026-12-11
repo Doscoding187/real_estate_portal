@@ -114,9 +114,17 @@ const EXPECTED_MANIFEST_DIGEST =
 const EXPECTED_MODEL_DIGEST =
   '869f441f3131b0f1bf4b56d416d049292bb48204918f8172d3699625c3208da7';
 
-// Tables added by migrations after 0197 (0199, 0200). Set aside when checking
-// that the 0197 table inventory is intact in a later-head tree.
-const LATER_ADDITIVE_TABLES = ['service_provider_projects', 'service_provider_credentials'] as const;
+// Tables added by migrations after 0197 (0199, 0200, and the 0201-0204
+// billboard tables). Set aside when checking that the 0197 table inventory
+// is intact in a later-head tree.
+const LATER_ADDITIVE_TABLES = [
+  'service_provider_projects',
+  'service_provider_credentials',
+  'location_billboard_advertisers',
+  'location_billboard_campaigns',
+  'location_billboard_click_events',
+  'location_billboard_slots',
+] as const;
 // sha256(JSON of [filename, checksum] for the first 198 migrations, 0000-0197).
 const EXPECTED_PREFIX_DIGEST =
   '6b7f1da01c6bb2281e4eb5a0363b1d8480428830ec7f944773fca41b18efaf50';

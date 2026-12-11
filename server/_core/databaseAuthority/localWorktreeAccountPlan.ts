@@ -5,7 +5,8 @@ import { loadAndValidateMigrationManifest, parseSqlStatements } from '../../migr
 import { buildIsolatedCiGrantPlan } from './isolatedCiCredentials';
 import { LEGAL_RUNTIME_GRANT_TABLES } from './legalRuntimeGrantPlan';
 import { runtimeGrant0197Plan, RUNTIME_GRANT_0197_TABLES } from './runtimeGrant0197Plan';
-import { RUNTIME_GRANT_0200_TABLES, runtimeGrant0200Plan } from './runtimeGrant0200Plan';
+import { RUNTIME_GRANT_0200_TABLES } from './runtimeGrant0200Plan';
+import { RUNTIME_GRANT_0205_TABLES, runtimeGrant0205Plan } from './runtimeGrant0205Plan';
 import {
   deriveLocalWorktreeAccountName,
   LOCAL_WORKTREE_CREDENTIAL_ROLES,
@@ -13,10 +14,10 @@ import {
   type LocalWorktreeCredentialRole,
 } from './localWorktreeCredentialStore';
 
-const EXPECTED_MANIFEST_DIGEST = '19c5a60156f850cca36567ad47f00938d544070d89c309d870fd135289b0acc2';
-const EXPECTED_MODEL_DIGEST = '4bf6f12700b27b86b5b38119223be245681a3c4ff1c1c1eccf555a65f49df23d';
-const EXPECTED_MIGRATION_HEAD = '0200_services_provider_credentials.sql';
-const EXPECTED_MIGRATION_COUNT = 201;
+const EXPECTED_MANIFEST_DIGEST = '5e60f8b438974002754ddff2892435aeabbc2714af200b70713ff9a739342217';
+const EXPECTED_MODEL_DIGEST = '3187b245999ec9b49e4e316c5c60329ead4be64bd37dfa7ed4fc5d94cff55e68';
+const EXPECTED_MIGRATION_HEAD = '0205_location_billboard_campaign_destination.sql';
+const EXPECTED_MIGRATION_COUNT = 206;
 const EXPECTED_0197_MODEL_DIGEST = '869f441f3131b0f1bf4b56d416d049292bb48204918f8172d3699625c3208da7';
 const READ_ONLY_MIGRATION_TABLES = ['sql_migration_history', 'sql_migration_attempts'] as const;
 // Tables written by the canonical Places reference-data adapter
@@ -33,6 +34,7 @@ const GRANT_SOURCE_FILES = [
   'server/_core/databaseAuthority/isolatedCiCredentials.ts',
   'server/_core/databaseAuthority/runtimeGrant0197Plan.ts',
   'server/_core/databaseAuthority/runtimeGrant0200Plan.ts',
+  'server/_core/databaseAuthority/runtimeGrant0205Plan.ts',
   'server/_core/databaseAuthority/canonicalPlaceRuntimeGrants.ts',
   'server/_core/databaseAuthority/legalRuntimeGrantPlan.ts',
   'server/_core/databaseAuthority/legalRuntimeGrants.ts',
@@ -309,7 +311,7 @@ function analyzeMigrations(root: string) {
     manifest.document.expectedHead !== EXPECTED_MIGRATION_HEAD ||
     manifest.orderedMigrations.length !== EXPECTED_MIGRATION_COUNT
   ) {
-    throw new Error('Local account plan refused: migration manifest differs from the reviewed 0200 lineage.');
+    throw new Error('Local account plan refused: migration manifest differs from the reviewed 0205 lineage.');
   }
   const schemaPrivileges = new Set<string>();
   const tablePrivileges = new Map<string, Set<string>>();
@@ -434,11 +436,11 @@ function analyzeMigrations(root: string) {
 }
 
 function runtimePrivilegesByTable(root: string, inventory: CanonicalInventory): Map<string, string[]> {
-  // These source-bound delta plans pin the 0197, Place, legal and 0200 grants.
+  // These source-bound delta plans pin the 0197, Place, legal, 0200 and 0205 grants.
   // Tables outside those reviewed deltas retain the B08/CI table-scoped DML
   // baseline; schema-wide ALL PRIVILEGES is never used for an app identity.
   const basePlan = runtimeGrant0197Plan(root);
-  const finalPlan = runtimeGrant0200Plan(root);
+  const finalPlan = runtimeGrant0205Plan(root);
   if (
     basePlan.expectedModelDigest !== EXPECTED_0197_MODEL_DIGEST ||
     basePlan.expectedHead !== '0197_drop_seller_prospects_province.sql' ||
@@ -447,7 +449,7 @@ function runtimePrivilegesByTable(root: string, inventory: CanonicalInventory): 
     finalPlan.expectedHead !== EXPECTED_MIGRATION_HEAD ||
     finalPlan.expectedMigrationCount !== EXPECTED_MIGRATION_COUNT
   ) {
-    throw new Error('Local runtime grant plan refused: source-bound delta plans differ from the 0200 model.');
+    throw new Error('Local runtime grant plan refused: source-bound delta plans differ from the 0205 model.');
   }
   const extensions = new Map<string, string[]>();
   for (const item of RUNTIME_GRANT_0197_TABLES) extensions.set(item.table, [...item.privileges]);
@@ -456,14 +458,15 @@ function runtimePrivilegesByTable(root: string, inventory: CanonicalInventory): 
   }
   for (const item of LEGAL_RUNTIME_GRANT_TABLES) extensions.set(item.table, [...item.privileges]);
   for (const item of RUNTIME_GRANT_0200_TABLES) extensions.set(item.table, [...item.privileges]);
+  for (const item of RUNTIME_GRANT_0205_TABLES) extensions.set(item.table, [...item.privileges]);
 
   const extensionNames = new Set(extensions.keys());
-  if ([...extensionNames].some(table => !inventory.tables.includes(table)) || extensionNames.size !== 27) {
+  if ([...extensionNames].some(table => !inventory.tables.includes(table)) || extensionNames.size !== 31) {
     throw new Error('Local runtime grant plan refused: reviewed table extensions differ from the canonical inventory.');
   }
   const baseTables = inventory.tables.filter(table => !extensionNames.has(table));
   if (baseTables.length !== 200) {
-    throw new Error('Local runtime grant plan refused: base table inventory differs from the reviewed 0200 model.');
+    throw new Error('Local runtime grant plan refused: base table inventory differs from the reviewed 0205 model.');
   }
   const broadTableBaseline = buildIsolatedCiGrantPlan({
     tables: baseTables,
@@ -505,12 +508,12 @@ export function buildLocalWorktreeAccountPlan(input: {
     readFileSync(resolve(root, 'drizzle/schema/canonical-model-inventory.json'), 'utf8'),
   ) as CanonicalInventory;
   if (
-    inventory.tableCount !== 227 ||
-    inventory.tables.length !== 227 ||
-    new Set(inventory.tables).size !== 227 ||
+    inventory.tableCount !== 231 ||
+    inventory.tables.length !== 231 ||
+    new Set(inventory.tables).size !== 231 ||
     inventory.structuralDigest !== EXPECTED_MODEL_DIGEST
   ) {
-    throw new Error('Local account plan refused: canonical model differs from the reviewed 0200 inventory.');
+    throw new Error('Local account plan refused: canonical model differs from the reviewed 0205 inventory.');
   }
 
   const versions = Object.fromEntries(

@@ -26,7 +26,7 @@ type RehearsalRegistration = {
 };
 
 const DEFAULT_REGISTRATION_RELATIVE =
-  'docs/database-authority/disposable-rehearsal-authorization-20261126.json';
+  'docs/database-authority/disposable-rehearsal-authorization-20261211.json';
 
 const repositoryRootForSelection = fileURLToPath(new URL('../../../', import.meta.url));
 const registrationSelection = process.env.PROPERTYLISTIFY_REHEARSAL_REGISTRATION?.trim();

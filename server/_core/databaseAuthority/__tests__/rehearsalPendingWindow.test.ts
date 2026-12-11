@@ -64,12 +64,12 @@ describe('live tree is not bound by the 2026-11-26 placeholder or the frozen dig
 });
 
 // No useRehearsal import: this is the committed default registration.
-describe('pending 0197-to-0200 rehearsal registration (default) fails closed', () => {
+describe('pending 0200-to-0205 rehearsal registration (default) fails closed', () => {
   it('is the default, revoked, non-live, expired and unfilled', () => {
     expect(REHEARSAL.status).toBe('revoked');
     expect(REHEARSAL.authorizationLive).toBe(false);
-    expect(REHEARSAL.acceptedOldHead).toBe('0197_drop_seller_prospects_province.sql');
-    expect(REHEARSAL.expectedHead).toBe('0200_services_provider_credentials.sql');
+    expect(REHEARSAL.acceptedOldHead).toBe('0200_services_provider_credentials.sql');
+    expect(REHEARSAL.expectedHead).toBe('0205_location_billboard_campaign_destination.sql');
     expect(Date.parse(REHEARSAL.expiresAt)).toBeLessThanOrEqual(Date.now());
     expect(REHEARSAL.hostname.endsWith('.invalid')).toBe(true);
     expect(REHEARSAL.serverCreatedAt).toBe('1970-01-01T00:00:00Z');
@@ -118,6 +118,6 @@ describe('pending 0197-to-0200 rehearsal registration (default) fails closed', (
     expect(() => assertRehearsalReleaseScope(exact)).not.toThrow();
     expect(() =>
       assertRehearsalReleaseScope({ ...exact, acceptedOldHead: '0111_properties_canonical_place_reference_fk.sql' }),
-    ).toThrow('registered 0197-to-0200 migration scope');
+    ).toThrow('registered 0200-to-0205 migration scope');
   });
 });
