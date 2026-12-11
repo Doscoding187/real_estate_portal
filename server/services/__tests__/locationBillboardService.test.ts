@@ -511,17 +511,22 @@ describe('createDraft', () => {
       [],
     ]);
     harness.db = db;
+    // Relative to today (UTC): a hardcoded start date eventually falls in
+    // the past and createDraft correctly rejects it.
+    const now = new Date();
+    const startsAt = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
+    const endsAt = new Date(startsAt.getTime() + 30 * 24 * 60 * 60 * 1000);
     const result = await createDraft({
       actor: admin,
       advertiserId: 3,
       canonicalPlaceId: PLACE,
-      startsAt: new Date('2026-12-01T00:00:00Z'),
+      startsAt,
     });
-    expect(result.endsAt.toISOString()).toBe('2026-12-31T00:00:00.000Z');
+    expect(result.endsAt.toISOString()).toBe(endsAt.toISOString());
     const insert = ops.find(o => o.kind === 'insert' && o.table !== managerialAuditLogs);
     expect(insert?.values).toMatchObject({
-      startsAt: '2026-12-01 00:00:00',
-      endsAt: '2026-12-31 00:00:00',
+      startsAt: startsAt.toISOString().slice(0, 19).replace('T', ' '),
+      endsAt: endsAt.toISOString().slice(0, 19).replace('T', ' '),
       status: 'draft',
     });
   });
