@@ -588,7 +588,12 @@ export function readActiveLocalWorktreeCredentialUrl(
   }
   const url = new URL(binding.targetFingerprint);
   url.username = record.accountName;
-  url.password = record.password;
+  // MySQL RANDOM PASSWORD values can contain '%', '@', '#', '/' etc. The
+  // URL password setter preserves '%' sequences verbatim, so a literal
+  // '%7D' or '%HR' in the secret corrupts (or crashes, URI malformed) the
+  // mysql2 URI decode downstream. Fully percent-encode first so the URL
+  // round-trips to the exact stored password.
+  url.password = encodeURIComponent(record.password);
   return url.toString();
 }
 

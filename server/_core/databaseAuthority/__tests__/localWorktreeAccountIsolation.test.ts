@@ -104,7 +104,7 @@ describe('target-bound local credential identities', () => {
     const storageRoot = join(home, 'identities');
     const target = binding();
     prepareLocalWorktreeCredentialDirectory(target, storageRoot);
-    const secret = 'server-generated-test-password-48-chars';
+    const secret = 'srv%HR%7D@#/:x9Qw';
     const record = storeProvisionedLocalWorktreeCredential(target, 'runtime', 1, secret, storageRoot);
     const ownerDirectory = join(storageRoot, target.ownershipKey);
     const targetDirectory = join(ownerDirectory, target.targetFingerprintHash.slice(0, 20));
@@ -135,7 +135,9 @@ describe('target-bound local credential identities', () => {
     expect(inspectLocalCredentialAccountReferences(record.accountName, storageRoot).complete).toBe(false);
     writeFileSync(activePointer, JSON.stringify(pointerRecord), { mode: 0o600 });
     const credentialUrl = readActiveLocalWorktreeCredentialUrl(target, 'runtime', storageRoot);
-    expect(new URL(credentialUrl).password).toBe(secret);
+    // WHATWG URL preserves '%' sequences in passwords; the stored secret
+    // must survive a decode round-trip exactly (mysql2 decodes the URI).
+    expect(decodeURIComponent(new URL(credentialUrl).password)).toBe(secret);
     expect(redactLocalCredentialUrl(credentialUrl)).not.toContain(secret);
     expect(listLocalWorktreeCredentialMetadata(target, storageRoot)).toContainEqual({
       role: 'runtime', credentialVersion: 1, accountName: record.accountName,
