@@ -236,6 +236,13 @@ function addMigrationStatementPrivileges(
     if (/\b(?:ADD|DROP|RENAME)\s+(?:(?:UNIQUE|FULLTEXT|SPATIAL)\s+)?(?:KEY|INDEX)\b|\b(?:ADD|DROP)\s+PRIMARY\s+KEY\b|\bADD\s+(?:CONSTRAINT\s+[`a-zA-Z0-9_]+\s+)?FOREIGN\s+KEY\b/i.test(sql)) {
       addTablePrivileges(tablePrivileges, table, ['INDEX'], filename);
     }
+    if (/\bADD\s+PRIMARY\s+KEY\b/i.test(sql)) {
+      // The migration runner's primary-key preconditions
+      // (assertPrimaryKeyMigrationPreconditions) SELECT null/duplicate
+      // identity components from the target table before applying such a
+      // migration, so the migration role needs SELECT on it (0093/0094).
+      addTablePrivileges(tablePrivileges, table, ['SELECT'], filename);
+    }
     if (/\bDROP\s+PARTITION\b/i.test(sql)) addTablePrivileges(tablePrivileges, table, ['DROP'], filename);
     const rename = sql.match(/\bRENAME\s+TO\s+(`?[a-zA-Z0-9_]+`?)/i);
     if (rename) {

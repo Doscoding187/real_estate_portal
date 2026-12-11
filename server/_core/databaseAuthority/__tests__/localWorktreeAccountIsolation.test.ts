@@ -491,6 +491,14 @@ describe('source-bound role and disposal plans', () => {
     expect(plan.migration.tablePrivileges.find(item => item.table === 'sql_migration_attempts')).toMatchObject({
       table: 'sql_migration_attempts', privileges: expect.arrayContaining(['CREATE', 'INSERT', 'SELECT', 'UPDATE']),
     });
+    // ADD PRIMARY KEY migrations (0093/0094) need SELECT for the runner's
+    // null/duplicate precondition checks on the target table.
+    expect(plan.migration.tablePrivileges.find(item => item.table === 'user_onboarding_state')).toMatchObject({
+      table: 'user_onboarding_state', privileges: expect.arrayContaining(['SELECT']),
+    });
+    expect(plan.migration.tablePrivileges.find(item => item.table === 'content_topics')).toMatchObject({
+      table: 'content_topics', privileges: expect.arrayContaining(['SELECT']),
+    });
     expect(plan.migration.statements).toHaveLength(plan.migration.tablePrivileges.length);
     expect(plan.migration.statements.every(statement =>
       /^GRANT .+ ON `[^`]+`\.`[A-Za-z0-9_]+` TO /.test(statement),
