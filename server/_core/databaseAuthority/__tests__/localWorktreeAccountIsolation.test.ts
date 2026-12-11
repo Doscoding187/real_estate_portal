@@ -499,6 +499,12 @@ describe('source-bound role and disposal plans', () => {
     expect(plan.migration.tablePrivileges.find(item => item.table === 'content_topics')).toMatchObject({
       table: 'content_topics', privileges: expect.arrayContaining(['SELECT']),
     });
+    // The Places reference-data adapter upserts as the migration identity.
+    for (const placeTable of ['place', 'place_name', 'place_relationship', 'place_evidence', 'place_external_mapping']) {
+      expect(plan.migration.tablePrivileges.find(item => item.table === placeTable)).toMatchObject({
+        table: placeTable, privileges: expect.arrayContaining(['INSERT', 'SELECT', 'UPDATE']),
+      });
+    }
     expect(plan.migration.statements).toHaveLength(plan.migration.tablePrivileges.length);
     expect(plan.migration.statements.every(statement =>
       /^GRANT .+ ON `[^`]+`\.`[A-Za-z0-9_]+` TO /.test(statement),

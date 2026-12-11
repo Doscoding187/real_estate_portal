@@ -122,7 +122,12 @@ const LOCAL_ROLE_OPERATIONS: Readonly<Partial<Record<DatabaseOperation, LocalWor
   'readiness': 'read-only',
   'diagnostics': 'read-only',
   'migration-apply': 'migration',
-  'reference-seed': 'runtime',
+  // Seed/setup commands inspect the migration ledger before writing data.
+  // Keep that control-table read (and reference-data writes the runtime
+  // identity deliberately cannot perform) on the migration identity,
+  // matching isolatedCiCredentials. Application behavior remains bound
+  // to runtime-connect below.
+  'reference-seed': 'migration',
   'foundation-seed': 'runtime',
   'demo-seed': 'runtime',
   'scenario-seed': 'runtime',

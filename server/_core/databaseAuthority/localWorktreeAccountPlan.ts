@@ -19,6 +19,16 @@ const EXPECTED_MIGRATION_HEAD = '0200_services_provider_credentials.sql';
 const EXPECTED_MIGRATION_COUNT = 201;
 const EXPECTED_0197_MODEL_DIGEST = '869f441f3131b0f1bf4b56d416d049292bb48204918f8172d3699625c3208da7';
 const READ_ONLY_MIGRATION_TABLES = ['sql_migration_history', 'sql_migration_attempts'] as const;
+// Tables written by the canonical Places reference-data adapter
+// (places:prepare-national runs as the migration identity). No migration
+// inserts into them, so source analysis alone would grant no DML.
+const PLACE_SEED_TABLES = [
+  'place',
+  'place_name',
+  'place_relationship',
+  'place_evidence',
+  'place_external_mapping',
+] as const;
 const GRANT_SOURCE_FILES = [
   'server/_core/databaseAuthority/isolatedCiCredentials.ts',
   'server/_core/databaseAuthority/runtimeGrant0197Plan.ts',
@@ -387,6 +397,16 @@ function analyzeMigrations(root: string) {
     privileges.add('SELECT');
     privileges.add('INSERT');
     privileges.add('UPDATE');
+    tablePrivileges.set(table, privileges);
+  }
+  for (const table of PLACE_SEED_TABLES) {
+    const privileges = tablePrivileges.get(table) ?? new Set<string>();
+    // The Places reference-data adapter upserts these tables as the
+    // migration identity (INSERT ... ON DUPLICATE KEY UPDATE); no
+    // migration performs that DML, so source analysis grants none.
+    privileges.add('INSERT');
+    privileges.add('UPDATE');
+    privileges.add('SELECT');
     tablePrivileges.set(table, privileges);
   }
   const grantSourceDigests = Object.freeze(Object.fromEntries(GRANT_SOURCE_FILES.map(path => [
