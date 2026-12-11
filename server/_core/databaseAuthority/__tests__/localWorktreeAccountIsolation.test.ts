@@ -235,7 +235,7 @@ describe('local operation role resolution', () => {
         cwd: identity.worktreePath,
         gitIdentity: identity,
         explicitDatabaseUrl: targetUrl,
-        credentialClass: operation === 'runtime-connect' || operation.endsWith('-seed') ? 'runtime' : operation === 'migration-plan' ? 'read-only' : 'migration',
+        credentialClass: operation === 'runtime-connect' || operation === 'foundation-seed' || operation === 'demo-seed' || operation === 'scenario-seed' ? 'runtime' : operation === 'migration-plan' ? 'read-only' : 'migration',
         processEnv: { NODE_ENV: 'development', APP_ENV: 'development' },
         profileRoot,
         localCredentialRoot,
@@ -258,7 +258,10 @@ describe('local operation role resolution', () => {
     expect(missingCredentialError).not.toContain('legacy-shared-secret');
     expect(resolve('migration-plan').context.credentialRole).toBe('read-only');
     expect(resolve('migration-apply').context.credentialRole).toBe('migration');
-    for (const operation of ['reference-seed', 'foundation-seed', 'demo-seed', 'scenario-seed'] as const) {
+    // reference-seed runs on the migration identity (ledger check plus
+    // reference-data writes runtime cannot perform); other seeds stay runtime.
+    expect(resolve('reference-seed').context.credentialRole).toBe('migration');
+    for (const operation of ['foundation-seed', 'demo-seed', 'scenario-seed'] as const) {
       expect(resolve(operation).context.credentialRole).toBe('runtime');
     }
   });
