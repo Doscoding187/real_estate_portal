@@ -18,6 +18,10 @@ import {
   verifyServiceProviderCredentialDeliveryToken,
   verifyServiceProviderCredentialUploadReservation,
 } from '../services/serviceProviderCredentialStorage';
+import {
+  verifySharedLivingEvidenceDeliveryToken,
+  verifySharedLivingEvidenceUploadReservation,
+} from '../services/sharedLivingEvidenceStorage';
 
 function queryString(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value : null;
@@ -63,13 +67,21 @@ async function handleLocalMediaUpload(req: Request, res: Response): Promise<void
             mediaType: privateReservation.contentType === 'application/pdf' ? 'pdf' : 'image',
           };
         } catch {
-          const credentialReservation = verifyServiceProviderCredentialUploadReservation(token);
-          reservation = {
-            ...credentialReservation,
-            mediaType: credentialReservation.contentType === 'application/pdf' ? 'pdf' : 'image',
-            maxBytes: SERVICE_PROVIDER_CREDENTIAL_MAX_BYTES,
-            exactBytes: credentialReservation.byteSize,
-          };
+          try {
+            const credentialReservation = verifyServiceProviderCredentialUploadReservation(token);
+            reservation = {
+              ...credentialReservation,
+              mediaType: credentialReservation.contentType === 'application/pdf' ? 'pdf' : 'image',
+              maxBytes: SERVICE_PROVIDER_CREDENTIAL_MAX_BYTES,
+              exactBytes: credentialReservation.byteSize,
+            };
+          } catch {
+            const sharedLivingReservation = verifySharedLivingEvidenceUploadReservation(token);
+            reservation = {
+              ...sharedLivingReservation,
+              mediaType: sharedLivingReservation.contentType === 'application/pdf' ? 'pdf' : 'image',
+            };
+          }
         }
       }
     }
@@ -145,7 +157,11 @@ async function handlePrivateEvidenceDelivery(req: Request, res: Response): Promi
     try {
       key = verifyLandEvidenceDeliveryToken(token).key;
     } catch {
-      key = verifyServiceProviderCredentialDeliveryToken(token).key;
+      try {
+        key = verifyServiceProviderCredentialDeliveryToken(token).key;
+      } catch {
+        key = verifySharedLivingEvidenceDeliveryToken(token).key;
+      }
     }
     const object = await getLocalMediaObjectForDelivery(key);
     res.setHeader('Content-Type', object.contentType);

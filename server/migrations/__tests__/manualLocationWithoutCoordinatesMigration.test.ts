@@ -23,7 +23,7 @@ describe('PLE-6C manual location without coordinates migration', () => {
       statementPolicy: 'approved-exception',
       approvalReference: 'PLE-6C-2026-08-10-Edward',
     });
-    expect(manifest.expectedHead.filename).toBe('0205_location_billboard_campaign_destination.sql');
+    expect(manifest.expectedHead.filename).toBe('0218_sl_place_publication_lifecycle.sql');
   });
 
   it('contains only the approved nullable coordinate alteration', () => {

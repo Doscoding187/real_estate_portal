@@ -1,5 +1,5 @@
 {
-  "version": 12,
+  "version": 16,
   "canonicalAuthority": {
     "productionCommand": "pnpm db:release:apply",
     "testCommand": "pnpm db:migrate:test",
@@ -2143,6 +2143,110 @@
       "purpose": "Adds an internal-or-external destination to Location Billboard campaigns: an internal destination is an entity reference resolved server-side at delivery time, never a stored path.",
       "approvedFiles": [
         "server/migrations/0205_location_billboard_campaign_destination.sql"
+      ]
+    },
+    {
+      "path": "server/migrations/0206_sl_responsible_parties.sql",
+      "classification": "canonical active",
+      "purpose": "Records the residence owner, landlord, or operator separately from the creating agent.",
+      "approvedFiles": [
+        "server/migrations/0206_sl_responsible_parties.sql"
+      ]
+    },
+    {
+      "path": "server/migrations/0207_sl_listing_authorities.sql",
+      "classification": "canonical active",
+      "purpose": "Adds residence-specific, time-bounded agent mandate and review authority.",
+      "approvedFiles": [
+        "server/migrations/0207_sl_listing_authorities.sql"
+      ]
+    },
+    {
+      "path": "server/migrations/0208_sl_listing_authority_evidence.sql",
+      "classification": "canonical active",
+      "purpose": "Stores private verifiable mandate evidence references using the approved evidence storage adapter.",
+      "approvedFiles": [
+        "server/migrations/0208_sl_listing_authority_evidence.sql"
+      ]
+    },
+    {
+      "path": "server/migrations/0209_sl_listing_authority_events.sql",
+      "classification": "canonical active",
+      "purpose": "Audits authority submission, decision, expiry, revocation, and reassignment events.",
+      "approvedFiles": [
+        "server/migrations/0209_sl_listing_authority_events.sql"
+      ]
+    },
+    {
+      "path": "server/migrations/0210_sl_space_publication_lifecycle.sql",
+      "classification": "canonical active",
+      "purpose": "Separates space publication/review from availability while preserving the historical status column.",
+      "approvedFiles": [
+        "server/migrations/0210_sl_space_publication_lifecycle.sql"
+      ]
+    },
+    {
+      "path": "server/migrations/0211_sl_space_rent_basis.sql",
+      "classification": "canonical active",
+      "purpose": "Makes monthly pricing basis explicit as per space or per person.",
+      "approvedFiles": [
+        "server/migrations/0211_sl_space_rent_basis.sql"
+      ]
+    },
+    {
+      "path": "server/migrations/0212_sl_space_lifecycle_backfill.sql",
+      "classification": "canonical active",
+      "purpose": "Preserves legacy availability facts while safely holding historical spaces as unpublished drafts.",
+      "approvedFiles": [
+        "server/migrations/0212_sl_space_lifecycle_backfill.sql"
+      ]
+    },
+    {
+      "path": "server/migrations/0213_sl_moderation_space_target.sql",
+      "classification": "canonical active",
+      "purpose": "Extends the shared moderation queue to independently review a residence or one child space.",
+      "approvedFiles": [
+        "server/migrations/0213_sl_moderation_space_target.sql"
+      ]
+    },
+    {
+      "path": "server/migrations/0214_sl_place_media.sql",
+      "classification": "canonical active",
+      "purpose": "Adds typed, moderated residence media references over the existing media storage adapter.",
+      "approvedFiles": [
+        "server/migrations/0214_sl_place_media.sql"
+      ]
+    },
+    {
+      "path": "server/migrations/0215_sl_space_media.sql",
+      "classification": "canonical active",
+      "purpose": "Adds typed, moderated accommodation-space media references over the existing media storage adapter.",
+      "approvedFiles": [
+        "server/migrations/0215_sl_space_media.sql"
+      ]
+    },
+    {
+      "path": "server/migrations/0216_sl_place_specifications.sql",
+      "classification": "canonical active",
+      "purpose": "Adds residence-level facilities and shared specifications, separate from accommodation-space details.",
+      "approvedFiles": [
+        "server/migrations/0216_sl_place_specifications.sql"
+      ]
+    },
+    {
+      "path": "server/migrations/0217_sl_place_display_name.sql",
+      "classification": "canonical active",
+      "purpose": "Adds the provider-facing residence display name used by authenticated inventory and public accommodation discovery.",
+      "approvedFiles": [
+        "server/migrations/0217_sl_place_display_name.sql"
+      ]
+    },
+    {
+      "path": "server/migrations/0218_sl_place_publication_lifecycle.sql",
+      "classification": "canonical active",
+      "purpose": "Separates residence review and publication from legacy lifecycle state.",
+      "approvedFiles": [
+        "server/migrations/0218_sl_place_publication_lifecycle.sql"
       ]
     }
   ],

@@ -12,6 +12,13 @@ const LATER_TABLES = new Set([
   'location_billboard_campaigns',
   'location_billboard_click_events',
   'location_billboard_slots',
+  'sl_listing_authorities',
+  'sl_listing_authority_events',
+  'sl_listing_authority_evidence',
+  'sl_place_media',
+  'sl_place_specifications',
+  'sl_responsible_parties',
+  'sl_space_media',
 ]);
 
 /**

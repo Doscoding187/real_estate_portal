@@ -15,7 +15,7 @@ import {
   Runtime0200GrantFailure,
 } from '../runtimeGrant0200Apply';
 import { RUNTIME_GRANT_0200_TABLES, runtimeGrant0200Plan } from '../runtimeGrant0200Plan';
-import { runtimeGrant0205Plan } from '../runtimeGrant0205Plan';
+import { runtimeGrant0218Plan } from '../runtimeGrant0218Plan';
 import { normalizedDesiredSchema } from '../schemaCongruency';
 import { deriveGitWorktreeIdentity } from '../worktreeIdentity';
 
@@ -128,11 +128,11 @@ describe('0200 runtime grant plan', () => {
     expect(plan.expectedModelDigest).toBe(
       '4bf6f12700b27b86b5b38119223be245681a3c4ff1c1c1eccf555a65f49df23d',
     );
-    // The live schema now also holds the billboard tables, so its digest differs.
+    // The live schema now also holds the billboard and Shared Living tables, so its digest differs.
     expect(normalizedDesiredSchema(schema).digest).not.toBe(plan.expectedModelDigest);
-    // Live drift is still caught: the live schema must equal the current (0205) pin.
+    // Live drift is still caught: the live schema must equal the current (0218) pin.
     expect(normalizedDesiredSchema(schema).digest).toBe(
-      runtimeGrant0205Plan().expectedModelDigest,
+      runtimeGrant0218Plan().expectedModelDigest,
     );
   });
 });

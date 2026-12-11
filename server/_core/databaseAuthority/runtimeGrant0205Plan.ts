@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import * as schema from '../../../drizzle/schema';
 import { loadAndValidateMigrationManifest } from '../../migrations/migrationManifest';
+import { normalizedDesiredSchema } from './schemaCongruency';
 
 /**
  * Runtime grants for the four tables created by migrations 0201-0204.
@@ -49,6 +51,29 @@ const EXPECTED_MANIFEST_DIGEST =
 const EXPECTED_MODEL_DIGEST =
   '3187b245999ec9b49e4e316c5c60329ead4be64bd37dfa7ed4fc5d94cff55e68';
 
+// Tables added by migrations after 0205 (0206-0218 Shared Living tables).
+// Set aside when checking that the 0205 table inventory is intact in a
+// later-head tree, mirroring the 0197 successor-window pattern.
+const LATER_ADDITIVE_TABLES = [
+  'sl_listing_authorities',
+  'sl_listing_authority_events',
+  'sl_listing_authority_evidence',
+  'sl_place_media',
+  'sl_place_specifications',
+  'sl_responsible_parties',
+  'sl_space_media',
+] as const;
+// sha256(JSON of [filename, checksum] for the first 206 migrations, 0000-0205).
+const EXPECTED_PREFIX_DIGEST =
+  '2f931cee2febf71178b4ee838c0b179dd33fa8b12eff9f5383f6d0d1eb649e20';
+// sha256(JSON of the sorted 231-table inventory at 0205).
+const EXPECTED_TABLE_LIST_DIGEST =
+  '27483571bf4bb362c71d3d2d5f10bca8228beb7b5983cb770ee9d79915b689d8';
+// sha256(JSON of the normalized definitions of the 4 granted tables, sorted
+// by name). Unchanged since 0205: later windows add only unrelated tables.
+const EXPECTED_GRANTED_TABLES_DIGEST =
+  '7c1ca0e57aefc19b859f00039d8422612a48176b1a26e66ab324463f96558c99';
+
 const sha256 = (value: unknown) =>
   createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
@@ -56,7 +81,10 @@ const sha256 = (value: unknown) =>
  * Creates a source-bound, offline-only delta for the 4 runtime tables added
  * after 0200. It never opens a connection and exposes no apply operation.
  */
-export function runtimeGrant0205Plan(root = process.cwd()) {
+export function runtimeGrant0205Plan(
+  root = process.cwd(),
+  options: { desiredTables?: ReadonlyArray<{ name: string }> } = {},
+) {
   const inventory = JSON.parse(
     readFileSync(resolve(root, 'drizzle/schema/canonical-model-inventory.json'), 'utf8'),
   ) as { tableCount: number; structuralDigest: string; tables: string[] };
@@ -64,14 +92,38 @@ export function runtimeGrant0205Plan(root = process.cwd()) {
     migrationsDirectory: resolve(root, 'server/migrations'),
   });
   const names = RUNTIME_GRANT_0205_TABLES.map(item => item.table);
+  const exactAtHead =
+    inventory.tableCount === EXPECTED_TABLE_COUNT &&
+    inventory.tables.length === EXPECTED_TABLE_COUNT &&
+    new Set(inventory.tables).size === EXPECTED_TABLE_COUNT &&
+    inventory.structuralDigest === EXPECTED_MODEL_DIGEST &&
+    manifest.document.expectedHead === EXPECTED_HEAD &&
+    manifest.orderedMigrations.length === EXPECTED_MIGRATION_COUNT &&
+    manifest.manifestDigest === EXPECTED_MANIFEST_DIGEST;
+  const ordered = manifest.orderedMigrations;
+  const laterTables = new Set<string>(LATER_ADDITIVE_TABLES);
+  const originalTables = inventory.tables.filter(table => !laterTables.has(table)).sort();
+  const successorOfHead =
+    !exactAtHead &&
+    ordered.length > EXPECTED_MIGRATION_COUNT &&
+    ordered[EXPECTED_MIGRATION_COUNT - 1].filename === EXPECTED_HEAD &&
+    sha256(
+      ordered.slice(0, EXPECTED_MIGRATION_COUNT).map(entry => [entry.filename, entry.checksum]),
+    ) === EXPECTED_PREFIX_DIGEST &&
+    ordered[EXPECTED_MIGRATION_COUNT].parent === EXPECTED_HEAD &&
+    ordered[EXPECTED_MIGRATION_COUNT].parentChecksum ===
+      ordered[EXPECTED_MIGRATION_COUNT - 1].checksum &&
+    inventory.tableCount === inventory.tables.length &&
+    new Set(inventory.tables).size === inventory.tables.length &&
+    originalTables.length === EXPECTED_TABLE_COUNT &&
+    sha256(originalTables) === EXPECTED_TABLE_LIST_DIGEST &&
+    sha256(
+      (options.desiredTables ?? normalizedDesiredSchema(schema).tables)
+        .filter(table => (names as string[]).includes(table.name))
+        .sort((left, right) => left.name.localeCompare(right.name)),
+    ) === EXPECTED_GRANTED_TABLES_DIGEST;
   if (
-    inventory.tableCount !== EXPECTED_TABLE_COUNT ||
-    inventory.tables.length !== EXPECTED_TABLE_COUNT ||
-    new Set(inventory.tables).size !== EXPECTED_TABLE_COUNT ||
-    inventory.structuralDigest !== EXPECTED_MODEL_DIGEST ||
-    manifest.document.expectedHead !== EXPECTED_HEAD ||
-    manifest.orderedMigrations.length !== EXPECTED_MIGRATION_COUNT ||
-    manifest.manifestDigest !== EXPECTED_MANIFEST_DIGEST ||
+    !(exactAtHead || successorOfHead) ||
     names.length !== 4 ||
     new Set(names).size !== names.length ||
     names.some(name => !inventory.tables.includes(name))

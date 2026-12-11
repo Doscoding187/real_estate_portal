@@ -42,6 +42,6 @@ describe('Canonical Listing Place persistence expansion', () => {
       expect(entry.statementPolicy).toBe('single-ddl');
       expect(entry.statementCount).toBe(1);
     }
-    expect(manifest.expectedHead.filename).toBe('0205_location_billboard_campaign_destination.sql');
+    expect(manifest.expectedHead.filename).toBe('0218_sl_place_publication_lifecycle.sql');
   });
 });
