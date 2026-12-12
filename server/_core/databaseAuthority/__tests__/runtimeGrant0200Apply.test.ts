@@ -15,6 +15,7 @@ import {
   Runtime0200GrantFailure,
 } from '../runtimeGrant0200Apply';
 import { RUNTIME_GRANT_0200_TABLES, runtimeGrant0200Plan } from '../runtimeGrant0200Plan';
+import { runtimeGrant0205Plan } from '../runtimeGrant0205Plan';
 import { normalizedDesiredSchema } from '../schemaCongruency';
 import { deriveGitWorktreeIdentity } from '../worktreeIdentity';
 
@@ -123,8 +124,16 @@ describe('0200 runtime grant plan', () => {
     );
   });
 
-  it('is bound to the model digest produced by the drizzle schema', () => {
-    expect(normalizedDesiredSchema(schema).digest).toBe(plan.expectedModelDigest);
+  it('is bound to the 0200 model digest; the live drizzle schema has since moved on', () => {
+    expect(plan.expectedModelDigest).toBe(
+      '4bf6f12700b27b86b5b38119223be245681a3c4ff1c1c1eccf555a65f49df23d',
+    );
+    // The live schema now also holds the billboard tables, so its digest differs.
+    expect(normalizedDesiredSchema(schema).digest).not.toBe(plan.expectedModelDigest);
+    // Live drift is still caught: the live schema must equal the current (0205) pin.
+    expect(normalizedDesiredSchema(schema).digest).toBe(
+      runtimeGrant0205Plan().expectedModelDigest,
+    );
   });
 });
 

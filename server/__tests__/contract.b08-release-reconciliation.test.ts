@@ -40,21 +40,21 @@ describe('B08 integration preserves established objects without granting rehears
       registration.manifestDigest,
     );
   });
-  it('keeps the current registration revoked and pending while binding the declared 0197-to-0200 window', () => {
+  it('keeps the current registration revoked and pending while binding the declared 0200-to-0205 window', () => {
     const registration = JSON.parse(
-      readFileSync('docs/database-authority/disposable-rehearsal-authorization-20261126.json', 'utf8'),
+      readFileSync('docs/database-authority/disposable-rehearsal-authorization-20261211.json', 'utf8'),
     );
     const manifest = JSON.parse(readFileSync('server/migrations/manifest.json', 'utf8'));
     expect(registration.status).toBe('revoked');
     expect(registration.authorizationLive).toBe(false);
-    expect(registration.acceptedOldHead).toBe('0197_drop_seller_prospects_province.sql');
-    expect(registration.expectedHead).toBe('0200_services_provider_credentials.sql');
+    expect(registration.acceptedOldHead).toBe('0200_services_provider_credentials.sql');
+    expect(registration.expectedHead).toBe('0205_location_billboard_campaign_destination.sql');
     expect(manifest.expectedHead).toBe(registration.expectedHead);
     expect(registration.manifestDigest).toBe(
-      '19c5a60156f850cca36567ad47f00938d544070d89c309d870fd135289b0acc2',
+      '5e60f8b438974002754ddff2892435aeabbc2714af200b70713ff9a739342217',
     );
     expect(registration.modelDigest).toBe(
-      '4bf6f12700b27b86b5b38119223be245681a3c4ff1c1c1eccf555a65f49df23d',
+      '3187b245999ec9b49e4e316c5c60329ead4be64bd37dfa7ed4fc5d94cff55e68',
     );
   });
   it('preserves the four established migration byte identities and lineage', () => {

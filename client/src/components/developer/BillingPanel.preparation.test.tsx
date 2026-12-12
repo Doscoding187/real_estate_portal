@@ -74,6 +74,47 @@ describe('Developer billing preparation containment', () => {
     expect(setLocationMock).toHaveBeenNthCalledWith(1, '/developer/create-development');
     expect(setLocationMock).toHaveBeenNthCalledWith(2, '/developer/drafts');
   });
+  it('labels a billboard invoice in billing history with its place, not "Commercial invoice"', () => {
+    developerSubscriptionQueryMock.mockReturnValue({
+      data: {
+        commercial: {
+          commercialTerm: { kind: 'paid_launch_access' },
+          planDisplayName: 'Developer Launch Access',
+          status: 'active',
+        },
+        limits: {},
+        usage: {},
+      },
+      isLoading: false,
+      refetch: vi.fn(),
+    });
+    const base = { createdAt: '2026-11-28T10:00:00Z', amountDue: 450000, status: 'paid' };
+    developerWorkspaceQueryMock.mockReturnValue({
+      data: {
+        activeInvoice: null,
+        bankDetails: null,
+        proofStorage: { configured: false },
+        invoices: [
+          {
+            ...base,
+            id: 1,
+            commercialTermKind: 'location_billboard',
+            description: 'Location billboard: Sandton',
+            planId: null,
+          },
+          { ...base, id: 2, commercialTermKind: null, description: null, planId: null },
+        ],
+      },
+      isLoading: false,
+      refetch: vi.fn(),
+    });
+    submitProofMock.mockReturnValue({ mutate: vi.fn(), isPending: false });
+    render(<CommercialDeveloperBillingPanel />);
+    expect(screen.getByText('Location billboard: Sandton')).toBeInTheDocument();
+    // Other invoices keep their existing label.
+    expect(screen.getAllByText('Commercial invoice')).toHaveLength(1);
+  });
+
   it('shows payable bank instructions and submits a Developer notice without storage or an attachment', () => {
     const mutate = vi.fn();
     developerSubscriptionQueryMock.mockReturnValue({

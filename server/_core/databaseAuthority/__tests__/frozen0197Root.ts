@@ -5,7 +5,14 @@ import { join } from 'node:path';
 /** Canonical model digest of the 0197 release (225 tables). */
 export const MODEL_DIGEST_0197 = '869f441f3131b0f1bf4b56d416d049292bb48204918f8172d3699625c3208da7';
 
-const LATER_TABLES = new Set(['service_provider_projects', 'service_provider_credentials']);
+const LATER_TABLES = new Set([
+  'service_provider_projects',
+  'service_provider_credentials',
+  'location_billboard_advertisers',
+  'location_billboard_campaigns',
+  'location_billboard_click_events',
+  'location_billboard_slots',
+]);
 
 /**
  * Builds a temporary repository root that looks like the closed 0197 release:

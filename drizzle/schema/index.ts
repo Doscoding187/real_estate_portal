@@ -5,6 +5,7 @@ export * from './agencies';
 export * from './placeAuthority';
 export * from './googlePlacesMonitoring';
 export * from './billing';
+export * from './locationBillboard';
 export * from './partners';
 export * from './listings';
 export * from './developments';

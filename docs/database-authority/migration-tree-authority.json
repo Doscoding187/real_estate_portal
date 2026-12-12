@@ -2104,6 +2104,46 @@
       "approvedFiles": [
         "server/migrations/0200_services_provider_credentials.sql"
       ]
+    },
+    {
+      "path": "server/migrations/0201_create_location_billboard_advertisers.sql",
+      "classification": "canonical active",
+      "purpose": "Creates Location Billboard advertiser identities, each linked to exactly one existing agency, agent or developer organisation.",
+      "approvedFiles": [
+        "server/migrations/0201_create_location_billboard_advertisers.sql"
+      ]
+    },
+    {
+      "path": "server/migrations/0202_create_location_billboard_slots.sql",
+      "classification": "canonical active",
+      "purpose": "Creates Location Billboard slots keyed by canonical Place identity with a 30-day price; the slot row is sellable inventory and the exclusivity lock target.",
+      "approvedFiles": [
+        "server/migrations/0202_create_location_billboard_slots.sql"
+      ]
+    },
+    {
+      "path": "server/migrations/0203_create_location_billboard_campaigns.sql",
+      "classification": "canonical active",
+      "purpose": "Creates Location Billboard campaigns (operator or self-serve bookings with a hold expiry) attached to advertisers, slots and billing invoices.",
+      "approvedFiles": [
+        "server/migrations/0203_create_location_billboard_campaigns.sql"
+      ]
+    },
+    {
+      "path": "server/migrations/0204_create_location_billboard_click_events.sql",
+      "classification": "canonical active",
+      "purpose": "Creates deduplicated server-counted Location Billboard click events with a hashed visitor key and no raw IP.",
+      "approvedFiles": [
+        "server/migrations/0204_create_location_billboard_click_events.sql"
+      ]
+    },
+    {
+      "path": "server/migrations/0205_location_billboard_campaign_destination.sql",
+      "classification": "canonical active",
+      "purpose": "Adds an internal-or-external destination to Location Billboard campaigns: an internal destination is an entity reference resolved server-side at delivery time, never a stored path.",
+      "approvedFiles": [
+        "server/migrations/0205_location_billboard_campaign_destination.sql"
+      ]
     }
   ],
   "prohibitedPaths": [

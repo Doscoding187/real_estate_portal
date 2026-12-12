@@ -905,3 +905,20 @@ Failure and observability behavior: missing or invalid Place assignments fail cl
 Automated evidence: migration manifest validation and authority status, canonical model inventory, admitted Place package checks, exact canonical URL projection check, focused demand routing and seller prospect location coverage, and the focused consumer typecheck recorded with the implementation.
 Expiry or objective removal condition: retain this record as historical evidence after the approved migration lineage reaches schema-congruent status and the retired hierarchy tables/columns are absent from the active database model.
 Removal workstream: single canonical Place authority — application-wide geography cutover.
+
+## DBX-LOCATION-BILLBOARD-ADVERTISER-OWNER-2026-11-27
+
+Exception ID: DBX-LOCATION-BILLBOARD-ADVERTISER-OWNER-2026-11-27
+Status: WITHDRAWN (not used) on 2026-11-28. Reason: the self-serve billboard design bills advertisers through their existing agency, agent or developer billable account, so no `advertiser` owner kind is added to `billable_accounts` and migration 0202_billable_accounts_add_advertiser_owner.sql was deleted. Retained as a historical record only; no exception is in force.
+Owner: Property Listify senior product engineering
+Approved by Edward on: not yet approved.
+Business reason: the operator-assisted Location Billboard pilot must invoice advertisers through the existing billing authority (billable accounts, invoices, manual EFT proof and finance verification) instead of a parallel billing model. This requires one exceptional ALTER of `billable_accounts` to admit an advertiser owner kind.
+Canonical authority: `billable_accounts` remains the central billing principal; `location_billboard_advertisers` owns advertiser identity; `place` owns geography and slots are keyed by exact canonical Place ID.
+Exact files: `server/migrations/0202_billable_accounts_add_advertiser_owner.sql` and `drizzle/schema/billing.ts`.
+Tables and columns: `billable_accounts.account_kind` gains `advertiser`; new nullable unique `billable_accounts.advertiser_id` references `location_billboard_advertisers.id` with ON DELETE RESTRICT; `billable_accounts_exactly_one_owner` is replaced with a four-branch check. Existing agent, agency and developer rows are unaffected.
+Permitted read direction: billing services read advertiser-owned accounts through `billable_accounts` only.
+Permitted write direction: only the future server-side billboard billing function may create advertiser-owned billable accounts; no existing owner kind is modified.
+Failure and observability behavior: the check constraint rejects rows with zero or multiple owners; the canonical migration runner verifies manifest ancestry, checksum, target, lock and attempt state before applying.
+Automated evidence: migration manifest validation, migration tree authority, canonical model inventory, and database governance contract tests.
+Expiry or objective removal condition: retain as historical evidence once the migration lineage reaches schema-congruent status on the authorized target.
+Removal workstream: Location Billboard Network pilot.
