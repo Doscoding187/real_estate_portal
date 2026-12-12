@@ -17,7 +17,8 @@ Ozow primary once approved), publish listings, and receive/manage enquiries.
 ## Current state
 
 - **Branch:** `feat/agent-mvp-journey-20261212` (base `cf132d78`), unmerged.
-  PR: see delivery report for this milestone.
+  **PR:** https://github.com/Doscoding187/real_estate_portal/pull/817
+  (awaiting merge authorization; production untouched).
 - **Acceptance DB (disposable, preserved):**
   `listify_wt_agent_mvp_20261212_e854b819d17b`, head
   `0218_sl_place_publication_lifecycle.sql`, schema-congruent.
