@@ -570,3 +570,62 @@ Use three rings:
 3. Staging: production-like env with `APP_ENV=staging`, database name `listify_staging`, production-style integrations in sandbox/test mode, and explicit smoke checks before promotion.
 
 For risky database or referral-engine work, run local integration tests first, then deploy a preview against a non-production DB, then promote only after the distribution/referrer flow is visually checked end to end.
+
+## Canonical Main Preview And Founder Authentication (verified 2026-12-12)
+
+The canonical local preview reflects exact `origin/main` from a dedicated
+worktree with its own disposable Database Authority database:
+
+- Frontend: `http://localhost:3009` (canonical supported origin; also in the
+  hardcoded development CORS allowlist). Do not substitute other ports or
+  `127.0.0.1` origins: cookies are host-scoped and only allowlisted origins
+  receive credentialed CORS responses.
+- Backend: `http://localhost:5000` (loopback-only in development).
+- Database Authority MySQL: `127.0.0.1:3307` only.
+
+Restart:
+
+```bash
+pnpm dev:backend &
+pnpm exec vite --host localhost --port 3009 --strictPort &
+# if 3307 is down: bash scripts/local-db.sh recover && bash scripts/local-db.sh start
+```
+
+Refresh after merges: fast-forward the preview worktree to `origin/main`,
+`pnpm install --frozen-lockfile`, apply any new migrations through
+`db:migrate:plan`/`db:migrate:apply` with the ledger head from
+`db:authority:status`, re-run `db:schema:congruency` and
+`db:readiness -- --purpose=location-discovery`, restart, and confirm
+`/api/readiness` reports `applicationReady:true`.
+
+Founder/administrator sign-in is Google-only via `/admin/login`
+(`GOOGLE_OAUTH_*`, `FOUNDER_GOOGLE_EMAIL`,
+`FOUNDER_GOOGLE_PROOF_ENABLED=true`, `FOUNDER_GOOGLE_LOGIN_ENABLED=true`,
+`OWNER_OPEN_ID=google:<verified subject>`, `REDIS_URL` pointing at a
+loopback-only local Redis at `127.0.0.1:6379` for single-use OAuth state).
+Bind the owner identity with the proof-only callback page first, copy the
+exact displayed principal into `OWNER_OPEN_ID` yourself, then enable login.
+Keep **both** founder flags enabled permanently: login is built on the
+proof layer and fails closed without it. Never record secret values in
+this repository. Preview fixture accounts with password login are seeded by
+`db:homepage-preview:prepare` (agent, agency_admin, developer) using the
+central demo password; there is intentionally no password-based super-admin
+fixture.
+
+Known local-preview limitations, deferred:
+
+- The deterministic scenario administrator fixture (`super_admin`, no
+  password) blocks the *first* founder binding on a fresh preview database
+  by design (ambiguous-binding guard). Remove that fixture account (and its
+  owned scenario rows) before the first founder login on a fresh database;
+  once the founder binding exists it no longer blocks. Do not re-run
+  scenario preparation before the first founder login on a fresh database.
+- Standalone `db:scenario:verify` requires the test runtime; use
+  purpose-aware readiness (`db:readiness`) for routine preview checks.
+- `db:local-journey:prepare` currently cannot insert `legal_releases` as
+  the runtime identity (SELECT-only by design); use
+  `db:homepage-preview:prepare` for login-capable preview accounts.
+
+Local and production infrastructure are completely separate: the
+development OAuth client, local Redis, local MySQL, and preview databases
+must never reuse production credentials or connect to production services.
