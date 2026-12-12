@@ -129,6 +129,7 @@ describe('publicPropertyGuideAreas', () => {
         const searchResult = await publicSearchService.searchInventory({
           canonicalPlaceId: area.placeId,
           listingType: mode,
+          developmentResultShape: 'unit_type',
           page: 0,
           pageSize: 1,
         });
@@ -140,7 +141,11 @@ describe('publicPropertyGuideAreas', () => {
     }
 
     expect(searchInventory).toHaveBeenCalledWith(
-      expect.objectContaining({ canonicalPlaceId: NEWCLARE_ID, listingType: 'rent' }),
+      expect.objectContaining({
+        canonicalPlaceId: NEWCLARE_ID,
+        listingType: 'rent',
+        developmentResultShape: 'unit_type',
+      }),
     );
   });
 

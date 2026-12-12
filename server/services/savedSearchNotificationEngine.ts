@@ -253,6 +253,7 @@ function normalizeSavedSearchCriteria(
       minBedrooms: toNumber(criteria.minBedrooms),
       maxBedrooms: toNumber(criteria.maxBedrooms),
       minBathrooms: toNumber(criteria.minBathrooms),
+      maxBathrooms: toNumber(criteria.maxBathrooms),
       minArea: toNumber(criteria.minArea),
       maxArea: toNumber(criteria.maxArea),
       minFloorSize: toNumber(criteria.minFloorSize),
@@ -265,6 +266,9 @@ function normalizeSavedSearchCriteria(
       maxLat: bounds?.north,
       minLng: bounds?.west,
       maxLng: bounds?.east,
+      // Alerts must describe the same universe the saved search opens: the
+      // Homes results page, which shows development unit types.
+      developmentResultShape: 'unit_type',
     };
 
     return validatePublicSearchInput(input) ? undefined : input;

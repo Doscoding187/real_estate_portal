@@ -77,7 +77,10 @@ export interface PublicSearchInventoryInput {
   requirePhoto?: boolean;
   /**
    * 'development' (default) returns one card per development. 'unit_type'
-   * returns one card per available unit type, mixed with listings up to the rail limit.
+   * returns one card per available unit type (Place-scoped; at most
+   * UNIT_TYPE_DEVELOPMENT_BOUND developments), ordered with the listings by
+   * the one global sort — except 'trending', the homepage rail, which mixes.
+   * Country-wide searches without a Place never include unit types.
    */
   developmentResultShape?: 'development' | 'unit_type';
   page?: number;
@@ -99,6 +102,13 @@ export interface PublicSearchInventoryResult {
     manual: number;
     development: number;
   };
+  /**
+   * True when a unit-type search reached the eligible-development bound
+   * (UNIT_TYPE_DEVELOPMENT_BOUND) with more developments still matching, so
+   * `sourceCounts.development` and `total` describe only the bounded window.
+   * Absent otherwise.
+   */
+  unitTypeDevelopmentBoundApplied?: boolean;
 }
 
 function emptyLocationResult(
@@ -197,7 +207,12 @@ function buildDevelopmentSearchInput(
     maxPrice: input.maxPrice,
     minBedrooms: input.minBedrooms,
     maxBedrooms: input.maxBedrooms,
-    sortOption: input.sortOption === 'trending' ? 'date_desc' : input.sortOption,
+    // The blended default is global newest-first (see compareBlended), so the
+    // development source must page in that same order for prefixes to suffice.
+    sortOption:
+      input.sortOption === 'trending' || input.sortOption === 'relevance' || !input.sortOption
+        ? 'date_desc'
+        : input.sortOption,
     page,
     pageSize,
     ...(unitTypeShape ? { includeUnitSize: true, skipDevelopmentRangeFilters: true } : {}),
@@ -271,43 +286,74 @@ function developmentCard(item: PublicDevelopmentSearchItem): SearchCardResult {
 type SearchSource = 'property' | 'development';
 type SearchSourceResult = { kind: SearchSource; value: SearchCardResult };
 
-function sourcePrice(item: SearchSourceResult): number {
-  return Number(item.value.price ?? 0);
+/** A priced card sorts by price; an unpriced card (no positive price) always sorts last. */
+function pricedValue(item: SearchSourceResult): number | null {
+  const price = Number(item.value.price);
+  return Number.isFinite(price) && price > 0 ? price : null;
 }
 
 function sourceDate(item: SearchSourceResult): number {
   const value = item.value as SearchCardResult & { listedDate?: string | Date; createdAt?: string | Date };
-  return new Date(value.listedDate ?? value.createdAt ?? 0).getTime();
+  const time = new Date(value.listedDate ?? value.createdAt ?? 0).getTime();
+  return Number.isFinite(time) ? time : 0;
 }
 
-/** Mix the two canonical inventory sources without inspecting geography labels. */
-function blendSearchSources(
+function kindTieBreak(left: SearchSourceResult, right: SearchSourceResult): number {
+  return Number(left.kind === 'development') - Number(right.kind === 'development');
+}
+
+/**
+ * Global order for an explicit (or default) sort across both inventory
+ * sources. Ties on the primary key resolve property-before-development, then
+ * preserve each source's own order (the sort is stable), so the merged order
+ * of any fetched prefixes is exactly the head of the full merged order:
+ * paging and page-size changes can never reallocate earlier results.
+ * `relevance` is the deterministic default: newest first, like the manual
+ * source. Proportional promotion belongs to the homepage rail (`trending`).
+ */
+function compareBlended(
+  left: SearchSourceResult,
+  right: SearchSourceResult,
+  sortOption: SearchResultSortOption,
+): number {
+  if (sortOption === 'price_asc' || sortOption === 'price_desc') {
+    const leftPrice = pricedValue(left);
+    const rightPrice = pricedValue(right);
+    if (leftPrice === null && rightPrice === null) return kindTieBreak(left, right);
+    if (leftPrice === null) return 1;
+    if (rightPrice === null) return -1;
+    const delta = leftPrice - rightPrice;
+    return (sortOption === 'price_asc' ? delta : -delta) || kindTieBreak(left, right);
+  }
+  const delta = sourceDate(left) - sourceDate(right);
+  return (sortOption === 'date_asc' ? delta : -delta) || kindTieBreak(left, right);
+}
+
+function sortBlendedSources(
   properties: SearchCardResult[],
   developments: SearchCardResult[],
   sortOption: SearchResultSortOption,
 ): SearchCardResult[] {
   if (!properties.length) return developments;
   if (!developments.length) return properties;
-
-  const combined: SearchSourceResult[] = [
+  return [
     ...properties.map(value => ({ kind: 'property' as const, value })),
     ...developments.map(value => ({ kind: 'development' as const, value })),
-  ];
-  if (sortOption === 'price_asc' || sortOption === 'price_desc') {
-    return combined
-      .sort((left, right) => {
-        const delta = sourcePrice(left) - sourcePrice(right);
-        return (sortOption === 'price_asc' ? delta : -delta) || Number(left.kind === 'development') - Number(right.kind === 'development');
-      })
-      .map(item => item.value);
-  }
-  if (sortOption === 'date_asc' || sortOption === 'date_desc') {
-    return combined
-      .sort((left, right) => {
-        const delta = sourceDate(left) - sourceDate(right);
-        return (sortOption === 'date_asc' ? delta : -delta) || Number(left.kind === 'development') - Number(right.kind === 'development');
-      })
-      .map(item => item.value);
+  ]
+    .sort((left, right) => compareBlended(left, right, sortOption))
+    .map(item => item.value);
+}
+
+/** Mix the two canonical inventory sources without inspecting geography labels. */
+function blendSearchSources(
+  properties: SearchCardResult[],
+  developments: SearchCardResult[],
+  sortOption: SearchResultSortOption | 'interleave',
+): SearchCardResult[] {
+  if (!properties.length) return developments;
+  if (!developments.length) return properties;
+  if (sortOption !== 'interleave') {
+    return sortBlendedSources(properties, developments, sortOption);
   }
 
   const mixed: SearchCardResult[] = [];
@@ -522,8 +568,16 @@ export class PublicSearchService {
     };
 
     // Unit-type cards are built and filtered from the whole eligible development set (bounded), so
-    // the total is exact and every match is reachable; only then are they mixed and paged.
+    // the total is exact and every match is reachable; only then are they ordered and paged.
+    // Erf/land extents have no unit-type fact that can satisfy them, so an explicit
+    // erf/land bound excludes unit cards rather than silently ignoring the filter.
+    const unitExtentFilterActive =
+      input.minErfSize !== undefined ||
+      input.maxErfSize !== undefined ||
+      input.minLandSize !== undefined ||
+      input.maxLandSize !== undefined;
     let unitTypeCards: DevelopmentUnitTypeCard[] = [];
+    let unitTypeDevelopmentBoundApplied = false;
     if (unitTypeShape && developmentEnabled) {
       const developmentItems: PublicDevelopmentSearchItem[] = [];
       for (
@@ -542,25 +596,32 @@ export class PublicSearchService {
         developmentItems.push(...chunk.items);
         if (!chunk.hasMore) break;
         if (developmentItems.length >= UNIT_TYPE_DEVELOPMENT_BOUND) {
+          unitTypeDevelopmentBoundApplied = true;
           console.warn(
             `[publicSearch] unit-type results cut to the first ${UNIT_TYPE_DEVELOPMENT_BOUND} developments`,
           );
           break;
         }
       }
-      unitTypeCards = developmentItems.flatMap(item =>
-        developmentUnitTypeCards(item, {
-          listingType: input.listingType!,
-          requirePhoto: input.requirePhoto,
-          filters: {
-            minPrice: input.minPrice,
-            maxPrice: input.maxPrice,
-            minBedrooms: input.minBedrooms,
-            maxBedrooms: input.maxBedrooms,
-            propertyType: input.propertyType,
-          },
-        }),
-      );
+      unitTypeCards = unitExtentFilterActive
+        ? []
+        : developmentItems.flatMap(item =>
+            developmentUnitTypeCards(item, {
+              listingType: input.listingType!,
+              requirePhoto: input.requirePhoto,
+              filters: {
+                minPrice: input.minPrice,
+                maxPrice: input.maxPrice,
+                minBedrooms: input.minBedrooms,
+                maxBedrooms: input.maxBedrooms,
+                minBathrooms: input.minBathrooms,
+                maxBathrooms: input.maxBathrooms,
+                minArea: input.minFloorSize ?? input.minArea,
+                maxArea: input.maxFloorSize ?? input.maxArea,
+                propertyType: input.propertyType,
+              },
+            }),
+          );
     }
 
     let [manualResults, developmentResults] = await fetchSourceResults(page);
@@ -582,21 +643,26 @@ export class PublicSearchService {
     const developmentCards = unitTypeShape
       ? []
       : (developmentResults?.items || []).map(developmentCard);
+    // Trending is the homepage rail's proportional promotion. Every other sort
+    // (explicit or the relevance default) is one global order owned here.
+    const blendedSort: SearchResultSortOption | 'interleave' =
+      sortOption === 'trending' ? 'interleave' : sortOption;
     const blended =
       manualEnabled && developmentEnabled
-        ? blendSearchSources(
-            manualCards,
-            developmentCards,
-            // Trending orders the manual source only; keep its order and interleave.
-            sortOption === 'trending' ? 'relevance' : sortOption,
-          )
+        ? blendSearchSources(manualCards, developmentCards, blendedSort)
         : manualEnabled
           ? manualCards
           : developmentCards;
     const cards = unitTypeShape
-      ? mixListingsAndUnitTypes(manualEnabled ? manualCards : [], unitTypeCards, {
-          limit: (canonicalPage + 1) * pageSize,
-        }).slice(canonicalPage * pageSize, canonicalPage * pageSize + pageSize)
+      ? sortOption === 'trending'
+        ? mixListingsAndUnitTypes(manualEnabled ? manualCards : [], unitTypeCards, {
+            limit: (canonicalPage + 1) * pageSize,
+          }).slice(canonicalPage * pageSize, canonicalPage * pageSize + pageSize)
+        : sortBlendedSources(
+            manualEnabled ? manualCards : [],
+            unitTypeCards,
+            sortOption,
+          ).slice(canonicalPage * pageSize, canonicalPage * pageSize + pageSize)
       : manualEnabled && developmentEnabled
         ? blended.slice(canonicalPage * pageSize, canonicalPage * pageSize + pageSize)
         : blended;
@@ -609,6 +675,7 @@ export class PublicSearchService {
       hasMore: canAdvancePublicSearchPage(canonicalPage, total, pageSize),
       canonicalPlaceContext,
       ...(canonicalPlaceContexts ? { canonicalPlaceContexts } : {}),
+      ...(unitTypeDevelopmentBoundApplied ? { unitTypeDevelopmentBoundApplied } : {}),
       locationState: input.canonicalPlaceId || multiPlaceIds ? 'resolved' : 'not_requested',
       sourceCounts: {
         manual: manualTotal,

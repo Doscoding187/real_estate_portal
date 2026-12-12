@@ -83,6 +83,10 @@ export async function publicPropertyGuideAreas(
         const result = await publicSearchService.searchInventory({
           canonicalPlaceId: locality.placeId,
           listingType,
+          // The guide href lands on the Homes results page, which requests
+          // unit types; count that same universe so the number a visitor sees
+          // here equals the total waiting at the destination.
+          developmentResultShape: 'unit_type',
           page: 0,
           pageSize: 1,
         });

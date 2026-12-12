@@ -167,6 +167,37 @@ describe('developmentUnitTypeCards filters (unit facts, not the development rang
     expect(ids({ propertyType: 'townhouse' })).toEqual(['mid']);
   });
 
+  it('applies bathroom bounds to the unit own bathrooms; unrecorded never matches', () => {
+    const withBaths = () =>
+      development({}, [
+        unit({ id: 'one', bathrooms: 1 }),
+        unit({ id: 'two', bathrooms: 2 }),
+        unit({ id: 'unknown', bathrooms: null }),
+      ]);
+    const bathIds = (filters: Parameters<typeof developmentUnitTypeCards>[1]['filters']) =>
+      developmentUnitTypeCards(withBaths(), { listingType: 'sale', filters }).map(c => c.unitTypeId);
+    expect(bathIds({ minBathrooms: 2 })).toEqual(['two']);
+    expect(bathIds({ maxBathrooms: 1 })).toEqual(['one']);
+    expect(bathIds({ minBathrooms: 1, maxBathrooms: 2 })).toEqual(['one', 'two']);
+    expect(bathIds(undefined)).toEqual(['one', 'two', 'unknown']);
+  });
+
+  it('applies area bounds to the unit own size; unrecorded or zero never matches', () => {
+    const withSizes = () =>
+      development({}, [
+        unit({ id: 'small', unitSize: 60 }),
+        unit({ id: 'large', unitSize: 120 }),
+        unit({ id: 'unknown', unitSize: null }),
+        unit({ id: 'zero', unitSize: 0 }),
+      ]);
+    const sizeIds = (filters: Parameters<typeof developmentUnitTypeCards>[1]['filters']) =>
+      developmentUnitTypeCards(withSizes(), { listingType: 'sale', filters }).map(c => c.unitTypeId);
+    expect(sizeIds({ minArea: 90 })).toEqual(['large']);
+    expect(sizeIds({ maxArea: 90 })).toEqual(['small']);
+    expect(sizeIds({ minArea: 60, maxArea: 120 })).toEqual(['small', 'large']);
+    expect(sizeIds(undefined)).toEqual(['small', 'large', 'unknown', 'zero']);
+  });
+
   it('returns every available priced unit when no filter is set', () => {
     expect(ids(undefined)).toEqual(['cheap', 'mid', 'dear', 'nobeds']);
   });

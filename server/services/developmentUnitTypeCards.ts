@@ -44,6 +44,18 @@ export interface DevelopmentUnitTypeFilters {
   minBedrooms?: number;
   maxBedrooms?: number;
   /**
+   * Bathroom bounds from the unit type's own recorded bathrooms. An unrecorded
+   * (null) bathroom count never satisfies an explicit bound.
+   */
+  minBathrooms?: number;
+  maxBathrooms?: number;
+  /**
+   * Internal-area (unitSize, m2) bounds from the unit type's own recorded size.
+   * An unrecorded size never satisfies an explicit bound; 0 is unrecorded.
+   */
+  minArea?: number;
+  maxArea?: number;
+  /**
    * A requested property type (apartment, house, townhouse...). A unit type matches only when its
    * own recorded structural type says so; an unrecorded type never matches a type filter.
    */
@@ -77,6 +89,21 @@ function unitMatchesFilters(
     if (unit.bedrooms === null || unit.bedrooms === undefined) return false;
     if (filters.minBedrooms !== undefined && unit.bedrooms < filters.minBedrooms) return false;
     if (filters.maxBedrooms !== undefined && unit.bedrooms > filters.maxBedrooms) return false;
+  }
+  const hasBathFilter = filters.minBathrooms !== undefined || filters.maxBathrooms !== undefined;
+  if (hasBathFilter) {
+    const bathrooms =
+      unit.bathrooms === null || unit.bathrooms === undefined ? null : Number(unit.bathrooms);
+    if (bathrooms === null || !Number.isFinite(bathrooms)) return false;
+    if (filters.minBathrooms !== undefined && bathrooms < filters.minBathrooms) return false;
+    if (filters.maxBathrooms !== undefined && bathrooms > filters.maxBathrooms) return false;
+  }
+  const hasAreaFilter = filters.minArea !== undefined || filters.maxArea !== undefined;
+  if (hasAreaFilter) {
+    const size = finitePositive(unit.unitSize);
+    if (size === null) return false;
+    if (filters.minArea !== undefined && size < filters.minArea) return false;
+    if (filters.maxArea !== undefined && size > filters.maxArea) return false;
   }
   if (filters.propertyType && filters.propertyType !== 'plot') {
     const wanted = STRUCTURAL_TYPES_BY_PROPERTY_TYPE[filters.propertyType];
