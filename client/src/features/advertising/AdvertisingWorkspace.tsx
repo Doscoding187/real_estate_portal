@@ -83,7 +83,7 @@ export function CatalogueCard({
             </>
           ) : (
             <p className="text-base font-semibold" data-testid="catalogue-coming-soon">
-              Coming soon
+              No billboards are listed here yet — new placements appear as locations are verified.
             </p>
           )}
         </div>

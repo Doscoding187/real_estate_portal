@@ -222,7 +222,9 @@ describe('catalogue', () => {
       },
     ];
     render(<AdvertisingWorkspace kind="agent" />);
-    expect(screen.getByTestId('catalogue-coming-soon')).toHaveTextContent('Coming soon');
+    expect(screen.getByTestId('catalogue-coming-soon')).toHaveTextContent(
+      'No billboards are listed here yet',
+    );
     expect(screen.queryByRole('link', { name: 'Book a billboard' })).not.toBeInTheDocument();
   });
 
