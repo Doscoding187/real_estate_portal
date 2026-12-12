@@ -14,6 +14,15 @@ function getUserId(ctx: { user: { id: number } | null }) {
   return requireUser(ctx).id;
 }
 
+/** Fail closed for retired compatibility endpoints; never fake success. */
+function throwRetiredSubscriptionStub(): never {
+  throw new TRPCError({
+    code: 'PRECONDITION_FAILED',
+    message:
+      'Legacy subscription operations are retired. Use the canonical billing authority (billing.*) and the commercial catalog.',
+  });
+}
+
 function rejectLegacyAgentCommercialPath(ctx: {
   user: { id: number; role?: string | null } | null;
 }) {
@@ -142,24 +151,44 @@ export const subscriptionRouter = router({
     return plan;
   }),
 
-  // Compatibility stubs for client expectations
+  // Retired compatibility surface: every operation here fails closed. These
+  // endpoints previously returned successful-looking empty results without
+  // performing any operation; canonical billing lives under `billing.*`.
   getAvailablePlans: protectedProcedure.input(z.void()).query(async () => {
-    return { plans: [] as any[] };
+    throwRetiredSubscriptionStub();
   }),
-  createPlan: protectedProcedure.input(z.any()).mutation(async () => ({ ok: true })),
-  updatePlan: protectedProcedure.input(z.any()).mutation(async () => ({ ok: true })),
-  togglePlanStatus: protectedProcedure.input(z.any()).mutation(async () => ({ ok: true })),
-  getPaymentProofs: protectedProcedure.input(z.any()).query(async () => ({ proofs: [] as any[] })),
-  verifyPayment: protectedProcedure.input(z.any()).mutation(async () => ({ ok: true })),
-  getCurrentSubscription: protectedProcedure
-    .input(z.void())
-    .query(async () => ({ subscription: null })),
+  createPlan: protectedProcedure.input(z.any()).mutation(async () => {
+    throwRetiredSubscriptionStub();
+  }),
+  updatePlan: protectedProcedure.input(z.any()).mutation(async () => {
+    throwRetiredSubscriptionStub();
+  }),
+  togglePlanStatus: protectedProcedure.input(z.any()).mutation(async () => {
+    throwRetiredSubscriptionStub();
+  }),
+  getPaymentProofs: protectedProcedure.input(z.any()).query(async () => {
+    throwRetiredSubscriptionStub();
+  }),
+  verifyPayment: protectedProcedure.input(z.any()).mutation(async () => {
+    throwRetiredSubscriptionStub();
+  }),
+  getCurrentSubscription: protectedProcedure.input(z.void()).query(async () => {
+    throwRetiredSubscriptionStub();
+  }),
   getMyInvoices: protectedProcedure
     .input(z.object({ limit: z.number().optional(), offset: z.number().optional() }))
-    .query(async () => ({ invoices: [] as any[], total: 0 })),
-  getBankingDetails: protectedProcedure.input(z.void()).query(async () => ({ bank: null })),
-  submitPaymentProof: protectedProcedure.input(z.any()).mutation(async () => ({ ok: true })),
-  upgradeSubscription: protectedProcedure.input(z.any()).mutation(async () => ({ ok: true })),
+    .query(async () => {
+      throwRetiredSubscriptionStub();
+    }),
+  getBankingDetails: protectedProcedure.input(z.void()).query(async () => {
+    throwRetiredSubscriptionStub();
+  }),
+  submitPaymentProof: protectedProcedure.input(z.any()).mutation(async () => {
+    throwRetiredSubscriptionStub();
+  }),
+  upgradeSubscription: protectedProcedure.input(z.any()).mutation(async () => {
+    throwRetiredSubscriptionStub();
+  }),
 
   // =====================================================
   // USER SUBSCRIPTION ENDPOINTS
