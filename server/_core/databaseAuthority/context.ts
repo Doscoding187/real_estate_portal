@@ -122,6 +122,12 @@ const LOCAL_ROLE_OPERATIONS: Readonly<Partial<Record<DatabaseOperation, LocalWor
   'readiness': 'read-only',
   'diagnostics': 'read-only',
   'migration-apply': 'migration',
+  // Named legal-release installation: plan/verify are read-only inspections;
+  // apply writes the immutable copy and pointer under the migration lock,
+  // mirroring the CLI's read-only/migration credential selection.
+  'legal-release-plan': 'read-only',
+  'legal-release-verify': 'read-only',
+  'legal-release-apply': 'migration',
   // Seed/setup commands inspect the migration ledger before writing data.
   // Keep that control-table read (and reference-data writes the runtime
   // identity deliberately cannot perform) on the migration identity,
