@@ -30,10 +30,11 @@ import { trpc } from '@/lib/trpc';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
 import { CommercialActivationNotice } from '@/components/commercial/CommercialActivationNotice';
-import { COMMERCIAL_ACTIVATION_STATE } from '@shared/commercialActivation';
+import { useCommercialProductAvailability } from '@/hooks/useCommercialProductAvailability';
 
 const BillingDashboard: React.FC = () => {
   const [activeTab, setActiveTab] = useState('overview');
+  const agencyAvailability = useCommercialProductAvailability('agency_launch_access');
 
   // API calls
   const { data: subscription, isLoading: subscriptionLoading } =
@@ -47,8 +48,8 @@ const BillingDashboard: React.FC = () => {
   const reactivateSubscriptionMutation = trpc.billing.reactivateSubscription.useMutation();
 
   const handleCancelSubscription = async () => {
-    if (!COMMERCIAL_ACTIVATION_STATE.enabled) {
-      toast.info(COMMERCIAL_ACTIVATION_STATE.message);
+    if (!agencyAvailability.isAvailable) {
+      toast.info(agencyAvailability.unavailableMessage);
       return;
     }
     try {
@@ -63,8 +64,8 @@ const BillingDashboard: React.FC = () => {
   };
 
   const handleReactivateSubscription = async () => {
-    if (!COMMERCIAL_ACTIVATION_STATE.enabled) {
-      toast.info(COMMERCIAL_ACTIVATION_STATE.message);
+    if (!agencyAvailability.isAvailable) {
+      toast.info(agencyAvailability.unavailableMessage);
       return;
     }
     try {
@@ -78,7 +79,7 @@ const BillingDashboard: React.FC = () => {
   };
 
   const handleUpgradePlan = async () => {
-    toast.info(COMMERCIAL_ACTIVATION_STATE.message);
+    toast.info(agencyAvailability.unavailableMessage);
   };
 
   const getStatusBadge = (status: string) => {
@@ -216,7 +217,7 @@ const BillingDashboard: React.FC = () => {
                 <Button
                   variant="outline"
                   onClick={handleUpgradePlan}
-                  disabled={!COMMERCIAL_ACTIVATION_STATE.enabled}
+                  disabled={!agencyAvailability.isAvailable}
                   className="h-20 flex-col space-y-2"
                 >
                   <TrendingUp className="w-6 h-6" />
@@ -228,7 +229,7 @@ const BillingDashboard: React.FC = () => {
                     variant="outline"
                     onClick={handleReactivateSubscription}
                     disabled={
-                      !COMMERCIAL_ACTIVATION_STATE.enabled ||
+                      !agencyAvailability.isAvailable ||
                       reactivateSubscriptionMutation.isPending
                     }
                     className="h-20 flex-col space-y-2"
@@ -241,7 +242,7 @@ const BillingDashboard: React.FC = () => {
                     variant="outline"
                     onClick={handleCancelSubscription}
                     disabled={
-                      !COMMERCIAL_ACTIVATION_STATE.enabled || cancelSubscriptionMutation.isPending
+                      !agencyAvailability.isAvailable || cancelSubscriptionMutation.isPending
                     }
                     className="h-20 flex-col space-y-2"
                   >

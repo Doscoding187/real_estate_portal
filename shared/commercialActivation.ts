@@ -49,17 +49,18 @@ export function isPaidMvpLaunchAccessProductEnabled(
 }
 
 /**
- * The public commercial state for the pre-payment MVP cohort.
+ * Preparation-mode defaults and copy.
  *
- * Changing this state is a product and release decision: it must not be
- * inferred from provider credentials, an invoice configuration, or a plan.
- * `enabledProductKeys` is deliberately an allow-list: even when the cohort is
- * released, a future or deferred commercial product cannot become live merely
- * because the general commercial switch changes.
+ * This is NOT an availability authority: whether a commercial product can be
+ * purchased is decided at runtime by the server policy
+ * (`server/services/commercialActivationPolicy.ts`, exposed to the client via
+ * `billing.commercialActivation`). Client surfaces must branch on that runtime
+ * availability, never on a compile-time flag, so public messaging always
+ * reflects actual product availability. The server policy spreads these
+ * defaults and overrides mode/enabled/keys from the release configuration.
  */
 export const COMMERCIAL_ACTIVATION_STATE = {
   mode: 'preparation_only',
-  enabled: false,
   enabledProductKeys: [] as readonly PaidMvpLaunchAccessProductKey[],
   message:
     'Commercial activation is not available yet. Complete your profile and prepare private drafts; publishing becomes available after approved commercial activation.',
