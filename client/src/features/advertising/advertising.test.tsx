@@ -665,7 +665,10 @@ describe('creative editor', () => {
     );
     fireEvent.change(screen.getByLabelText('Mobile image'), { target: { files: [png] } });
     expect(await screen.findByTestId('mobile-image-warning')).toHaveTextContent('1080 x 1350');
-    expect(state.uploadInputs.map(input => input.kind)).toEqual(['desktop', 'mobile']);
+    // Upload completion is async and can lag the warning render on slow CI.
+    await vi.waitFor(() => {
+      expect(state.uploadInputs.map(input => input.kind)).toEqual(['desktop', 'mobile']);
+    });
     expect(await screen.findByTestId('safe-area-overlay')).toBeInTheDocument();
     // Same 16:5 box as the image; 15% top inset (site menu overlays the top), 10% elsewhere.
     const overlay = screen.getByTestId('safe-area-overlay');

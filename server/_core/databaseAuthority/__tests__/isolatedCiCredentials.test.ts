@@ -27,7 +27,7 @@ describe('isolated CI physical credential boundary', () => {
 
   it('builds explicit application and worker grants without control-table DML', () => {
     const plan = buildIsolatedCiGrantPlan();
-    expect(plan.applicationTables).toHaveLength(231);
+    expect(plan.applicationTables).toHaveLength(238);
     expect(plan.applicationTables).toContain('development_place_assignments');
     expect(plan.applicationTables).toContain('distribution_referrer_search_assessments');
     expect(plan.applicationTables).toContain('service_provider_projects');

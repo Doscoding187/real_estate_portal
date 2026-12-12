@@ -581,9 +581,22 @@ describe('migration execution authority', () => {
       '0203_create_location_billboard_campaigns.sql',
       '0204_create_location_billboard_click_events.sql',
       '0205_location_billboard_campaign_destination.sql',
+      '0206_sl_responsible_parties.sql',
+      '0207_sl_listing_authorities.sql',
+      '0208_sl_listing_authority_evidence.sql',
+      '0209_sl_listing_authority_events.sql',
+      '0210_sl_space_publication_lifecycle.sql',
+      '0211_sl_space_rent_basis.sql',
+      '0212_sl_space_lifecycle_backfill.sql',
+      '0213_sl_moderation_space_target.sql',
+      '0214_sl_place_media.sql',
+      '0215_sl_space_media.sql',
+      '0216_sl_place_specifications.sql',
+      '0217_sl_place_display_name.sql',
+      '0218_sl_place_publication_lifecycle.sql',
     ]);
     expect(executionManifest.expectedHead).toBe(
-      '0205_location_billboard_campaign_destination.sql',
+      '0218_sl_place_publication_lifecycle.sql',
     );
     expect(archivedSqlFiles.length).toBeGreaterThan(0);
     expect(activeSqlFiles.some(file => file.includes('_archived'))).toBe(false);

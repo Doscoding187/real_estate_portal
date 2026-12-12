@@ -29,9 +29,9 @@ import {
   normalizedPhysicalSchema,
 } from './schemaCongruency';
 
-const EXPECTED_MANIFEST_DIGEST = '5e60f8b438974002754ddff2892435aeabbc2714af200b70713ff9a739342217';
-const EXPECTED_MIGRATION_HEAD = '0205_location_billboard_campaign_destination.sql';
-const EXPECTED_MIGRATION_COUNT = 206;
+const EXPECTED_MANIFEST_DIGEST = '6a08b783f489a683b2274ac68c83e81c220d4cd8ac9803130e4f76edcde02ac8';
+const EXPECTED_MIGRATION_HEAD = '0218_sl_place_publication_lifecycle.sql';
+const EXPECTED_MIGRATION_COUNT = 219;
 const SHA256 = /^[a-f0-9]{64}$/;
 const ROLE_ORDER: readonly LocalWorktreeCredentialRole[] = ['migration', 'read-only'];
 

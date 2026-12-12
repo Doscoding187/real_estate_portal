@@ -102,9 +102,9 @@ describe('database canonical model authority', () => {
       match => String(match[1]),
     ).sort();
 
-    expect(inventory.tableCount).toBe(231);
-    expect(inventory.tables).toHaveLength(231);
-    expect(new Set(inventory.tables).size).toBe(231);
+    expect(inventory.tableCount).toBe(238);
+    expect(inventory.tables).toHaveLength(238);
+    expect(new Set(inventory.tables).size).toBe(238);
     expect(inventory.tables).toContain('service_provider_projects');
     expect(inventory.tables).toContain('service_provider_credentials');
     expect([...inventory.tables].sort()).toEqual(inventory.tables);
