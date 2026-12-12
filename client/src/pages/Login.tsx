@@ -272,6 +272,8 @@ export default function Login() {
   const [registeredEmail, setRegisteredEmail] = useState<string | null>(null);
   const [registeredRole, setRegisteredRole] = useState<RoleKey | null>(null);
   const [verificationEmailSent, setVerificationEmailSent] = useState(true);
+  const [emailDelivery, setEmailDelivery] = useState<string | null>(null);
+  const [duplicateAccountEmail, setDuplicateAccountEmail] = useState<string | null>(null);
 
   const loginForm = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
@@ -312,6 +314,11 @@ export default function Login() {
     if (searchParams.get('verified') === 'true') {
       toast.success('Email verified successfully! You can now log in.');
       setSignInOpen(true);
+    }
+    if (searchParams.get('auth_error') === 'verification_failed') {
+      toast.error('That verification link is invalid or has expired. Resend a new one below.');
+      setSignInOpen(true);
+      setShowResendVerification(true);
     }
   }, [searchParams]);
 
@@ -398,7 +405,7 @@ export default function Login() {
       const result = await apiFetch('/auth/resend-verification', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email, next: safeNextPath ?? undefined }),
       });
       toast.success(
         result?.message || 'If your account is unverified, a new verification email has been sent.',
@@ -424,6 +431,7 @@ export default function Login() {
           email: data.email,
           password: data.password,
           role: data.role,
+          next: safeNextPath ?? undefined,
           legalAcceptance: { bundleId: legalRelease.bundleId, termsAccepted: data.termsAccepted },
           agentProfile:
             data.role === 'agent'
@@ -440,6 +448,8 @@ export default function Login() {
           'Account created successfully! Please check your email to verify your account.',
       );
       setVerificationEmailSent(result?.verificationEmailSent !== false);
+      setEmailDelivery(typeof result?.emailDelivery === 'string' ? result.emailDelivery : null);
+      setDuplicateAccountEmail(null);
       setRegisteredEmail(data.email);
       setRegisteredRole(data.role);
       registerForm.reset(registerDefaults);
@@ -448,6 +458,9 @@ export default function Login() {
     } catch (error) {
       if (error instanceof ApiError) {
         toast.error(error.body?.error || `Registration failed (${error.status})`);
+        if (error.status === 409) {
+          setDuplicateAccountEmail(data.email);
+        }
         if (
           error.body?.code === 'LEGAL_VERSION_STALE' ||
           error.body?.code === 'LEGAL_RELEASE_UNAVAILABLE'
@@ -787,6 +800,39 @@ export default function Login() {
                   </div>
                 )}
 
+                {duplicateAccountEmail ? (
+                  <div
+                    role="alert"
+                    data-testid="duplicate-account-notice"
+                    className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-950 dark:border-amber-400/60 dark:bg-amber-950/60 dark:text-amber-50"
+                  >
+                    <p>
+                      An account with this email already exists. If you have not verified it yet,
+                      resend the verification email; otherwise sign in.
+                    </p>
+                    <div className="flex flex-wrap gap-3">
+                      <button
+                        type="button"
+                        className="font-semibold underline"
+                        onClick={() => {
+                          loginForm.setValue('email', duplicateAccountEmail);
+                          closeRegister();
+                          setSignInOpen(true);
+                        }}
+                      >
+                        Sign in
+                      </button>
+                      <button
+                        type="button"
+                        className="font-semibold underline"
+                        onClick={() => void onResendVerification(duplicateAccountEmail)}
+                      >
+                        Resend verification email
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+
                 <Button
                   type="submit"
                   disabled={isRegistering || !legalRelease || !registerForm.watch('termsAccepted')}
@@ -869,6 +915,13 @@ export default function Login() {
               )}
             </DialogDescription>
           </DialogHeader>
+          {verificationEmailSent && emailDelivery === 'simulated_local' ? (
+            <p className="text-sm leading-6 text-slate-600 dark:text-slate-300">
+              Local test mode: no mail provider is configured here, so the verification link was
+              captured to the local test outbox instead of being emailed. Use the local preview or
+              governed test flow to retrieve it.
+            </p>
+          ) : null}
           <div className="flex flex-col gap-3">
             <Button
               type="button"

@@ -7,6 +7,7 @@
 import { useLocation } from 'wouter';
 import { UserCircle, ArrowRight } from 'lucide-react';
 import { GradientButton } from '@/components/ui/GradientButton';
+import { getAccountAuthHref } from '@/lib/publicNavigation';
 
 export default function RoleSelection() {
   const [, setLocation] = useLocation();
@@ -16,11 +17,11 @@ export default function RoleSelection() {
     {
       id: 'agent',
       title: 'Real Estate Agent',
-      description: 'Join as an independent agent or request to join an agency',
+      description: 'Register as an independent agent, then complete your professional profile',
       icon: UserCircle,
       gradient: 'from-purple-500 to-pink-600',
       bgGradient: 'from-purple-50 to-pink-50',
-      route: '/agent/setup',
+      route: getAccountAuthHref('register', '/agent/setup', { registerRole: 'agent' }),
       features: [
         'Create your agent profile',
         'List properties',

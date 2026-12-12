@@ -107,16 +107,22 @@ interface SendVerificationEmailParams {
   to: string;
   verificationToken: string;
   name?: string;
+  /** Optional internal post-verification destination, already validated by the caller. */
+  nextPath?: string | null;
 }
+
+export type VerificationEmailDelivery = 'sent' | 'simulated_local';
 
 export async function sendVerificationEmail({
   to,
   verificationToken,
   name,
+  nextPath,
 }: SendVerificationEmailParams) {
   const resend = getResend();
   if (!resend && !permitsLocalEmailFallback()) throwUnavailableDeployedEmail();
-  const verificationUrl = `${transactionalEmailOrigin('api')}/api/auth/verify-email?token=${verificationToken}`;
+  const nextSuffix = nextPath ? `&next=${encodeURIComponent(nextPath)}` : '';
+  const verificationUrl = `${transactionalEmailOrigin('api')}/api/auth/verify-email?token=${verificationToken}${nextSuffix}`;
 
   if (!resend) {
     const capturedInGovernedSink = captureGovernedVerificationMessage({
@@ -140,7 +146,7 @@ export async function sendVerificationEmail({
     } else {
       console.log('[Email Local Dev] Verification delivery simulated.');
     }
-    return { success: true, messageId: 'dev-mock-id' };
+    return { success: true, messageId: 'dev-mock-id', delivery: 'simulated_local' as const };
   }
 
   try {
@@ -207,7 +213,7 @@ export async function sendVerificationEmail({
     }
 
     console.log('[Email] Verification email sent successfully:', data?.id);
-    return { success: true, messageId: data?.id };
+    return { success: true, messageId: data?.id, delivery: 'sent' as const };
   } catch {
     console.error('[Email] Verification email delivery failed.');
     throw new Error('Verification email delivery failed.');

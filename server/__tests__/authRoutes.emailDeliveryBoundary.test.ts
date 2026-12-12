@@ -85,6 +85,19 @@ describe('authentication email delivery boundary', () => {
     expect(mockResendVerificationEmail).not.toHaveBeenCalled();
   });
 
+  it('refuses registration before account creation when deployed transactional email is unavailable', async () => {
+    await withAuthServer(async baseUrl => {
+      const response = await post(baseUrl, '/api/auth/register', {
+        email: 'new@example.test',
+        password: 'StrongPass1!',
+        name: 'New User',
+        role: 'visitor',
+      });
+      expect(response.status).toBe(503);
+      expect(await response.json()).toMatchObject({ code: 'EMAIL_UNAVAILABLE' });
+    });
+  });
+
   it('does not expose provider errors from one account as an account-existence signal', async () => {
     vi.stubEnv('RESEND_API_KEY', 're_test_not_a_real_key');
     vi.stubEnv('RESEND_FROM_EMAIL', 'Property Listify <no-reply@propertylistify.example.test>');
@@ -112,6 +125,6 @@ describe('authentication email delivery boundary', () => {
     });
 
     expect(mockForgotPassword).toHaveBeenCalledWith('known@example.test');
-    expect(mockResendVerificationEmail).toHaveBeenCalledWith('known@example.test');
+    expect(mockResendVerificationEmail).toHaveBeenCalledWith('known@example.test', null);
   });
 });

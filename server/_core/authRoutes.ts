@@ -51,6 +51,31 @@ const getPostVerificationPath = (role: string | null | undefined): string => {
   }
 };
 
+/**
+ * Validate a caller-supplied post-verification destination. Mirrors the
+ * client-side safe-next rules: internal absolute paths only, never the auth
+ * surface itself, no protocol-relative or backslash tricks. Anything else
+ * falls back to the canonical role destination.
+ */
+const getSafePostVerificationNext = (value: unknown): string | null => {
+  if (typeof value !== 'string' || value.length === 0 || value.length > 512) return null;
+  if (!value.startsWith('/') || value.startsWith('//')) return null;
+  if (value.includes('\\')) return null;
+  if (Array.from(value).some(character => {
+    const code = character.charCodeAt(0);
+    return code < 0x20 || code === 0x7f;
+  })) {
+    return null;
+  }
+  if (value === '/login' || value.startsWith('/login?') || value.startsWith('/login#')) return null;
+  try {
+    const parsed = new URL(value, 'http://property-listify.local');
+    return parsed.origin === 'http://property-listify.local' ? value : null;
+  } catch {
+    return null;
+  }
+};
+
 const RECOVERY_EMAIL_PENDING_MESSAGE =
   'If an account with that email exists, check your inbox for password reset instructions. If no email arrives, try again later.';
 
@@ -102,7 +127,7 @@ export function registerAuthRoutes(app: Express) {
    */
   app.post('/api/auth/register', async (req: Request, res: Response) => {
     try {
-      const { email, password, name, role, agentProfile, legalAcceptance } = req.body;
+      const { email, password, name, role, agentProfile, legalAcceptance, next } = req.body;
       const normalizedAgentProfile =
         role === 'agent' && agentProfile
           ? {
@@ -156,13 +181,25 @@ export function registerAuthRoutes(app: Express) {
       }
       const requestedRole = REGISTRATION_ALLOWED_ROLES.includes(role) ? role : 'visitor';
 
-      const { verificationEmailSent } = await authService.register(
+      // Fail closed before creating an account when the deployed runtime has
+      // no usable transactional-email configuration: an unverifiable account
+      // would otherwise be stranded (created, but resend/forgot also 503).
+      if (!isTransactionalEmailDeliveryAvailable()) {
+        return res.status(503).json({
+          code: 'EMAIL_UNAVAILABLE',
+          error:
+            'Registration is temporarily unavailable because verification email is not available. Please try again later.',
+        });
+      }
+
+      const { verificationEmailSent, emailDelivery } = await authService.register(
         email,
         password,
         name,
         requestedRole as any,
         normalizedAgentProfile,
         legalAcceptance,
+        getSafePostVerificationNext(next),
       );
 
       // Return success message - user must verify email before logging in
@@ -176,6 +213,7 @@ export function registerAuthRoutes(app: Express) {
       res.status(verificationEmailSent ? 201 : 202).json({
         success: true,
         verificationEmailSent,
+        emailDelivery,
         message: verificationEmailSent
           ? message
           : 'Account created, but we could not send the verification email right now. Please use resend verification before logging in.',
@@ -446,11 +484,7 @@ export function registerAuthRoutes(app: Express) {
       const { token } = req.query;
 
       if (!token || typeof token !== 'string') {
-        return res
-          .status(400)
-          .send(
-            '<h1>Email Verification Failed</h1><p>The verification link is missing a token.</p>',
-          );
+        return res.redirect(`${ENV.appUrl}/login?auth_error=verification_failed`);
       }
 
       const user = await authService.verifyEmail(token);
@@ -468,18 +502,17 @@ export function registerAuthRoutes(app: Express) {
         maxAge: VERIFIED_SESSION_MAX_AGE_MS,
       });
 
-      res.redirect(`${ENV.appUrl}${getPostVerificationPath(user.role)}`);
+      const requestedNext = getSafePostVerificationNext(req.query.next);
+      res.redirect(
+        `${ENV.appUrl}${requestedNext ?? getPostVerificationPath(user.role)}`,
+      );
     } catch (error: any) {
       console.warn('[Auth] Email verification failed', {
         requestId: getRequestId(req),
         code: error?.code || null,
         name: error?.name || null,
       });
-      res
-        .status(400)
-        .send(
-          '<h1>Email Verification Failed</h1><p>The verification link is invalid or has expired.</p>',
-        );
+      res.redirect(`${ENV.appUrl}/login?auth_error=verification_failed`);
     }
   });
 
@@ -490,7 +523,7 @@ export function registerAuthRoutes(app: Express) {
    */
   app.post('/api/auth/resend-verification', async (req: Request, res: Response) => {
     try {
-      const { email } = req.body;
+      const { email, next } = req.body;
 
       if (!email || typeof email !== 'string') {
         return res.status(400).json({ error: 'A valid email is required' });
@@ -504,7 +537,7 @@ export function registerAuthRoutes(app: Express) {
         });
       }
 
-      await authService.resendVerificationEmail(email);
+      await authService.resendVerificationEmail(email, getSafePostVerificationNext(next));
 
       res.json({
         success: true,

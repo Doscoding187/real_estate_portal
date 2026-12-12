@@ -133,7 +133,7 @@ export function CommercialAgentPackageSelection({
 }) {
   const [, setLocation] = useLocation();
   const search = useSearch();
-  const { user, loading } = useAuth({ redirectOnUnauthenticated: true });
+  const { user, loading, logout } = useAuth({ redirectOnUnauthenticated: true });
   const catalog = useCommercialCatalog('agent');
   const [status, setStatus] = useState<AgentOnboardingStatus | null>(null);
   const [statusLoading, setStatusLoading] = useState(true);
@@ -332,7 +332,16 @@ export function CommercialAgentPackageSelection({
           <Button
             variant="ghost"
             className="gap-2 text-slate-600"
-            onClick={() => setLocation('/login')}
+            onClick={() => {
+              void (async () => {
+                try {
+                  await logout();
+                  setLocation('/login');
+                } catch {
+                  toast.error('Secure logout failed. Please retry.');
+                }
+              })();
+            }}
           >
             Exit <LogOut className="h-4 w-4" aria-hidden="true" />
           </Button>
