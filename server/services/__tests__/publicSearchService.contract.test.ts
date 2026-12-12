@@ -804,10 +804,44 @@ describe('publicSearchService Mandate A mixed-inventory paging', () => {
 
   it('zero manual source still returns the unit cards, globally ordered', async () => {
     setupMixedInventory([]);
+    // Units arrive in display order (dearer first); price_asc must fix that.
+    mockSearchDevelopments.mockResolvedValue({
+      items: [{
+        ...mixedDevelopment(),
+        unitTypes: [...mixedDevelopment().unitTypes].reverse(),
+      }],
+      total: 1, page: 0, pageSize: 50, hasMore: false, locationState: 'resolved', unpricedHiddenCount: 0,
+    });
     const result = await mixedSearch({ sortOption: 'price_asc' });
     expect(result.total).toBe(2);
     expect(result.sourceCounts).toEqual({ manual: 0, development: 2 });
     expect(result.cards.map(c => c.id)).toEqual(['1:u700', '1:u800']);
+  });
+
+  it('development-only unit search orders units by price across developments', async () => {
+    mockSearchProperties.mockResolvedValue({ cards: [], total: 0 });
+    mockSearchDevelopments.mockResolvedValue({
+      items: [
+        {
+          ...developmentItem(1),
+          unitTypes: [
+            { id: 'dear', label: 'Dear', bedrooms: 2, bathrooms: 1, priceFrom: 800000, priceTo: 800000, availableUnits: 1, totalUnits: 1, availabilityState: 'available', unitSize: 70 },
+          ],
+        },
+        {
+          ...developmentItem(2),
+          unitTypes: [
+            { id: 'cheap', label: 'Cheap', bedrooms: 2, bathrooms: 1, priceFrom: 700000, priceTo: 700000, availableUnits: 1, totalUnits: 1, availabilityState: 'available', unitSize: 70 },
+          ],
+        },
+      ],
+      total: 2, page: 0, pageSize: 50, hasMore: false, locationState: 'resolved', unpricedHiddenCount: 0,
+    });
+    const result = await publicSearchService.searchInventory({
+      canonicalPlaceId: PLACE_ID, listingType: 'sale', listingSource: 'development',
+      developmentResultShape: 'unit_type', sortOption: 'price_asc', pageSize: 10,
+    });
+    expect(result.cards.map(c => c.id)).toEqual(['2:cheap', '1:dear']);
   });
 
   it('page overflow canonicalizes to the last page with the same membership', async () => {

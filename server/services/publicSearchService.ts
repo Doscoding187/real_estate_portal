@@ -334,8 +334,9 @@ function sortBlendedSources(
   developments: SearchCardResult[],
   sortOption: SearchResultSortOption,
 ): SearchCardResult[] {
-  if (!properties.length) return developments;
-  if (!developments.length) return properties;
+  // Always sort, even for a single source: unit cards inherit development
+  // display order, not unit-price order, so a development-only search still
+  // needs the global key before paging.
   return [
     ...properties.map(value => ({ kind: 'property' as const, value })),
     ...developments.map(value => ({ kind: 'development' as const, value })),
