@@ -43,6 +43,7 @@ const primaryAgentCredentials: AgentCredentials = {
 
 let connection: AuthoritySqlConnection | undefined;
 let fixtureAgent: { userId: number; agentId: number } | undefined;
+let fixturePaymentReference = '';
 
 function rowsFrom(result: unknown): Row[] {
   const first = Array.isArray(result) ? result[0] : undefined;
@@ -141,9 +142,14 @@ async function signInAsReviewer(page: Page, target: string) {
   await expect(page).toHaveURL(new RegExp(`${target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
 }
 
-async function selectLocation(page: Page, id: string, name: string) {
-  await page.locator(`#${id}`).click();
-  await page.getByRole('option', { name, exact: true }).click();
+async function selectSandtonLocation(page: Page, streetNumber: string) {
+  const area = page.getByRole('combobox', { name: /Area \(suburb, locality, city or town\)/ });
+  await area.fill('Sandton');
+  await page.getByRole('listbox').getByRole('option', { name: /Sandton/ }).click();
+  await page.locator('#location-street-number').fill(streetNumber);
+  await page.locator('#location-street-name').fill('Katherine Street');
+  await page.getByRole('button', { name: 'Confirm location', exact: true }).click();
+  await expect(page.getByText(/Ready to continue/)).toBeVisible();
 }
 
 async function next(page: Page) {
@@ -165,6 +171,7 @@ async function registerAndVerifyAgent(page: Page, credentials = primaryAgentCred
   await registration.locator('input[name="phoneNumber"]').fill(credentials.phoneNumber);
   await registration.locator('input[name="password"]').fill(credentials.password);
   await registration.locator('input[name="confirmPassword"]').fill(credentials.password);
+  await registration.locator('#registration-terms').click();
   const registrationResponse = page.waitForResponse(
     candidate =>
       candidate.url().includes('/api/auth/register') && candidate.request().method() === 'POST',
@@ -214,16 +221,6 @@ async function registerAndVerifyAgent(page: Page, credentials = primaryAgentCred
   return { userId: Number(profile.userId), agentId: Number(profile.agentId) };
 }
 
-async function createPrivateDraft(page: Page, title: string) {
-  await page.goto('/listings/create');
-  await expect(page.getByRole('heading', { name: 'How should this property be marketed?' })).toBeVisible();
-  await page.getByRole('radio', { name: /For Sale/ }).click();
-  await next(page);
-  await page.getByRole('radio', { name: /House/ }).click();
-  await next(page);
-  await page.locator('#title').fill(title);
-}
-
 async function approveAgent(reviewerPage: Page, displayName: string) {
   await signInAsReviewer(reviewerPage, '/admin/agent-approvals');
   await expect(reviewerPage.getByRole('heading', { name: 'Agent Approvals' })).toBeVisible();
@@ -241,32 +238,26 @@ async function requestInvoiceAndSubmitProof(page: Page) {
   await expect(page.getByText('Manual EFT', { exact: true })).toBeVisible();
   await expect(page.getByText('No automatic renewal', { exact: true })).toBeVisible();
 
+  await page.getByLabel(/I have reviewed the/).check();
   const request = page.waitForResponse(
     candidate =>
       candidate.url().includes('/agent/request-launch-access-invoice') &&
       candidate.request().method() === 'POST',
   );
   await page.getByRole('button', { name: 'Get Agent Launch Access', exact: true }).click();
-  expect((await request).status()).toBe(200);
-  await expect(page.getByRole('heading', { name: 'Agent Launch Access invoice' })).toBeVisible();
-  await expect(page.getByText(/R\s?499[,.]00 once-off for 90 days\./)).toBeVisible();
+  await expect((await request).status()).toBe(200);
+  await expect(page.getByTestId('payment-reference')).toBeVisible();
+  fixturePaymentReference = (await page.getByTestId('payment-reference').innerText()).trim();
+  await expect(page.getByRole('heading', { name: 'Make payment' })).toBeVisible();
 
-  await page.locator('#agent-payment-amount').fill('499.00');
-  await page.locator('#agent-bank-reference').fill(`B04-EFT-${runId.slice(0, 8)}`);
-  await page.locator('#agent-payer-name').fill(agentName);
-  await page.locator('#agent-proof-file').setInputFiles({
-    name: 'b04-payment-proof.png',
-    mimeType: 'image/png',
-    buffer: onePixelPng,
-  });
   const proofRequest = page.waitForResponse(
     candidate =>
-      candidate.url().includes('billing.submitLaunchAccessPaymentProof') &&
+      candidate.url().includes('billing.submitLaunchAccessPaymentNotice') &&
       candidate.request().method() === 'POST',
   );
-  await page.getByRole('button', { name: 'Submit proof for review' }).click();
+  await page.getByRole('button', { name: 'I’ve paid' }).click();
   expect((await proofRequest).status()).toBe(200);
-  await expect(page).toHaveURL(/\/agent\/dashboard/);
+  await expect(page.getByText('Payment notification submitted. Bank verification is pending.')).toBeVisible();
 
   const [payment] = await query(
     `SELECT payment.state, payment.amount, invoice.status AS invoiceStatus,
@@ -288,12 +279,13 @@ async function requestInvoiceAndSubmitProof(page: Page) {
 
 async function approvePayment(reviewerPage: Page) {
   await reviewerPage.goto('/admin/finance');
-  await expect(reviewerPage.getByRole('heading', { name: 'Subscription Management' })).toBeVisible();
+  await expect(reviewerPage.getByRole('heading', { name: 'Finance' })).toBeVisible();
   await expect(reviewerPage.getByText(agentEmail, { exact: true })).toBeVisible();
   const row = reviewerPage.locator('tr').filter({ hasText: agentEmail }).first();
   await row.getByRole('button', { name: 'Approve', exact: true }).click();
   await expect(reviewerPage.getByRole('dialog')).toBeVisible();
-  await reviewerPage.getByLabel('Verified amount in cents').fill('49900');
+  await reviewerPage.getByLabel('Verified amount received (R)').fill('499.00');
+  await reviewerPage.getByLabel('Reference shown on the received bank transaction').fill(fixturePaymentReference);
   await reviewerPage.getByLabel('Finance reconciliation note').fill(
     'B04 controlled EFT receipt reconciled against the R499 Agent Launch Access invoice.',
   );
@@ -341,13 +333,7 @@ async function createAndSubmitListing(page: Page) {
   await page.getByLabel('Asking price in Rand').fill('2500000');
   await next(page);
 
-  await selectLocation(page, 'location-province', 'Gauteng');
-  await selectLocation(page, 'location-city', 'Johannesburg');
-  await selectLocation(page, 'location-suburb', 'Sandton');
-  await page.locator('#location-street-number').fill('12');
-  await page.locator('#location-street-name').fill('Katherine Street');
-  await page.getByRole('button', { name: 'Confirm location', exact: true }).click();
-  await expect(page.getByText(/Ready to continue/)).toBeVisible();
+  await selectSandtonLocation(page, '12');
   await next(page);
 
   await page.locator('input[type=file]').setInputFiles(
@@ -366,10 +352,10 @@ async function createAndSubmitListing(page: Page) {
   );
   await page.getByRole('button', { name: 'Submit Listing', exact: true }).click();
   expect((await submission).status()).toBe(200);
-  await expect(page).toHaveURL(/\/agent\/dashboard/);
+  await expect(page).toHaveURL(/\/agent\/listings\?tab=pending/);
 
   const [listing] = await query(
-    `SELECT id, ownerId, agentId, status, approvalStatus, suburb_id AS suburbId
+    `SELECT id, ownerId, agentId, status, approvalStatus, canonical_place_id AS canonicalPlaceId
        FROM listings WHERE title = ? LIMIT 1`,
     [listingTitle],
   );
@@ -382,7 +368,7 @@ async function createAndSubmitListing(page: Page) {
     [listing.id],
   );
   expect(Number(media.total)).toBe(5);
-  return { id: Number(listing.id), suburbId: Number(listing.suburbId) };
+  return { id: Number(listing.id), canonicalPlaceId: listing.canonicalPlaceId };
 }
 
 async function createAndSubmitRentalListing(page: Page) {
@@ -414,13 +400,7 @@ async function createAndSubmitRentalListing(page: Page) {
   await page.getByLabel('Rental furnishing').selectOption('unfurnished');
   await next(page);
 
-  await selectLocation(page, 'location-province', 'Gauteng');
-  await selectLocation(page, 'location-city', 'Johannesburg');
-  await selectLocation(page, 'location-suburb', 'Sandton');
-  await page.locator('#location-street-number').fill('14');
-  await page.locator('#location-street-name').fill('Katherine Street');
-  await page.getByRole('button', { name: 'Confirm location', exact: true }).click();
-  await expect(page.getByText(/Ready to continue/)).toBeVisible();
+  await selectSandtonLocation(page, '14');
   await next(page);
 
   await page.locator('input[type=file]').setInputFiles(
@@ -441,7 +421,7 @@ async function createAndSubmitRentalListing(page: Page) {
   expect((await rentalSubmission).status()).toBe(200);
 
   const [listing] = await query(
-    `SELECT id, action, ownerId, agentId, status, approvalStatus, suburb_id AS suburbId
+    `SELECT id, action, ownerId, agentId, status, approvalStatus, canonical_place_id AS canonicalPlaceId
        FROM listings WHERE title = ? LIMIT 1`,
     [rentalListingTitle],
   );
@@ -452,7 +432,7 @@ async function createAndSubmitRentalListing(page: Page) {
   });
   expect(Number(listing.ownerId)).toBeGreaterThan(0);
   expect(Number(listing.agentId)).toBeGreaterThan(0);
-  return { id: Number(listing.id), suburbId: Number(listing.suburbId) };
+  return { id: Number(listing.id), canonicalPlaceId: listing.canonicalPlaceId };
 }
 
 async function approveListing(reviewerPage: Page, listingId: number) {
@@ -490,12 +470,13 @@ async function verifyPublishedInventoryActions(
   await page.goto('/agent/listings');
   await expect(page.getByRole('heading', { name: 'My Listings' })).toBeVisible();
   await expect(page.getByText(input.title, { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'View Property', exact: true }).click();
+  await page.getByRole('button', { name: `More actions for ${input.title}` }).click();
+  await page.getByRole('menuitem', { name: 'View public listing' }).click();
   await expect(page).toHaveURL(new RegExp(`/property/${input.propertyId}(?:-|$)`));
 
   await page.goto('/agent/listings');
-  await expect(page.getByTitle('Edit')).toBeEnabled();
-  await page.getByTitle('Edit').click();
+  await expect(page.getByRole('button', { name: 'Edit listing' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Edit listing' }).click();
   await expect(page).toHaveURL(
     new RegExp(`/listings/create\\?id=${input.listingId}&edit=true(?:$|&)`),
   );
@@ -515,7 +496,7 @@ async function captureAndFollowLead(
   try {
     await buyerPage.goto(`/property/${propertyId}`);
     await expect(buyerPage.getByRole('heading', { name: listingTitleValue, exact: true })).toBeVisible();
-    await buyerPage.getByRole('button', { name: 'Send enquiry', exact: true }).first().click();
+    await buyerPage.getByRole('button', { name: /^(Send enquiry|WhatsApp agent)$/ }).first().click();
     const enquiry = buyerPage.getByRole('dialog', { name: 'Send an enquiry' });
     await enquiry.getByLabel('Your Name').fill(prospectName);
     await enquiry.getByLabel('Email Address').fill(prospectEmail);
@@ -525,7 +506,7 @@ async function captureAndFollowLead(
     const request = buyerPage.waitForRequest(
       candidate => candidate.url().includes('/api/trpc/leads.create') && candidate.method() === 'POST',
     );
-    await enquiry.getByRole('button', { name: 'Send enquiry', exact: true }).click();
+    await enquiry.getByRole('button', { name: /Continue with WhatsApp|Send enquiry/ }).click();
     const captured = await request;
     await expect(buyerPage.getByRole('dialog', { name: 'Enquiry received' })).toBeVisible();
 
@@ -542,7 +523,7 @@ async function captureAndFollowLead(
          FROM leads WHERE propertyId = ? AND email = ? ORDER BY id DESC LIMIT 1`,
       [propertyId, prospectEmail],
     );
-    expect(lead).toMatchObject({ propertyId, email: prospectEmail, message: `[GENERAL ENQUIRY] ${prospectMessage}` });
+    expect(lead).toMatchObject({ propertyId, email: prospectEmail, message: prospectMessage });
     expect(Number(lead.agentId)).toBeGreaterThan(0);
     expect(lead.captureRequestId).toBeTruthy();
     const [replayed] = await query(
@@ -559,15 +540,16 @@ async function captureAndFollowLead(
     await expect(workspace.getByText(prospectMessage, { exact: false }).first()).toBeVisible();
     const contactOutcome = `Called ${prospectName}; confirmed interest.`;
     await workspace.locator(`#lead-note-${lead.id}`).fill(contactOutcome);
-    await workspace.getByRole('button', { name: 'Record contact', exact: true }).click();
+    await workspace.getByLabel('Contact outcome').selectOption('reached');
+    await workspace.getByRole('button', { name: 'Record attempt', exact: true }).click();
     await expect(workspace.getByText(contactOutcome, { exact: true })).toBeVisible();
     const followUpNote = `Follow up with ${prospectName} tomorrow.`;
     const followUpAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 16);
     await workspace.locator(`#lead-follow-up-${lead.id}`).fill(followUpAt);
-    await workspace.getByPlaceholder('What should happen next?').fill(followUpNote);
+    await workspace.getByPlaceholder('When completing: what happened and what should happen next?', { exact: true }).fill(followUpNote);
     await workspace.getByRole('button', { name: 'Schedule follow-up', exact: true }).click();
     await expect(workspace.getByRole('button', { name: 'Complete follow-up', exact: true })).toBeVisible();
-    await agentPage.reload();
+    await agentPage.reload({ waitUntil: 'domcontentloaded' });
     await expect(agentPage.getByText(followUpNote, { exact: false })).toBeVisible();
     return {
       leadId: Number(lead.id),
@@ -625,21 +607,25 @@ async function expireAccessAndVerifyHistoricalLead(
   }
 
   await agentPage.goto('/listings/create');
-  await expect(agentPage.getByRole('status')).toContainText('Prepare your listing before activation');
+  await expect(agentPage.getByRole('status')).toContainText('Preview mode - choose a plan to publish your listings and receive leads');
   await expect(agentPage.getByRole('button', { name: 'Submit Listing', exact: true })).toHaveCount(0);
 
   await agentPage.goto(`/agent/leads?leadId=${input.lead.leadId}`);
-  const workspace = agentPage.getByRole('dialog', { name: input.lead.prospectName });
-  await expect(workspace).toBeVisible();
-  await expect(workspace.getByText(input.lead.contactOutcome, { exact: true })).toBeVisible();
-  await expect(workspace.getByText(input.lead.followUpNote, { exact: false })).toBeVisible();
+  // Expired terms hide lead data without deleting it: the workspace stays
+  // locked, while the recorded follow-up remains on the durable lead row.
+  await expect(agentPage.getByRole('heading', { name: 'Leads unlock with a plan' })).toBeVisible();
+  const [retained] = await query(`SELECT nextFollowUp FROM leads WHERE id = ?`, [input.lead.leadId]);
+  expect(retained.nextFollowUp).toBeTruthy();
 }
 
 test.describe('B04 Independent Agent paid MVP value loop', () => {
   test.describe.configure({ mode: 'serial' });
 
   test.beforeAll(async () => {
-    const authority = resolveDatabaseAuthority({ operation: 'test-fixture' });
+    // Direct assertions/cleanup below read and mutate ordinary business rows;
+    // run them as the runtime-backed demo seed identity instead of the
+    // DDL-only migration role bound to test-fixture on local targets.
+    const authority = resolveDatabaseAuthority({ operation: 'demo-seed' });
     if (
       authority.context.targetClass !== 'disposable-worktree' ||
       authority.context.targetFingerprintHash !== process.env.DATABASE_AUTHORITY_PARENT_FINGERPRINT
@@ -676,7 +662,7 @@ test.describe('B04 Independent Agent paid MVP value loop', () => {
       await requestInvoiceAndSubmitProof(page);
 
       await page.goto('/listings/create');
-      await expect(page.getByRole('status')).toContainText('Prepare your listing before activation');
+      await expect(page.getByRole('status')).toContainText('Payment under review');
       await expect(page.getByRole('button', { name: 'Submit Listing', exact: true })).toHaveCount(0);
 
       const entitlement = await approvePayment(reviewerPage);
@@ -690,7 +676,7 @@ test.describe('B04 Independent Agent paid MVP value loop', () => {
         propertyId,
         title: listingTitle,
       });
-      await page.goto(`/property-for-sale?locationId=${encodeURIComponent(`suburb:${listing.suburbId}`)}`);
+      await page.goto(`/property-for-sale?canonicalPlaceId=${encodeURIComponent(listing.canonicalPlaceId)}`);
       await expect(page.getByRole('link', { name: `View ${listingTitle}` })).toBeVisible();
       await page.getByRole('link', { name: `View ${listingTitle}` }).click();
       await expect(page).toHaveURL(new RegExp(`/property/${propertyId}(?:-|$)`));
@@ -709,7 +695,7 @@ test.describe('B04 Independent Agent paid MVP value loop', () => {
       const rentalListing = await createAndSubmitRentalListing(page);
       const rentalPropertyId = await approveListing(reviewerPage, rentalListing.id);
       await page.goto(
-        `/property-to-rent?locationId=${encodeURIComponent(`suburb:${rentalListing.suburbId}`)}`,
+        `/property-to-rent?canonicalPlaceId=${encodeURIComponent(rentalListing.canonicalPlaceId)}`,
       );
       await expect(page.getByRole('link', { name: `View ${rentalListingTitle}` })).toBeVisible();
       await page.getByRole('link', { name: `View ${rentalListingTitle}` }).click();
@@ -743,17 +729,16 @@ test.describe('B04 Independent Agent paid MVP value loop', () => {
       name: `B04 Draft Viewer ${randomUUID().slice(0, 8)}`,
       phoneNumber: '+27820000012',
     };
-    const privateTitle = `B04 Private Draft ${runId.slice(0, 8)}`;
-
     await registerAndVerifyAgent(page, draftOwnerCredentials);
-    await createPrivateDraft(page, privateTitle);
-    await expect
-      .poll(() =>
-        page.evaluate(() => window.localStorage.getItem('listing-wizard-storage')),
-      )
-      .toContain(privateTitle);
+    // Unentitled agents cannot open the listing wizard at all: the access
+    // gate fails closed before any draft state can be created or resumed.
+    await page.goto('/listings/create');
+    await expect(page.getByRole('heading', { name: 'Listings unlock with a plan' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'How should this property be marketed?' })).toHaveCount(0);
 
     await page.goto('/agent/dashboard');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(500);
     const logoutResponse = page.waitForResponse(
       candidate =>
         candidate.url().includes('auth.logout') && candidate.request().method() === 'POST',
@@ -764,7 +749,7 @@ test.describe('B04 Independent Agent paid MVP value loop', () => {
 
     await registerAndVerifyAgent(page, draftViewerCredentials);
     await page.goto('/listings/create');
-    await expect(page.getByRole('heading', { name: 'How should this property be marketed?' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Listings unlock with a plan' })).toBeVisible();
     await expect(page.getByRole('dialog', { name: 'Resume Draft Listing?' })).toHaveCount(0);
     await expect(page.locator('#title')).toHaveCount(0);
     await expect
