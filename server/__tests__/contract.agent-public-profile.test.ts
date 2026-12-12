@@ -261,6 +261,48 @@ describe('public agent discovery projection', () => {
     ]);
     expect(Array.isArray(agents[0].areasServed)).toBe(true);
   });
+
+  it('excludes agency-member agents when only a personal entitlement is active', async () => {
+    // Custody parity: a current agency member is enquiry-ready only through
+    // the agency entitlement, never a personal subscription.
+    const completeRow = {
+      ...baseAgentRow,
+      profileImage: 'https://example.com/jane.jpg',
+      propertyTypes: JSON.stringify(['House', 'Apartment']),
+    };
+    const entitledSubscriptionRow = {
+      ownerId: 501,
+      status: 'active',
+      currentPeriodEnd: '2099-01-01 00:00:00',
+      graceEndsAt: null,
+      plan: {
+        name: 'agent_launch_access',
+        displayName: 'Agent Launch Access',
+        segment: 'agent',
+        isActive: 1,
+        metadata: {
+          commercial_term_kind: 'paid_launch_access',
+          commercial_product_key: 'agent_launch_access',
+          commercial_term_duration_days: 90,
+          commercial_requires_verified_payment: true,
+          commercial_auto_renews: false,
+        },
+      },
+    };
+    mockGetDb.mockResolvedValue(
+      recordingDb([
+        [completeRow],
+        [{ id: 42, userId: 501 }],
+        [entitledSubscriptionRow],
+        [{ agentId: 42, agencyId: 7, status: 'active', effectiveFrom: null, effectiveTo: null }],
+        [],
+      ]).db,
+    );
+
+    const agents = await createCaller().list();
+
+    expect(agents).toHaveLength(0);
+  });
 });
 
 describe('public agent web presence projection', () => {

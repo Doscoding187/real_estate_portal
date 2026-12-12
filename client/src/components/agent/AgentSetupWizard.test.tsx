@@ -231,7 +231,7 @@ describe('AgentSetupWizard completion', () => {
           displayName: 'Test Agent',
           phone: '+27820000000',
           socialLinks: {},
-          areasServed: [],
+          areasServed: [{ canonicalPlaceId: 'pl-place-01-dee61758ef3bda7cd1a258ad', label: 'Sandton' }],
         },
         entitlements: { profileCompletionScore: 55 },
         onboardingStep: 3,
@@ -242,6 +242,31 @@ describe('AgentSetupWizard completion', () => {
     render(<AgentSetupWizard />);
 
     expect(await screen.findByText(/Step 3 of 5/)).toBeDefined();
+  });
+
+  it('never restores past an incomplete service-areas step', async () => {
+    // Step 1 saved (phone + photo + default focus) reaches server milestone
+    // 3 by score, but service areas (wizard step 2) are still empty: the
+    // cursor must land on step 2, not skip it.
+    profileQueryMock.mockReturnValue({
+      data: {
+        agent: {
+          displayName: 'Test Agent',
+          phone: '+27820000000',
+          profileImage: 'https://example.com/agent.jpg',
+          focus: 'both',
+          socialLinks: {},
+          areasServed: [],
+        },
+        entitlements: { profileCompletionScore: 50 },
+        onboardingStep: 3,
+      },
+      isLoading: false,
+    });
+
+    render(<AgentSetupWizard />);
+
+    expect(await screen.findByText(/Step 2 of 5/)).toBeDefined();
   });
 
   it('warns before skipping with unsaved changes instead of silently advancing', async () => {

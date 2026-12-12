@@ -171,12 +171,25 @@ export function AgentSetupWizard() {
       slug: agent.slug || undefined,
     });
 
-    // Restore the persisted onboarding step once, on first load only.
+    // Restore the persisted onboarding step once, on first load only. The
+    // server step is a completion milestone (score-derived), not a wizard
+    // cursor: never land past the first step whose fields are still
+    // incomplete (e.g. milestone 3 after step 1 must revisit step 2 areas).
     if (!stepRestoredRef.current) {
       stepRestoredRef.current = true;
       const persistedStep = Number(profileQuery.data?.onboardingStep);
       if (Number.isFinite(persistedStep) && persistedStep > 1) {
-        setStep(Math.min(TOTAL_STEPS - 1, Math.max(1, Math.floor(persistedStep))));
+        const firstIncompleteStep =
+          !agent.displayName || !agent.phone
+            ? 1
+            : !(agent.areasServed?.length)
+              ? 2
+              : !(agent.specializations?.length || agent.propertyTypes?.length)
+                ? 3
+                : !agent.bio
+                  ? 4
+                  : TOTAL_STEPS;
+        setStep(Math.min(TOTAL_STEPS - 1, Math.max(1, Math.min(Math.floor(persistedStep), firstIncompleteStep))));
       }
     }
   }, [profileQuery.data]);

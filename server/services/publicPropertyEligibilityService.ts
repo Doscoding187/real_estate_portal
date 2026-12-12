@@ -552,14 +552,17 @@ export async function loadEnquiryEligibleAgentIds(
   );
 
   for (const ref of agentRefs) {
-    if (ref.userId != null && paidUserIds.has(Number(ref.userId))) {
-      eligible.add(ref.agentId);
+    // Custody requires a linked user; without one no enquiry can be delivered.
+    if (ref.userId == null) continue;
+    const membership = membershipsByAgentId.get(ref.agentId);
+    if (membership) {
+      // Current members are enquiry-ready only through their agency's
+      // entitlement — never via a personal subscription (mirrors
+      // isEligibleAgentRecipient in publicLeadCustodyService).
+      if (paidAgencyIds.has(Number(membership.agencyId))) eligible.add(ref.agentId);
       continue;
     }
-    const membership = membershipsByAgentId.get(ref.agentId);
-    if (membership && paidAgencyIds.has(Number(membership.agencyId))) {
-      eligible.add(ref.agentId);
-    }
+    if (paidUserIds.has(Number(ref.userId))) eligible.add(ref.agentId);
   }
   return eligible;
 }
