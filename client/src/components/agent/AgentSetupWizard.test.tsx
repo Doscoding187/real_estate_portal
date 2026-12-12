@@ -223,4 +223,39 @@ describe('AgentSetupWizard completion', () => {
       'Your corrected profile has been saved. It remains rejected until an authorised reviewer reconsiders it.',
     );
   });
+
+  it('restores the persisted onboarding step on first load', async () => {
+    profileQueryMock.mockReturnValue({
+      data: {
+        agent: {
+          displayName: 'Test Agent',
+          phone: '+27820000000',
+          socialLinks: {},
+          areasServed: [],
+        },
+        entitlements: { profileCompletionScore: 55 },
+        onboardingStep: 3,
+      },
+      isLoading: false,
+    });
+
+    render(<AgentSetupWizard />);
+
+    expect(await screen.findByText(/Step 3 of 5/)).toBeDefined();
+  });
+
+  it('warns before skipping with unsaved changes instead of silently advancing', async () => {
+    render(<AgentSetupWizard />);
+
+    fireEvent.change(screen.getByDisplayValue('Test Agent'), {
+      target: { value: 'Changed Agent' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+
+    expect(await screen.findByText(/unsaved changes on this step/i)).toBeDefined();
+    expect(screen.getByText(/Step 1 of 5/)).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Continue without saving' }));
+    expect(await screen.findByText(/Step 2 of 5/)).toBeDefined();
+  });
 });

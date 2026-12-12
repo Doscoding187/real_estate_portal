@@ -1471,9 +1471,20 @@ export const agentRouter = router({
 
     const entitlements = await getAgentEntitlementsForUserId(userId);
 
+    // Persisted + score-derived onboarding step from the canonical onboarding
+    // authority, so the wizard can restore the agent's actual position
+    // instead of restarting at step 1 on every visit.
+    let onboardingStep: number | null = null;
+    try {
+      onboardingStep = (await agentOnboardingService.getOnboardingStatus(userId)).onboardingStep;
+    } catch {
+      onboardingStep = null;
+    }
+
     return {
       agent: toAgentOnboardingResponse(agentRecord || null),
       entitlements,
+      onboardingStep,
     };
   }),
 
