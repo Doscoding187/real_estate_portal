@@ -1,5 +1,22 @@
 # B15 customer-copy inventory and draft — 2026-10-29
 
+> **Clarification (12 Dec 2026):** This October inventory is a historical
+> draft. It was superseded for Terms/Privacy wording by the founder-approved
+> November bundle `property-listify-legal-2026-11-07.1`
+> (`docs/architecture/launch-readiness-and-product-convergence/evidence/legal-v1-20261107/`,
+> approvals `LEGAL-V1-COPY-APPROVAL-20261107-01` and
+> `legal-release-20261107-edward-go`), which establishes the supplier,
+> registration, Information Officer, addresses, support contacts/hours,
+> Launch Access prices/terms, VAT position at approval time, refund
+> principles, and no-guaranteed-outcomes disclosures. Do not treat this
+> file's `[FOUNDER: ...]` placeholders as open decisions where the approved
+> November documents already answer them. Remaining items are factual
+> currency checks at production publication (current VAT status, support
+> mailbox/WhatsApp availability, Ozow-era payment disclosures), not
+> re-drafting. The bundle was installed and verified on a disposable local
+> acceptance database on 2026-12-12; production installation remains a
+> separate governed release act.
+
 **INTERNAL DRAFT — NOT APPROVED OR READY TO PUBLISH.** Terms of Service and Privacy Notice below are drafts for independent lawyer review. Keep paid intake closed until every [FOUNDER: ...] field is resolved, the exact copy is approved, installed in the released legal bundle, and rendered/checked on each customer surface.
 
 This draft uses the accepted B01/B03 facts in docs/architecture/launch-readiness-and-product-convergence/22-b15-founder-legal-payment-review-packet.md and the existing review copy in evidence/b15-founder-approval-candidate-2026-09-27-v0.4.md. It does not add a card gateway, recurring charge, new product, licensing review, or Land offer. Land stays dark behind its existing launch flag.
