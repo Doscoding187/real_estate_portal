@@ -1,4 +1,3 @@
-import { COMMERCIAL_ACTIVATION_STATE } from '../../shared/commercialActivation';
 import { COUNTRY_DISCOVERY_PATH } from '../../shared/countryDiscovery';
 import { isPlaceIndexAllowlistedPath } from '../../shared/placeIndexAllowlist';
 import { placePageDescription, placePageTitle } from '../../shared/placePageSeo';
@@ -336,11 +335,13 @@ function contactPage(): PrerenderPage {
 }
 
 /**
- * The advertise pages set their head with SEOHead in the "preparation" variants that render
- * while COMMERCIAL_ACTIVATION_STATE.enabled is false. They are only prerendered in that state.
+ * The advertise pages set their head with SEOHead in the "preparation" variants.
+ * Prerendered HTML is always the preparation snapshot: live commercial
+ * availability is a runtime server decision (`billing.commercialActivation`),
+ * which a build-time prerender cannot know, and the hydrated client swaps to
+ * the commercial variant when the runtime policy enables it.
  */
 function advertisePages(): PrerenderPage[] {
-  if (COMMERCIAL_ACTIVATION_STATE.enabled) return [];
   const page = (
     path: string,
     title: string,

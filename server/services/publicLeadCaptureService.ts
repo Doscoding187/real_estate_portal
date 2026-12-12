@@ -685,6 +685,92 @@ async function persistAgentLeadNotification(
   });
 }
 
+/**
+ * Agency-only custody (no individual agent recipient) must still alert the
+ * agency: persisted in the capture transaction for every agency admin of the
+ * owning agency, mirroring the agent notification above. Without this the
+ * enquiry was acknowledged as delivered while the agency only learned of it
+ * by polling its dashboard.
+ */
+async function persistAgencyLeadNotification(
+  database: any,
+  input: { agencyId: number; leadId: number; leadName: string; propertyId?: number | null; listingId?: number | null },
+): Promise<void> {
+  const admins = await database
+    .select({ id: users.id })
+    .from(users)
+    .where(and(eq(users.agencyId, input.agencyId), eq(users.role, 'agency_admin')))
+    .limit(100);
+
+  let propertyTitle = 'your listing';
+  if (input.propertyId) {
+    const [property] = await database
+      .select({ title: properties.title })
+      .from(properties)
+      .where(eq(properties.id, input.propertyId))
+      .limit(1);
+    if (property?.title) propertyTitle = property.title;
+  } else if (input.listingId) {
+    const [listing] = await database
+      .select({ title: listings.title })
+      .from(listings)
+      .where(eq(listings.id, input.listingId))
+      .limit(1);
+    if (listing?.title) propertyTitle = listing.title;
+  }
+
+  for (const admin of admins) {
+    await database.insert(notifications).values({
+      userId: admin.id,
+      type: 'lead_assigned',
+      title: `New enquiry from ${input.leadName}`,
+      content: `${input.leadName} enquired about ${propertyTitle}. Respond while the interest is warm.`,
+      data: JSON.stringify({
+        leadId: input.leadId,
+        propertyId: input.propertyId ?? null,
+        listingId: input.listingId ?? null,
+        agencyId: input.agencyId,
+        actionUrl: '/agency/leads',
+      }),
+      isRead: 0,
+    });
+  }
+}
+
+/** Best-effort email alert to the owning agency mailbox for agency-only custody. */
+async function sendAgencyLeadEmail(
+  database: NonNullable<Awaited<ReturnType<typeof getDb>>>,
+  input: {
+    agencyId: number;
+    leadName: string;
+    leadEmail: string;
+    message?: string | null;
+    propertyId?: number | null;
+  },
+): Promise<void> {
+  const [agency] = await database
+    .select({ email: agencies.email, name: agencies.name })
+    .from(agencies)
+    .where(eq(agencies.id, input.agencyId))
+    .limit(1);
+  if (!agency?.email) return;
+  let propertyTitle = 'your listing';
+  if (input.propertyId) {
+    const [property] = await database.select({ title: properties.title }).from(properties)
+      .where(eq(properties.id, input.propertyId)).limit(1);
+    if (property?.title) propertyTitle = property.title;
+  }
+  await EmailService.sendNewLeadNotificationEmail(
+    agency.email,
+    agency.name || 'there',
+    input.leadName,
+    input.leadEmail,
+    propertyTitle,
+    '',
+    input.message || undefined,
+  );
+}
+
 /** Sends the optional email alert after the durable in-app intent commits. */
 async function sendAgentLeadEmail(
   database: NonNullable<Awaited<ReturnType<typeof getDb>>>,
@@ -1728,6 +1814,14 @@ export async function capturePublicLead(
           propertyId: resolved.propertyId ?? null,
           listingId: resolved.listingId ?? null,
         });
+      } else if (resolved.recipientType === 'agency' && resolved.agencyId) {
+        await persistAgencyLeadNotification(tx, {
+          agencyId: resolved.agencyId,
+          leadId: Number(insertResult.insertId),
+          leadName: input.name,
+          propertyId: resolved.propertyId ?? null,
+          listingId: resolved.listingId ?? null,
+        });
       }
       if (resolved.sharedLivingContext?.recipientUserId) {
         await notifySharedLivingLister(tx, {
@@ -1801,7 +1895,15 @@ export async function capturePublicLead(
           message: input.message ?? null,
           propertyId: resolved.propertyId ?? null,
         })
-      : Promise.resolve(),
+      : resolved.recipientType === 'agency' && resolved.agencyId
+        ? sendAgencyLeadEmail(database, {
+            agencyId: resolved.agencyId,
+            leadName: input.name,
+            leadEmail: input.email,
+            message: input.message ?? null,
+            propertyId: resolved.propertyId ?? null,
+          })
+        : Promise.resolve(),
     Promise.resolve(),
   ]);
   optionalSideEffects.forEach((result, index) => {

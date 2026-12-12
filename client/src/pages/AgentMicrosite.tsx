@@ -260,7 +260,9 @@ export default function AgentMicrosite() {
   const shortArea = primaryArea?.name.split(',')[0];
   const roleLabel = ROLE_LABELS[profile.role || ''] || 'Property Practitioner';
   const pageImages = coverImages?.slug === slug ? coverImages : portfolioImages;
+  const enquiryAvailable = profile.acceptingEnquiries !== false;
   const openEnquiryDialog = (surface: 'header' | 'hero' | 'contact' | 'mobile') => {
+    if (!enquiryAvailable) return;
     track(AGENT_PROFILE_EVENTS.contactCta, {
       slug: profile.slug,
       agentId: profile.id,
@@ -337,6 +339,8 @@ export default function AgentMicrosite() {
             <button
               className="as-button as-primary as-header-enquiry"
               onClick={() => openEnquiryDialog('header')}
+              disabled={!enquiryAvailable}
+              title={enquiryAvailable ? undefined : 'This agent is not currently accepting enquiries'}
             >
               Contact agent
             </button>
@@ -428,6 +432,8 @@ export default function AgentMicrosite() {
                       className="as-button as-light-outline"
                       data-testid="send-profile-enquiry"
                       onClick={() => openEnquiryDialog('hero')}
+                      disabled={!enquiryAvailable}
+                      title={enquiryAvailable ? undefined : 'This agent is not currently accepting enquiries'}
                     >
                       <Send size={17} />
                       Send enquiry
@@ -825,7 +831,12 @@ export default function AgentMicrosite() {
         {profile.phone ? (
           call('as-button as-outline')
         ) : (
-          <button className="as-button as-outline" onClick={() => openEnquiryDialog('mobile')}>
+          <button
+            className="as-button as-outline"
+            onClick={() => openEnquiryDialog('mobile')}
+            disabled={!enquiryAvailable}
+            title={enquiryAvailable ? undefined : 'This agent is not currently accepting enquiries'}
+          >
             Send enquiry
           </button>
         )}

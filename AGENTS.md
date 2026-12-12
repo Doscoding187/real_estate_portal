@@ -101,3 +101,33 @@ Agents must not introduce or silently preserve:
 
 An approved exception must be registered, isolated, observable, tested, and
 assigned an expiry or objective removal condition.
+
+## Engineering knowledge synchronization
+
+Each active engineering workstream maintains one living report in
+`docs/engineering/<Workstream>.md` in this repository. The repository copy
+is authoritative; the founder's Obsidian vault is a synchronized visibility
+layer, never an independently edited copy.
+
+Update the workstream report (and re-sync) only after material milestones:
+investigation completion, implementation completion, material verification
+results, significant blockers, pull-request creation/merge, verified
+deployment, or workstream completion. Each report must distinguish unmerged
+implementation, merged functionality, local verification, and production
+deployment, and must record objective, status, branches/commits/PRs,
+verification evidence, limitations, blockers, founder decisions required,
+and next objective. Historical decisions must not override subsequently
+approved decisions.
+
+Synchronize with:
+
+```bash
+scripts/sync-engineering-report.sh <vault-engineering-dir>
+# or set OBSIDIAN_ENGINEERING_DIR and run without arguments
+```
+
+The script copies only `docs/engineering/*.md` and is safe to re-run. Never
+sync source trees, dependencies, credentials, environment files, database
+dumps, or customer records, and never expose these reports through public
+website assets. Reporting must not delay implementation or routine
+verification; keep documentation proportional to risk.

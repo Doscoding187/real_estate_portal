@@ -572,3 +572,66 @@ export async function provisionLocalWorktreeAccountRoles(
     executionAuthority: 'database-identity-provision',
   });
 }
+
+export type LocalWorktreeLegalGrantAlignResult = {
+  targetFingerprintHash: string;
+  ownershipKey: string;
+  planDigest: string;
+  appliedStatements: number;
+  executionAuthority: 'database-identity-provision';
+};
+
+const LEGAL_GRANT_TABLES = ['legal_releases', 'legal_active_release', 'user_legal_acceptances'] as const;
+
+/**
+ * Align an already-provisioned worktree's migration role with the current
+ * reviewed plan for the legal-release installer tables only. Applies the
+ * exact plan statements for those tables through the lifecycle-admin
+ * connection, then re-verifies the migration role's complete grant set
+ * against the current plan. No other role or table is touched.
+ */
+export async function alignLocalWorktreeMigrationLegalGrants(
+  input: LocalWorktreeAccountProvisioningInput,
+): Promise<LocalWorktreeLegalGrantAlignResult> {
+  assertExactAuthorityBinding(input);
+  await assertTargetSchemaExists(input.connection, input.binding.databaseName);
+  await selectAndVerifyTarget(input.connection, input.binding);
+
+  const metadata = listLocalWorktreeCredentialMetadata(input.binding, input.credentialRoot);
+  const credential = metadata.find(
+    item => item.role === 'migration' && item.active && item.credentialVersion === 1,
+  );
+  if (!credential || credential.accountName !== input.plan.accounts.migration) {
+    throw new Error('Local legal grant alignment refused: active verified migration credential is missing.');
+  }
+
+  const statements = expectedGrantStatements(input.plan, 'migration').filter(statement =>
+    LEGAL_GRANT_TABLES.some(table => statement.includes(`.\`${table}\``)),
+  );
+  if (statements.length === 0) {
+    throw new Error('Local legal grant alignment refused: reviewed plan carries no legal-table migration grants.');
+  }
+  await applyGrants(input.connection, statements);
+
+  const password = readCredentialPassword(input.binding, 'migration', input.credentialRoot);
+  const evidence = await input.verifyRole({
+    accountName: credential.accountName,
+    password,
+    role: 'migration',
+  });
+  exactAccountGrantDigest(evidence.grants, input.plan, 'migration');
+  if (
+    evidence.currentUser !== `${credential.accountName}@127.0.0.1` ||
+    evidence.selectedDatabase !== input.binding.databaseName
+  ) {
+    throw new Error('Local legal grant alignment refused: migration login is bound to a different account or database.');
+  }
+
+  return Object.freeze({
+    targetFingerprintHash: input.binding.targetFingerprintHash,
+    ownershipKey: input.binding.ownershipKey,
+    planDigest: input.plan.planDigest,
+    appliedStatements: statements.length,
+    executionAuthority: 'database-identity-provision',
+  });
+}

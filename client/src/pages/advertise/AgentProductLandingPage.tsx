@@ -288,7 +288,7 @@ function CapabilityCard({
       </h3>
       <p className="mt-4 flex-1 text-sm leading-8 text-slate-600">{capability.description}</p>
       <a
-        href={capability.href}
+        href={getAccountAuthHref('register', capability.href, { registerRole: 'agent' })}
         className="mt-6 inline-flex items-center gap-2 text-sm font-bold text-slate-950 underline decoration-slate-300 underline-offset-4 transition group-hover:decoration-slate-950"
       >
         Explore {capability.label.toLowerCase()}

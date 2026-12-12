@@ -411,7 +411,11 @@ export function AgentTopNav() {
           <div className="hidden h-6 w-px bg-slate-200 xl:block" />
 
           <NotificationCenter
-            enabled={workspaceUnlocked}
+            enabled={
+              !onboardingLoading &&
+              !workspaceStatusUnavailable &&
+              isAgentWorkspaceOpen(onboardingStatus)
+            }
             className="h-[34px] w-[34px] rounded-full border border-slate-200 bg-white px-0 text-slate-500 hover:border-[color:color-mix(in_oklab,var(--primary)_24%,white)] hover:bg-white hover:text-[var(--primary)]"
           />
         </div>

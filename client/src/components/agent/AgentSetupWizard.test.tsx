@@ -223,4 +223,64 @@ describe('AgentSetupWizard completion', () => {
       'Your corrected profile has been saved. It remains rejected until an authorised reviewer reconsiders it.',
     );
   });
+
+  it('restores the persisted onboarding step on first load', async () => {
+    profileQueryMock.mockReturnValue({
+      data: {
+        agent: {
+          displayName: 'Test Agent',
+          phone: '+27820000000',
+          socialLinks: {},
+          areasServed: [{ canonicalPlaceId: 'pl-place-01-dee61758ef3bda7cd1a258ad', label: 'Sandton' }],
+        },
+        entitlements: { profileCompletionScore: 55 },
+        onboardingStep: 3,
+      },
+      isLoading: false,
+    });
+
+    render(<AgentSetupWizard />);
+
+    expect(await screen.findByText(/Step 3 of 5/)).toBeDefined();
+  });
+
+  it('never restores past an incomplete service-areas step', async () => {
+    // Step 1 saved (phone + photo + default focus) reaches server milestone
+    // 3 by score, but service areas (wizard step 2) are still empty: the
+    // cursor must land on step 2, not skip it.
+    profileQueryMock.mockReturnValue({
+      data: {
+        agent: {
+          displayName: 'Test Agent',
+          phone: '+27820000000',
+          profileImage: 'https://example.com/agent.jpg',
+          focus: 'both',
+          socialLinks: {},
+          areasServed: [],
+        },
+        entitlements: { profileCompletionScore: 50 },
+        onboardingStep: 3,
+      },
+      isLoading: false,
+    });
+
+    render(<AgentSetupWizard />);
+
+    expect(await screen.findByText(/Step 2 of 5/)).toBeDefined();
+  });
+
+  it('warns before skipping with unsaved changes instead of silently advancing', async () => {
+    render(<AgentSetupWizard />);
+
+    fireEvent.change(screen.getByDisplayValue('Test Agent'), {
+      target: { value: 'Changed Agent' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+
+    expect(await screen.findByText(/unsaved changes on this step/i)).toBeDefined();
+    expect(screen.getByText(/Step 1 of 5/)).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Continue without saving' }));
+    expect(await screen.findByText(/Step 2 of 5/)).toBeDefined();
+  });
 });

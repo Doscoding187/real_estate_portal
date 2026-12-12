@@ -30,7 +30,9 @@ Object.assign(process.env, databaseAuthorityChildEnvironment(authority), {
   FRONTEND_URL: 'http://localhost:5177',
   VITE_API_URL: 'http://localhost:5000',
   RESEND_API_KEY: '',
-  REDIS_URL: '',
+  // Founder Google proof requires a valid Redis URL at startup; pass the
+  // central local Redis through instead of blanking it.
+  REDIS_URL: central?.REDIS_URL ?? '',
   SAVED_SEARCH_SCHEDULER_ENABLED: 'false',
 });
 

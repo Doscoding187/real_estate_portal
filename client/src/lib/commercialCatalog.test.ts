@@ -108,7 +108,7 @@ describe('commercial catalog client formatting', () => {
   it('maps canonical action modes to truthful public actions', () => {
     expect(getCommercialActionPresentation(makeProduct())).toEqual({
       label: 'Start agency onboarding',
-      href: '/agency/onboarding',
+      href: '/login?mode=register&next=%2Fagency%2Fsetup&role=agency_admin',
       disabled: false,
     });
 

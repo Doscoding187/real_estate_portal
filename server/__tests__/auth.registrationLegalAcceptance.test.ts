@@ -24,7 +24,8 @@ describe('registration commit and email boundary', () => {
     mocks.existing.mockResolvedValue(undefined);
     mocks.create.mockResolvedValue({ userId: 42, evidenceId: 'synthetic-evidence' });
     mocks.created.mockResolvedValue({ id: 42, email: 'person@example.invalid', name: 'Person' });
-    mocks.send.mockResolvedValue(undefined);
+    // Test runtime has no mail provider: delivery is the local simulated path.
+    mocks.send.mockResolvedValue({ success: true, messageId: 'dev-mock-id', delivery: 'simulated_local' });
   });
   it.each(['visitor', 'agent', 'agency_admin', 'property_developer', 'service_provider'] as const)(
     'passes %s choice to the canonical transaction before sending mail',
@@ -48,7 +49,7 @@ describe('registration commit and email boundary', () => {
       expect(mocks.create.mock.invocationCallOrder[0]).toBeLessThan(
         mocks.send.mock.invocationCallOrder[0],
       );
-      expect(result).toEqual({ userId: 42, verificationEmailSent: true });
+      expect(result).toEqual({ userId: 42, verificationEmailSent: true, emailDelivery: 'simulated_local' });
     },
   );
   it('sends no email or success when the transaction fails', async () => {
@@ -66,7 +67,7 @@ describe('registration commit and email boundary', () => {
         bundleId: 'synthetic-1',
         termsAccepted: true,
       }),
-    ).resolves.toEqual({ userId: 42, verificationEmailSent: false });
+    ).resolves.toEqual({ userId: 42, verificationEmailSent: false, emailDelivery: 'failed' });
     expect(mocks.create).toHaveBeenCalledOnce();
   });
 });

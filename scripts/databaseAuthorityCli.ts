@@ -65,7 +65,7 @@ import {
 } from '../server/_core/databaseAuthority/lifecycle';
 import { buildLocalWorktreeAccountPlan, buildLocalWorktreeAccountDisposalPlan } from '../server/_core/databaseAuthority/localWorktreeAccountPlan';
 import { inspectLocalWorktreeAccountInventory } from '../server/_core/databaseAuthority/localWorktreeAccountInventory';
-import { provisionLocalWorktreeAccountRoles, type LocalWorktreeAccountProvisioningPhase } from '../server/_core/databaseAuthority/localWorktreeAccountProvisioning';
+import { alignLocalWorktreeMigrationLegalGrants, provisionLocalWorktreeAccountRoles, type LocalWorktreeAccountProvisioningPhase } from '../server/_core/databaseAuthority/localWorktreeAccountProvisioning';
 import { assessRuntimeDatabaseReadiness } from '../server/_core/databaseAuthority/readiness';
 import {
   prepareCanonicalPlaces,
@@ -165,6 +165,7 @@ type Command =
   | 'identity:inventory'
   | 'identity:disposal-plan'
   | 'identity:provision'
+  | 'identity:grant-align'
   | 'migration:plan'
   | 'migration:apply'
   | 'places:prepare'
@@ -597,6 +598,41 @@ async function run(command: Command): Promise<void> {
         plan,
         approvedPlanDigest,
         phase,
+        root: process.cwd(),
+        verifyRole: ({ accountName, password }) => verifyLocalProvisionedRoleConnection({
+          authority,
+          decision,
+          binding: target,
+          accountName,
+          password,
+        }),
+      });
+      print(result);
+    } finally {
+      await connection.end();
+    }
+    return;
+  }
+
+  if (command === 'identity:grant-align') {
+    if (option('credential') !== 'lifecycle-admin') {
+      throw new Error('Local legal grant alignment requires the explicit --credential=lifecycle-admin selection.');
+    }
+    const approvedPlanDigest = requiredOption('plan-digest');
+    const authority = authorityFor('database-identity-provision', 'lifecycle-admin');
+    const decision = authorizationFor(authority, option('ack'));
+    const { identity, target, plan } = localWorktreeAccountPlan(authority);
+    const connection = await createLocalLifecycleAdminConnection(authority, decision);
+    try {
+      const result = await alignLocalWorktreeMigrationLegalGrants({
+        authority,
+        decision,
+        connection,
+        identity,
+        binding: target,
+        plan,
+        approvedPlanDigest,
+        phase: 'post-migration',
         root: process.cwd(),
         verifyRole: ({ accountName, password }) => verifyLocalProvisionedRoleConnection({
           authority,
@@ -1049,7 +1085,14 @@ async function run(command: Command): Promise<void> {
     command === 'ple-reviewer:verify'
   ) {
     const isPrepare = command.endsWith(':prepare');
-    const operation = isPrepare ? 'test-fixture' : 'verification';
+    const isReviewerCommand = command.startsWith('ple-reviewer:');
+    // The reviewer fixture writes ordinary user/agent rows; prepare it as
+    // the runtime-backed demo seed instead of the DDL-only migration role.
+    const operation = isPrepare
+      ? isReviewerCommand
+        ? 'demo-seed'
+        : 'test-fixture'
+      : 'verification';
     const authority = authorityFor(operation, isPrepare ? 'local-owner' : undefined);
     const decision = authorizationFor(authority);
     const connection = await createAuthoritySqlConnection(authority, decision);
@@ -1214,6 +1257,7 @@ const commands = new Set<Command>([
   'identity:inventory',
   'identity:disposal-plan',
   'identity:provision',
+  'identity:grant-align',
   'migration:plan',
   'migration:apply',
   'release:plan',

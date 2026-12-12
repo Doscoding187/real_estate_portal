@@ -362,7 +362,7 @@ export async function preparePleReviewerFixture(input: {
   decision: AuthorizedDatabaseOperation;
   connection: AuthoritySqlConnection;
 }): Promise<PleReviewerFixtureEvidence> {
-  assertOperation(input.decision, ['test-fixture']);
+  assertOperation(input.decision, ['test-fixture', 'demo-seed']);
   assertPleReviewerTarget(input.authority);
   const base = evidenceBase(input.authority);
   const manifest = await requireAcceptedMigrationHead({

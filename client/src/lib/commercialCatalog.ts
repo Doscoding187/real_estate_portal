@@ -1,4 +1,5 @@
 import type { CommercialProduct } from '@/hooks/useCommercialCatalog';
+import { getAccountAuthHref } from '@/lib/publicNavigation';
 
 export type CommercialPricePresentation = {
   label: string;
@@ -109,6 +110,26 @@ export function getCommercialPresentationLimits(
 }
 
 /**
+ * Registration entry for a commercial audience. Public assisted actions must
+ * land on account creation (with the intended post-verification destination),
+ * never on a protected workspace or a legacy role dead-end.
+ */
+function getAudienceRegistrationHref(product: CommercialProduct): string {
+  switch (product.audience) {
+    case 'agent':
+      return getAccountAuthHref('register', '/agent/setup', { registerRole: 'agent' });
+    case 'agency':
+      return getAccountAuthHref('register', '/agency/setup', { registerRole: 'agency_admin' });
+    case 'developer':
+      return getAccountAuthHref('register', '/developer/setup', {
+        registerRole: 'property_developer',
+      });
+    default:
+      return getAccountAuthHref('register', undefined);
+  }
+}
+
+/**
  * Translate a server action into a truthful public CTA. Procedure targets are
  * intentionally not rendered as URLs; the public page uses the established
  * assisted route when the catalog says invoice or manual-EFT activation.
@@ -122,7 +143,7 @@ export function getCommercialActionPresentation(
     case 'manual_eft':
       return {
         label: product.audience === 'agency' ? 'Start agency onboarding' : 'Start setup',
-        href: product.audience === 'agency' ? '/agency/onboarding' : '/role-selection',
+        href: getAudienceRegistrationHref(product),
         disabled: false,
       };
     case 'request_invoice':
@@ -139,7 +160,7 @@ export function getCommercialActionPresentation(
     case 'contact_sales':
       return { label: 'Contact sales', href: routeTarget || '/contact', disabled: false };
     case 'trial':
-      return { label: 'Start free trial', href: routeTarget || '/role-selection', disabled: false };
+      return { label: 'Start free trial', href: getAudienceRegistrationHref(product), disabled: false };
     case 'unavailable':
     default:
       return { label: 'Currently unavailable', href: null, disabled: true };

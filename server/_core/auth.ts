@@ -264,7 +264,10 @@ export class AuthService {
   /**
    * Register a new user with email and password
    */
-  async resendVerificationEmail(email: string): Promise<{ sent: boolean }> {
+  async resendVerificationEmail(
+    email: string,
+    postVerificationNext?: string | null,
+  ): Promise<{ sent: boolean }> {
     const user = await db.getUserByEmail(email);
     if (!user || isFounderGoogleAccount(user) || user.emailVerified || !user.email) {
       return { sent: false };
@@ -281,6 +284,7 @@ export class AuthService {
       to: user.email,
       verificationToken,
       name: user.name || undefined,
+      nextPath: postVerificationNext,
     });
 
     return { sent: true };
@@ -308,7 +312,12 @@ export class AuthService {
       specializations?: string[];
     },
     legalAcceptance?: unknown,
-  ): Promise<{ userId: number; verificationEmailSent: boolean }> {
+    postVerificationNext?: string | null,
+  ): Promise<{
+    userId: number;
+    verificationEmailSent: boolean;
+    emailDelivery: 'sent' | 'simulated_local' | 'failed';
+  }> {
     if (isReservedFounderGoogleEmail(email)) {
       throw new Error('User with this email already exists or uses its original login method.');
     }
@@ -359,14 +368,17 @@ export class AuthService {
 
     // Send verification email
     let verificationEmailSent = false;
+    let emailDelivery: 'sent' | 'simulated_local' | 'failed' = 'failed';
     try {
-      await sendVerificationEmail({
+      const delivery = await sendVerificationEmail({
         to: user.email!,
         verificationToken: emailVerificationToken,
         name: user.name || undefined,
+        nextPath: postVerificationNext,
       });
       console.log('[Auth] Verification email sent successfully');
       verificationEmailSent = true;
+      emailDelivery = delivery?.delivery ?? 'sent';
     } catch (emailError) {
       console.error('[Auth] Failed to send verification email', {
         code: (emailError as any)?.code || null,
@@ -374,7 +386,7 @@ export class AuthService {
       });
     }
 
-    return { userId, verificationEmailSent };
+    return { userId, verificationEmailSent, emailDelivery };
   }
 
   /**

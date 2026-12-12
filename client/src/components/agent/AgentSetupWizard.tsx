@@ -60,6 +60,9 @@ export function AgentSetupWizard() {
   const searchParams = useMemo(() => new URLSearchParams(search), [search]);
   const profileImageInputRef = useRef<HTMLInputElement>(null);
   const [step, setStep] = useState(1);
+  const [showSkipConfirm, setShowSkipConfirm] = useState(false);
+  const stepRestoredRef = useRef(false);
+  const baselinePayloadRef = useRef<string | null>(null);
   const [isUploadingProfileImage, setIsUploadingProfileImage] = useState(false);
   const [profileImagePreviewUrl, setProfileImagePreviewUrl] = useState('');
   const [selectedProfileImageName, setSelectedProfileImageName] = useState('');
@@ -142,6 +145,53 @@ export function AgentSetupWizard() {
       slug: agent.slug || prev.slug,
     }));
     setSelectedCoverageAreas(agent.areasServed || []);
+
+    // Baseline for dirty tracking: the payload equivalent of the persisted
+    // profile values just loaded.
+    baselinePayloadRef.current = JSON.stringify({
+      displayName: agent.displayName || '',
+      phone: agent.phone || '',
+      whatsapp: agent.whatsapp || undefined,
+      profileImage: agent.profileImage || undefined,
+      areasServed: (agent.areasServed || []).map(area => area.canonicalPlaceId),
+      focus: agent.focus || 'both',
+      specializations: agent.specializations || [],
+      propertyTypes: agent.propertyTypes || [],
+      bio: agent.bio || undefined,
+      licenseNumber: agent.licenseNumber || undefined,
+      yearsExperience: agent.yearsExperience || 0,
+      languages: agent.languages || [],
+      socialLinks: {
+        website: agent.socialLinks?.website || '',
+        facebook: agent.socialLinks?.facebook || '',
+        instagram: agent.socialLinks?.instagram || '',
+        linkedin: agent.socialLinks?.linkedin || '',
+        twitter: agent.socialLinks?.twitter || '',
+      },
+      slug: agent.slug || undefined,
+    });
+
+    // Restore the persisted onboarding step once, on first load only. The
+    // server step is a completion milestone (score-derived), not a wizard
+    // cursor: never land past the first step whose fields are still
+    // incomplete (e.g. milestone 3 after step 1 must revisit step 2 areas).
+    if (!stepRestoredRef.current) {
+      stepRestoredRef.current = true;
+      const persistedStep = Number(profileQuery.data?.onboardingStep);
+      if (Number.isFinite(persistedStep) && persistedStep > 1) {
+        const firstIncompleteStep =
+          !agent.displayName || !agent.phone
+            ? 1
+            : !(agent.areasServed?.length)
+              ? 2
+              : !(agent.specializations?.length || agent.propertyTypes?.length)
+                ? 3
+                : !agent.bio
+                  ? 4
+                  : TOTAL_STEPS;
+        setStep(Math.min(TOTAL_STEPS - 1, Math.max(1, Math.min(Math.floor(persistedStep), firstIncompleteStep))));
+      }
+    }
   }, [profileQuery.data]);
 
   useEffect(() => {
@@ -186,6 +236,31 @@ export function AgentSetupWizard() {
     },
     slug: formData.slug.trim() || undefined,
   });
+
+  const isDirty =
+    baselinePayloadRef.current !== null &&
+    JSON.stringify(buildPayload()) !== baselinePayloadRef.current;
+  const isDirtyRef = useRef(false);
+  isDirtyRef.current = isDirty;
+
+  useEffect(() => {
+    const warnBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (!isDirtyRef.current) return;
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warnBeforeUnload);
+    return () => window.removeEventListener('beforeunload', warnBeforeUnload);
+  }, []);
+
+  const handleSkip = () => {
+    if (isDirty && !showSkipConfirm) {
+      setShowSkipConfirm(true);
+      return;
+    }
+    setShowSkipConfirm(false);
+    setStep(prev => Math.min(TOTAL_STEPS, prev + 1));
+  };
 
   const addCoverageArea = (location: LocationOption) => {
     const nextArea = coverageAreaFromLocation(location);
@@ -280,13 +355,18 @@ export function AgentSetupWizard() {
   };
 
   const handleSaveStep = async (nextStep?: number) => {
-    await saveProfileMutation.mutateAsync(buildPayload());
+    const payload = buildPayload();
+    await saveProfileMutation.mutateAsync(payload);
+    baselinePayloadRef.current = JSON.stringify(payload);
+    setShowSkipConfirm(false);
     markPlanPromptTrigger();
     if (nextStep) setStep(nextStep);
   };
 
   const handleCompleteSetup = async () => {
-    await saveProfileMutation.mutateAsync(buildPayload());
+    const payload = buildPayload();
+    await saveProfileMutation.mutateAsync(payload);
+    baselinePayloadRef.current = JSON.stringify(payload);
     markPlanPromptTrigger();
     if (awaitingReconsideration) {
       toast.success(
@@ -675,6 +755,30 @@ export function AgentSetupWizard() {
             </div>
           )}
 
+          {showSkipConfirm ? (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950"
+            >
+              <p>
+                You have unsaved changes on this step. Save before continuing, or continue without
+                saving — unsaved entries stay in this session only if you save before leaving.
+              </p>
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() => void handleSaveStep(step + 1)}
+                  disabled={!canContinue || saveProfileMutation.isPending}
+                >
+                  Save &amp; Continue
+                </Button>
+                <Button variant="ghost" onClick={handleSkip}>
+                  Continue without saving
+                </Button>
+              </div>
+            </div>
+          ) : null}
+
           <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
             <div className="flex gap-2">
               {step > 1 && (
@@ -684,10 +788,7 @@ export function AgentSetupWizard() {
                 </Button>
               )}
               {step < TOTAL_STEPS && (
-                <Button
-                  variant="ghost"
-                  onClick={() => setStep(prev => Math.min(TOTAL_STEPS, prev + 1))}
-                >
+                <Button variant="ghost" onClick={handleSkip}>
                   Skip
                 </Button>
               )}

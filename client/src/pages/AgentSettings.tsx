@@ -272,16 +272,13 @@ export default function AgentSettings() {
           ) : (
             <Tabs value={activeTab} onValueChange={setActiveTab}>
               <TabsList
-                className={cn(agentPageStyles.tabsList, 'mb-6 grid w-full max-w-md grid-cols-3')}
+                className={cn(agentPageStyles.tabsList, 'mb-6 grid w-full max-w-md grid-cols-2')}
               >
                 <TabsTrigger value="profile" className={agentPageStyles.tabTrigger}>
                   Profile
                 </TabsTrigger>
                 <TabsTrigger value="billing" className={agentPageStyles.tabTrigger}>
                   Billing
-                </TabsTrigger>
-                <TabsTrigger value="integrations" className={agentPageStyles.tabTrigger}>
-                  Integrations
                 </TabsTrigger>
               </TabsList>
 

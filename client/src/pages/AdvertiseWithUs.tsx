@@ -60,7 +60,7 @@ import { LiveDemandSection } from '@/components/advertise/LiveDemandSection';
 import { HeroSection } from '@/components/advertise/HeroSection';
 import { toAbsoluteUrl } from '@/lib/seo/structuredData';
 import { RoleWorkspaceHeroPreview } from './advertise/RoleWorkspaceHeroPreview';
-import { COMMERCIAL_ACTIVATION_STATE } from '@shared/commercialActivation';
+import { useCommercialProductAvailability } from '@/hooks/useCommercialProductAvailability';
 
 const PREPARATION_PATHS = [
   {
@@ -287,8 +287,8 @@ function PreparationAdvertiseWithUs() {
               </h1>
               <p className="mt-6 max-w-2xl text-lg leading-8 text-slate-300 md:text-xl">
                 Agents can set up a profile and prepare listings today. Agency and developer
-                accounts open soon, and you can read the details and get in touch now. Nothing is
-                public until publishing opens.
+                accounts can register and prepare their workspaces too. Nothing is public until
+                publishing opens.
               </p>
             </div>
             <div className="rounded-[28px] border border-white/15 bg-white/10 p-6 shadow-[0_28px_80px_rgba(15,23,42,0.24)] backdrop-blur sm:p-8">
@@ -375,8 +375,9 @@ function PreparationAdvertiseWithUs() {
 
 export default function AdvertiseWithUs() {
   useAdvertiseAnalytics();
+  const availability = useCommercialProductAvailability('agent_launch_access');
 
-  return COMMERCIAL_ACTIVATION_STATE.enabled ? (
+  return availability.isAvailable ? (
     <CommercialAdvertiseWithUs />
   ) : (
     <PreparationAdvertiseWithUs />

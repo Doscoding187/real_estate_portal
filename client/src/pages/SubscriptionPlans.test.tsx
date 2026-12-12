@@ -21,6 +21,42 @@ vi.mock('@/layouts/HomeLayout', () => ({
   HomeLayout: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
 
+const { commercialActivationMock } = vi.hoisted(() => ({
+  commercialActivationMock: vi.fn(),
+}));
+
+vi.mock('@/lib/trpc', () => ({
+  trpc: {
+    billing: {
+      commercialActivation: {
+        useQuery: (...args: unknown[]) => commercialActivationMock(...args),
+      },
+    },
+  },
+}));
+
+function mockPreparationActivation() {
+commercialActivationMock.mockReturnValue({
+  data: {
+    mode: 'preparation_only',
+    enabled: false,
+    enabledProductKeys: [],
+    productAvailability: {
+      agent_launch_access: false,
+      agency_launch_access: false,
+      developer_launch_access: false,
+    },
+    locationBillboardEnabled: false,
+    salesPaused: false,
+    message: 'Commercial activation is not available yet.',
+  },
+  isError: false,
+  refetch: vi.fn(),
+});
+}
+
+
+
 import SubscriptionPlans, { CommercialSubscriptionPlans } from './SubscriptionPlans';
 
 const agentLaunchAccess = {
@@ -67,6 +103,7 @@ const agentLaunchAccess = {
 describe('SubscriptionPlans preparation-only onboarding', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockPreparationActivation();
     catalogMock.mockReturnValue({
       data: { products: [agentLaunchAccess] },
       isLoading: false,

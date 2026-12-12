@@ -1,5 +1,41 @@
 import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { commercialActivationMock } = vi.hoisted(() => ({
+  commercialActivationMock: vi.fn(),
+}));
+
+vi.mock('@/lib/trpc', () => ({
+  trpc: {
+    billing: {
+      commercialActivation: {
+        useQuery: (...args: unknown[]) => commercialActivationMock(...args),
+      },
+    },
+  },
+}));
+
+function mockPreparationActivation() {
+commercialActivationMock.mockReturnValue({
+  data: {
+    mode: 'preparation_only',
+    enabled: false,
+    enabledProductKeys: [],
+    productAvailability: {
+      agent_launch_access: false,
+      agency_launch_access: false,
+      developer_launch_access: false,
+    },
+    locationBillboardEnabled: false,
+    salesPaused: false,
+    message: 'Commercial activation is not available yet.',
+  },
+  isError: false,
+  refetch: vi.fn(),
+});
+}
+
+
 
 import AdvertiseWithUs from './AdvertiseWithUs';
 
@@ -30,6 +66,10 @@ vi.mock('@/components/advertise/VisualPathCard', () => ({
 }));
 
 import { useCommercialCatalog } from '@/hooks/useCommercialCatalog';
+
+beforeEach(() => {
+  mockPreparationActivation();
+});
 
 afterEach(() => {
   cleanup();

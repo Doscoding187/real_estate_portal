@@ -103,6 +103,7 @@ export default function PlanEditor() {
       toast.success('Plan status updated');
       refetch();
     },
+    onError: err => toast.error(err.message),
   });
 
   // Handlers

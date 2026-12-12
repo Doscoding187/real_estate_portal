@@ -14,7 +14,14 @@ import { useCommercialCatalog } from '@/hooks/useCommercialCatalog';
 import type { CommercialAudience } from '@/hooks/useCommercialCatalog';
 import { Building2, Check, Crown, Loader2, Rocket, User, Zap } from 'lucide-react';
 import { CommercialActivationNotice } from '@/components/commercial/CommercialActivationNotice';
-import { COMMERCIAL_ACTIVATION_STATE } from '@shared/commercialActivation';
+import { useCommercialActivationAvailability, useCommercialProductAvailability } from '@/hooks/useCommercialProductAvailability';
+import type { PaidMvpLaunchAccessProductKey } from '@shared/commercialActivation';
+
+const AUDIENCE_PRODUCT_KEYS: Partial<Record<CommercialAudience, PaidMvpLaunchAccessProductKey>> = {
+  agent: 'agent_launch_access',
+  agency: 'agency_launch_access',
+  developer: 'developer_launch_access',
+};
 
 const visibleAudiences: CommercialAudience[] = ['agent', 'agency', 'developer'];
 
@@ -66,6 +73,7 @@ function formatLimitValue(value: unknown) {
 export function CommercialSubscriptionPlans() {
   const [, setLocation] = useLocation();
   const [selectedAudience, setSelectedAudience] = useState<CommercialAudience>('agent');
+  const activation = useCommercialActivationAvailability();
   const catalog = useCommercialCatalog();
   const products = useMemo(
     () => (catalog.data?.products || []).filter(product => product.audience === selectedAudience),
@@ -203,7 +211,12 @@ export function CommercialSubscriptionPlans() {
                         disabled={action.disabled}
                         onClick={() => action.href && setLocation(action.href)}
                       >
-                        {COMMERCIAL_ACTIVATION_STATE.enabled ? action.label : 'Prepare workspace'}
+                        {(() => {
+                          const productKey = AUDIENCE_PRODUCT_KEYS[product.audience];
+                          return productKey && activation.isProductAvailable(productKey)
+                            ? action.label
+                            : 'Prepare workspace';
+                        })()}
                       </Button>
                     </Card>
                   );
@@ -257,7 +270,9 @@ function PreparationSubscriptionPlans() {
 }
 
 export default function SubscriptionPlans() {
-  return COMMERCIAL_ACTIVATION_STATE.enabled ? (
+  const availability = useCommercialProductAvailability('agent_launch_access');
+
+  return availability.isAvailable ? (
     <CommercialSubscriptionPlans />
   ) : (
     <PreparationSubscriptionPlans />

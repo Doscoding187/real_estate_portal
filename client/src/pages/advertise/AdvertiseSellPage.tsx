@@ -9,7 +9,7 @@ import {
 import { VisualPathCard } from '@/components/advertise/VisualPathCard';
 import { SEOHead } from '@/components/advertise/SEOHead';
 import { Link } from 'wouter';
-import { COMMERCIAL_ACTIVATION_STATE } from '@shared/commercialActivation';
+import { useCommercialProductAvailability } from '@/hooks/useCommercialProductAvailability';
 
 export function CommercialAdvertiseSellPage() {
   return (
@@ -153,7 +153,9 @@ function PreparationAdvertiseSellPage() {
 }
 
 export default function AdvertiseSellPage() {
-  return COMMERCIAL_ACTIVATION_STATE.enabled ? (
+  const availability = useCommercialProductAvailability('agent_launch_access');
+
+  return availability.isAvailable ? (
     <CommercialAdvertiseSellPage />
   ) : (
     <PreparationAdvertiseSellPage />

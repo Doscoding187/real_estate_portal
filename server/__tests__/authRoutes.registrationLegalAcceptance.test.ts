@@ -60,6 +60,7 @@ describe('registration legal HTTP boundary', () => {
       'visitor',
       undefined,
       choice,
+      null,
     );
   });
   it.each([

@@ -31,6 +31,20 @@ const PLACE_SEED_TABLES = [
   'place_evidence',
   'place_external_mapping',
 ] as const;
+// The named legal-release installer applies as the migration identity: it
+// reads the physical legal schema, inserts the immutable release copy, and
+// switches the registration pointer. Source analysis of DDL migrations
+// grants none of that DML (the tables are created once, then only written
+// by the installer), so the installer-scoped privileges are declared here.
+// UPDATE on legal_releases exists only for the installer's locking reads
+// (SELECT ... FOR UPDATE); immutability is enforced by the installer's
+// same-row collision guard, and the app runtime stays SELECT-only.
+// user_legal_acceptances stays read-only for the migration identity.
+const LEGAL_MIGRATION_GRANT_TABLES = [
+  { table: 'legal_releases', privileges: ['SELECT', 'INSERT', 'UPDATE'] },
+  { table: 'legal_active_release', privileges: ['SELECT', 'INSERT', 'UPDATE'] },
+  { table: 'user_legal_acceptances', privileges: ['SELECT'] },
+] as const;
 const GRANT_SOURCE_FILES = [
   'server/_core/databaseAuthority/isolatedCiCredentials.ts',
   'server/_core/databaseAuthority/runtimeGrant0197Plan.ts',
@@ -411,6 +425,11 @@ function analyzeMigrations(root: string) {
     privileges.add('INSERT');
     privileges.add('UPDATE');
     privileges.add('SELECT');
+    tablePrivileges.set(table, privileges);
+  }
+  for (const { table, privileges: legalPrivileges } of LEGAL_MIGRATION_GRANT_TABLES) {
+    const privileges = tablePrivileges.get(table) ?? new Set<string>();
+    for (const privilege of legalPrivileges) privileges.add(privilege);
     tablePrivileges.set(table, privileges);
   }
   const grantSourceDigests = Object.freeze(Object.fromEntries(GRANT_SOURCE_FILES.map(path => [

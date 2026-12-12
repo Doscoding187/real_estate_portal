@@ -75,13 +75,16 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe('AgentTopNav access handoff', () => {
-  it('does not pretend that locked workspace records are searchable or notify-ready', () => {
+  it('does not pretend that locked workspace records are searchable, but keeps account notifications available', () => {
     render(<AgentTopNav />);
 
     const search = screen.getByRole('textbox', { name: 'Search your agent workspace' });
     expect(search).toBeDisabled();
     expect(search).toHaveAttribute('placeholder', 'Continue preparation to search your workspace');
-    expect(screen.getByTestId('notification-center')).toHaveAttribute('data-enabled', 'false');
+    // Account notifications (approval, payment review, activation) must reach
+    // agents before commercial activation; only lead content stays gated
+    // server-side. Workspace record search remains locked.
+    expect(screen.getByTestId('notification-center')).toHaveAttribute('data-enabled', 'true');
     expect(getListingsQueryMock).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ enabled: false }),
