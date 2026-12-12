@@ -294,6 +294,22 @@ describe('publicSearchService canonical Place contract', () => {
     });
   });
 
+  it('threads maxBathrooms to the manual source filter (rent regression)', async () => {
+    await publicSearchService.searchInventory({
+      listingType: 'rent',
+      listingSource: 'manual',
+      minBathrooms: 1,
+      maxBathrooms: 2,
+    });
+    expect(mockSearchProperties).toHaveBeenCalledWith(
+      expect.objectContaining({ minBathrooms: 1, maxBathrooms: 2 }),
+      expect.anything(),
+      expect.anything(),
+      expect.anything(),
+      expect.anything(),
+    );
+  });
+
   it('sends trending to the manual source and date_desc to the development source', async () => {
     await publicSearchService.searchInventory({
       canonicalPlaceId: PLACE_ID,

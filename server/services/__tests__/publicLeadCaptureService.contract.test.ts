@@ -121,7 +121,7 @@ function makeFakeDatabase(options: FakeDatabaseOptions = {}) {
         const query: any = {
           from: vi.fn(() => query),
           where: vi.fn(() => query),
-          limit: vi.fn(async () => []),
+          limit: vi.fn(async () => selectResults.shift() || []),
         };
         return query;
       }),
@@ -911,6 +911,57 @@ describe('publicLeadCaptureService contract', () => {
         agentId: null,
         agencyId: 44,
       }),
+    );
+  });
+
+  it('notifies agency admins in-app when an agency-only enquiry is captured', async () => {
+    mockResolvePublicPropertyEligibility.mockResolvedValueOnce({
+      publicAuthority: 'public_property_eligibility',
+      property: { id: 502, developmentId: null, cataloguePublisherId: null },
+      custody: {
+        supplyOrigin: 'customer_managed',
+        leadCustody: 'verified_customer_recipient',
+        recipientType: 'agency',
+        recipientId: 44,
+        agentId: null,
+        agencyId: 44,
+        developerId: null,
+        leadDeliveryMethod: 'crm_export',
+        brandLeadStatus: null,
+        reason: null,
+      },
+    });
+    const database = makeFakeDatabase({
+      selectResults: [
+        [],
+        // Agency-admin resolution inside the capture transaction, then the
+        // property-title lookup for the notification copy.
+        [{ id: 77 }, { id: 78 }],
+        [{ title: 'Agency House' }],
+      ],
+      insertId: 902,
+    });
+    mockGetDb.mockResolvedValue(database);
+
+    const result = await capturePublicLead(
+      baseInput({
+        propertyId: 502,
+        source: 'property_detail',
+        sourceSurface: 'property_detail_contact_modal',
+        leadSource: 'property_detail',
+      }),
+    );
+
+    expect(result).toMatchObject({ success: true, leadId: 902, recipientType: 'agency' });
+    expect(database.insertValues).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 77,
+        type: 'lead_assigned',
+        data: expect.stringContaining('"agencyId":44'),
+      }),
+    );
+    expect(database.insertValues).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 78, type: 'lead_assigned' }),
     );
   });
 

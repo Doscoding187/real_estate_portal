@@ -162,6 +162,7 @@ function buildPublicFilters(
     minBedrooms: input.minBedrooms,
     maxBedrooms: input.maxBedrooms,
     minBathrooms: input.minBathrooms,
+    maxBathrooms: input.maxBathrooms,
     minErfSize: input.minErfSize,
     maxErfSize: input.maxErfSize,
     minFloorSize: input.minFloorSize ?? input.minArea,
