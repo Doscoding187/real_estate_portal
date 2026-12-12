@@ -1,4 +1,6 @@
-import { X } from 'lucide-react';
+import { LogOut, X } from 'lucide-react';
+import { useLocation } from 'wouter';
+import { useAuth } from '@/_core/hooks/useAuth';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { cn } from '@/lib/utils';
 import { NAV_GROUPS } from '../workspace/constants';
@@ -20,6 +22,14 @@ export function AgencySidebar({
   mobileOpen: boolean;
   onMobileOpenChange: (open: boolean) => void;
 }) {
+  const { logout } = useAuth();
+  const [, setLocation] = useLocation();
+
+  const handleLogout = async () => {
+    await logout();
+    setLocation('/login');
+  };
+
   const body = (
     <div className="flex h-full flex-col bg-slate-950 text-white">
       <div className="border-b border-white/10 p-4">
@@ -68,6 +78,16 @@ export function AgencySidebar({
           </div>
         ))}
       </nav>
+      <div className="border-t border-white/10 p-3">
+        <button
+          type="button"
+          onClick={() => void handleLogout()}
+          className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-sm font-medium text-slate-300 transition hover:bg-white/10 hover:text-white"
+        >
+          <LogOut className="h-4 w-4" />
+          <span className="min-w-0 flex-1 text-left">Logout</span>
+        </button>
+      </div>
     </div>
   );
 
