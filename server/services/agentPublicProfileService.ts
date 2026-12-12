@@ -20,7 +20,11 @@ import { canonicalPlaceUrlByPlaceId } from './canonicalPlaceUrlService';
 import { slugify } from '../_core/utils/slug';
 import { isPaidMvpLaunchAccessSubscriptionEntitled } from './planAccessService';
 import { isCommercialActivationAvailable } from './commercialActivationPolicy';
-import { resolvePublicPropertyEligibilities } from './publicPropertyEligibilityService';
+import {
+  loadEnquiryEligibleAgentIds,
+  resolvePublicPropertyEligibilities,
+} from './publicPropertyEligibilityService';
+import { calculateAgentProfileCompletion } from './agentEntitlementService';
 import { toPublicPropertyDetailDto } from './publicPropertyDto';
 import {
   isCurrentActiveAgencyMembership,
@@ -106,7 +110,10 @@ export type AgentDiscoveryCardDto = {
   isVerified: number;
 };
 
-type DiscoveryRecord = Omit<AgentDiscoveryCardDto, 'slug' | 'isVerified' | 'areasServed'> & {
+type DiscoveryRecord = Omit<
+  AgentDiscoveryCardDto,
+  'slug' | 'isVerified' | 'areasServed'
+> & {
   slug: string | null;
   isVerified: number;
   areasServed: string | null;
@@ -122,6 +129,26 @@ export function toAgentDiscoveryCard(record: DiscoveryRecord): AgentDiscoveryCar
   };
 }
 
+/**
+ * Internal agent-id → user-id resolution for enquiry-eligibility checks.
+ * Kept out of the anonymous discovery/presence projections above.
+ */
+async function loadAgentUserIdsById(
+  db: any,
+  agentIds: readonly number[],
+): Promise<Map<number, number | null>> {
+  const result = new Map<number, number | null>();
+  if (agentIds.length === 0) return result;
+  const rows = await db
+    .select({ id: agents.id, userId: agents.userId })
+    .from(agents)
+    .where(inArray(agents.id, [...agentIds]));
+  for (const row of rows) {
+    result.set(Number(row.id), row.userId == null ? null : Number(row.userId));
+  }
+  return result;
+}
+
 export async function listApprovedAgentsForDiscovery(db: any): Promise<AgentDiscoveryCardDto[]> {
   const records: DiscoveryRecord[] = await db
     .select(AGENT_DISCOVERY_CARD_COLUMNS)
@@ -129,7 +156,34 @@ export async function listApprovedAgentsForDiscovery(db: any): Promise<AgentDisc
     .where(APPROVED_AGENT)
     .orderBy(desc(agents.isFeatured), desc(agents.updatedAt));
 
-  return records.map(toAgentDiscoveryCard);
+  // The directory must not present agents as contactable when a public
+  // enquiry to them would be refused. Keep only agents meeting the canonical
+  // directory-completeness rule (score ≥80 with photo and service areas, the
+  // same rule behind `canAppearInDirectory`) whose enquiry custody is
+  // currently active (paid entitlement personally or via agency membership).
+  const completeRecords = records.filter(record => {
+    const completion = calculateAgentProfileCompletion(
+      record as unknown as Parameters<typeof calculateAgentProfileCompletion>[0],
+    );
+    return completion.score >= 80 && completion.hasPhoto && completion.hasAreas;
+  });
+  if (completeRecords.length === 0) return [];
+
+  const userIdByAgentId = await loadAgentUserIdsById(
+    db,
+    completeRecords.map(record => Number(record.id)),
+  );
+  const enquiryEligibleIds = await loadEnquiryEligibleAgentIds(
+    db,
+    completeRecords.map(record => ({
+      agentId: Number(record.id),
+      userId: userIdByAgentId.get(Number(record.id)) ?? null,
+    })),
+  );
+
+  return completeRecords
+    .filter(record => enquiryEligibleIds.has(Number(record.id)))
+    .map(toAgentDiscoveryCard);
 }
 
 /** Explicit allowlist for the /agents/:slug web presence. */
@@ -171,6 +225,8 @@ export type AgentWebPresenceDto = Omit<WebPresenceRecord, 'slug' | 'isVerified' 
   isVerified: number;
   areasServed: AgentCoverageArea[];
   agency: AgentWebPresenceAgency | null;
+  /** Whether a public profile enquiry to this agent would currently be accepted. */
+  acceptingEnquiries: boolean;
 };
 
 export function toAgentWebPresence(record: WebPresenceRecord): AgentWebPresenceDto {
@@ -181,6 +237,7 @@ export function toAgentWebPresence(record: WebPresenceRecord): AgentWebPresenceD
     isVerified: normalizeFlag(record.isVerified),
     slug: buildAgentPublicSlug(record),
     agency: null,
+    acceptingEnquiries: false,
   };
 }
 
@@ -219,6 +276,11 @@ export async function findApprovedAgentWebPresenceBySlug(
 
   const profile = toAgentWebPresence(row);
   profile.agency = await resolveCurrentAgencyAffiliation(db, Number(row.id));
+  const userIdByAgentId = await loadAgentUserIdsById(db, [Number(row.id)]);
+  const eligibleIds = await loadEnquiryEligibleAgentIds(db, [
+    { agentId: Number(row.id), userId: userIdByAgentId.get(Number(row.id)) ?? null },
+  ]);
+  profile.acceptingEnquiries = eligibleIds.has(Number(row.id));
   return profile;
 }
 

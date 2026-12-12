@@ -511,6 +511,59 @@ async function loadAgencyPaidEntitledAgencyIds(
   return entitled;
 }
 
+/**
+ * Agent ids whose public profile enquiry would currently be accepted: the
+ * agent holds an active paid Launch Access entitlement personally, or via a
+ * current canonical agency membership in an entitled agency. This is the
+ * single server-side predicate behind public enquiry custody
+ * (`resolveVerifiedAgentCustody`) and is reused by the agent directory,
+ * microsite presence flag, and sitemap so public surfaces never present an
+ * agent as enquiry-ready when the enquiry itself would be refused. Both
+ * loaders fail closed while commercial activation is unavailable.
+ */
+export async function loadEnquiryEligibleAgentIds(
+  database: NonNullable<Awaited<ReturnType<typeof getDb>>>,
+  agentRefs: ReadonlyArray<{ agentId: number; userId: number | null }>,
+): Promise<Set<number>> {
+  const eligible = new Set<number>();
+  if (agentRefs.length === 0) return eligible;
+  // Fail closed without querying while neither Launch Access product is
+  // released (both loaders below already short-circuit on this).
+  if (
+    !isCommercialActivationAvailable(process.env, 'agent_launch_access') &&
+    !isCommercialActivationAvailable(process.env, 'agency_launch_access')
+  ) {
+    return eligible;
+  }
+
+  const [paidUserIds, membershipsByAgentId] = await Promise.all([
+    loadAgentPaidEntitledUserIds(
+      database,
+      distinctPositiveIds(agentRefs.map(ref => ref.userId)),
+    ),
+    listCurrentActiveAgencyMembershipsByAgentId(
+      database,
+      agentRefs.map(ref => ref.agentId),
+    ),
+  ]);
+  const paidAgencyIds = await loadAgencyPaidEntitledAgencyIds(
+    database,
+    distinctPositiveIds([...membershipsByAgentId.values()].map(row => row.agencyId)),
+  );
+
+  for (const ref of agentRefs) {
+    if (ref.userId != null && paidUserIds.has(Number(ref.userId))) {
+      eligible.add(ref.agentId);
+      continue;
+    }
+    const membership = membershipsByAgentId.get(ref.agentId);
+    if (membership && paidAgencyIds.has(Number(membership.agencyId))) {
+      eligible.add(ref.agentId);
+    }
+  }
+  return eligible;
+}
+
 async function loadDefaultSupplyEvidence(
   approvals: readonly ApprovedPublicPropertyResolution[],
 ): Promise<Map<number, PublicPropertySupplyEvidence>> {

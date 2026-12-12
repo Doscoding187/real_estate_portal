@@ -225,6 +225,11 @@ router.get('/sitemap-agents.xml', async (_req, res, next) => {
       .from(agents)
       .where(APPROVED_AGENT);
 
+    // The sitemap enumerates viewable microsites (approved agents). The
+    // directory lists only enquiry-ready agents, and the microsite itself
+    // flags enquiry availability; keeping the sitemap on approved presence
+    // preserves discoverability of viewable profiles without presenting
+    // them as contactable in the directory.
     const xml = buildUrlSet(
       rows.map(row => ({
         loc: toAbsoluteUrl(

@@ -218,7 +218,40 @@ describe('public agent discovery projection', () => {
 
 
   it('projects structured coverage labels without exposing the persisted JSON text', async () => {
-    mockGetDb.mockResolvedValue(recordingDb([[baseAgentRow]]).db);
+    // Directory listing now requires the canonical completeness rule plus
+    // active enquiry eligibility: complete row + entitled subscription.
+    const completeRow = {
+      ...baseAgentRow,
+      profileImage: 'https://example.com/jane.jpg',
+      propertyTypes: JSON.stringify(['House', 'Apartment']),
+    };
+    const entitledSubscriptionRow = {
+      ownerId: 501,
+      status: 'active',
+      currentPeriodEnd: '2099-01-01 00:00:00',
+      graceEndsAt: null,
+      plan: {
+        name: 'agent_launch_access',
+        displayName: 'Agent Launch Access',
+        segment: 'agent',
+        isActive: 1,
+        metadata: {
+          commercial_term_kind: 'paid_launch_access',
+          commercial_product_key: 'agent_launch_access',
+          commercial_term_duration_days: 90,
+          commercial_requires_verified_payment: true,
+          commercial_auto_renews: false,
+        },
+      },
+    };
+    mockGetDb.mockResolvedValue(
+      recordingDb([
+        [completeRow],
+        [{ id: 42, userId: 501 }],
+        [entitledSubscriptionRow],
+        [],
+      ]).db,
+    );
 
     const agents = await createCaller().list();
 
