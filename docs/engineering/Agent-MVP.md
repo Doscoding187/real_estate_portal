@@ -1,6 +1,6 @@
 # Agent Operating Engine — MVP Journey (living report)
 
-_Last updated: 2026-12-12 · Status: **local acceptance PASSED on feature branch; not merged, not deployed**_
+_Last updated: 2026-12-12 · Status: **merged to main (PR #817); local acceptance passed; production not deployed**_
 
 This file is the authoritative engineering record for the Agent MVP
 workstream. It is synchronized to the founder's Obsidian vault
@@ -16,9 +16,10 @@ Ozow primary once approved), publish listings, and receive/manage enquiries.
 
 ## Current state
 
-- **Branch:** `feat/agent-mvp-journey-20261212` (base `cf132d78`), unmerged.
-  **PR:** https://github.com/Doscoding187/real_estate_portal/pull/817
-  (awaiting merge authorization; production untouched).
+- **Branch:** `feat/agent-mvp-journey-20261212` (base `cf132d78`), **merged**
+  via PR https://github.com/Doscoding187/real_estate_portal/pull/817
+  (merge commit `d89b1313`, full CI green). Canonical preview refreshed to
+  merged main and verified healthy. Production untouched.
 - **Acceptance DB (disposable, preserved):**
   `listify_wt_agent_mvp_20261212_e854b819d17b`, head
   `0218_sl_place_publication_lifecycle.sql`, schema-congruent.
@@ -72,7 +73,10 @@ Ozow primary once approved), publish listings, and receive/manage enquiries.
 - Mobile viewports (390×844): acquisition, agent landing, registration render.
 - CI-equivalent gates: type-check, lint baseline + check, diff check pass.
   Focused suites: ~380 tests across auth, commercial, leads, profiles,
-  dashboard during development.
+  dashboard during development. Full PR CI: all checks pass (incl.
+  Unit & Integration Tests, 29m27s) after review corrections for
+  `emailDelivery` assertions, membership-scoped enquiry eligibility,
+  and wizard restore cursor.
 
 ## Decisions and boundaries
 
@@ -88,9 +92,10 @@ Ozow primary once approved), publish listings, and receive/manage enquiries.
 
 ## Remaining blockers / next objective
 
-- Merge via PR (this branch), then production recovery workstream
-  (Azure billing, legal installation, Resend, `PAID_MVP_*` arming,
-  real EFT details) — all founder/operator acts, not code.
+- PR #817 merged 2026-12-12; canonical preview runs merged main.
+  Next: production recovery workstream (Azure billing, legal
+  installation on production targets, Resend config, `PAID_MVP_*`
+  arming, real EFT details) — all founder/operator acts, not code.
 - Ozow staging integration once merchant approval lands.
 - Deferred P2/P3: invoice PDF, file-proof UI (notice-only today),
   browser-recovery media-token expiry, lead-email retry, historical
