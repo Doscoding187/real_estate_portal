@@ -1,6 +1,6 @@
 # Search and Discovery Engineering — Mandate A (living report)
 
-_Last updated: 2026-12-12 · Status: **implemented on feature branch; not merged, not deployed**_
+_Last updated: 2026-12-13 · Status: **MERGED to main (#819, `4a4da63c`); canonical preview verified. Not deployed to production (D-007).**_
 
 This file is the authoritative engineering record for Mandate A of
 Principal Architect Assignment 01 (`docs/engineering/Homepage-Search-and-Discovery.md`
@@ -32,6 +32,29 @@ contract Mandate B builds against.
 - **Other #817 adjacency:** its additive enquiry-eligibility loader in
   `publicPropertyEligibilityService.ts` (as amended by `20161eb4`) does not
   overlap this change and is unchanged here.
+
+## Merge and release state (2026-12-13)
+
+- **Merged:** PR #819, merge commit `4a4da63c`, head `0745cae6`, through
+  the protected-branch workflow; all required checks green on the verified
+  head (`0745cae6`). Nothing on this branch is unmerged.
+- **Canonical preview refresh (governed workflow, 2026-12-13):** preview
+  worktree fast-forwarded from `75412b65` to `origin/main` `4a4da63c`,
+  `pnpm install --frozen-lockfile`; `db:migrate:plan` shows **no pending
+  migrations** (head `0218_sl_place_publication_lifecycle.sql`); schema
+  congruency digest
+  `981d468cae334e4a1635c414a9e407c0fd03fcb0ad75de799412a035d82859fc`
+  matches; frontend `localhost:3009` HTTP 200; `/api/readiness` reports
+  `applicationReady: true` on fingerprint
+  `36415e92…a232ce2`. No migrations, grants, fixtures, data or founder
+  identity were changed. Purpose-aware `db:readiness
+  --purpose=location-discovery` still reports the pre-existing data-layer
+  gaps (canonical-places evidence count off by one; Search-to-Lead
+  scenario 2 of 3 source-backed sale properties) — recorded, not caused
+  or repaired by this merge, and not authorized to repair here.
+- **Post-merge review:** the single collected Codex P2 (unit cards skipped
+  the global sort when no manual cards matched) was fixed once in
+  `0745cae6` before merge; no further review loop.
 
 ## Defects reproduced (mocked harness, before fix)
 
@@ -139,8 +162,15 @@ Focused Vitest (server + client configs), all passing:
 - Client: `useTrendingRailQuery`, `HomeTrendingSection`,
   `searchResultsQueryReactivity` — rail and results wiring unchanged.
 
-Mocked reproduction only: no real-database or browser acceptance claimed.
-Repository gates run on the rebased candidate (`d89b1313` base):
+GitHub CI on the merged head `0745cae6`: all jobs SUCCESS (Lint &
+TypeCheck, Unit & Integration Tests, DB Contract Verification, Canonical
+Place Authority, Geography Journey Surface, Browser Journey (geography),
+Build Application, Docker Image Build, Vercel). Mocked reproduction for
+the Mandate A acceptance cases remains the evidence basis for those
+specific failures/fixes; integrated browser acceptance against the
+canonical preview is **outstanding** and carried to Mandate B (see
+Known boundaries). Repository gates run on the rebased candidate
+(`d89b1313` base):
 `pnpm run type-check` clean, `pnpm run lint:tsnocheck-baseline` passed,
 `pnpm run lint:check` 0 errors (pre-existing warnings only),
 `git diff --check` clean. Full local server suite: services+shared subset
@@ -148,6 +178,22 @@ Repository gates run on the rebased candidate (`d89b1313` base):
 failures in boot/spawn suites under 988-file parallel load (the inspected
 file passes standalone on both baseline `cf132d78` and this branch).
 Database-backed CI jobs run on GitHub.
+
+## Known boundaries (merged, accepted)
+
+- **Unit-type development bound:** unit-type results read at most
+  **200 eligible developments** per search (`UNIT_TYPE_DEVELOPMENT_BOUND`);
+  when the bound cuts the set, results carry
+  `unitTypeDevelopmentBoundApplied: true` and totals describe that
+  bounded window. Deferred from performance work by mandate.
+- **National unit-type limitation:** a Place-less (country-wide) Homes
+  search includes manual listings only — development unit types require
+  canonical Place scope by design.
+- **Integrated browser acceptance outstanding:** the 24+2 mixed-inventory
+  pagination/filtering acceptance is proven at the service contract level
+  (mocked harness + DB-backed CI), not yet as a browser journey against
+  the canonical preview. Mandate B owns that integrated proof, including
+  a real-database reproduction using authorised disposable mechanisms.
 
 ## Boundaries and remaining
 
@@ -162,5 +208,7 @@ Database-backed CI jobs run on GitHub.
 - Deferred (P2/P3, unchanged): national unit-type coverage, guide
   fan-out performance, autocomplete exact-match crowding, diagnostic
   side-effecting GETs.
-- **Next objective:** materiality review of this candidate; then B builds
-  on the integrated contract.
+- **Next objective:** Mandate B (Consumer Search and Navigation) builds on
+  the merged contract; Mandate C consumes its count/availability meanings.
+  Delivered and accepted: no reopen of search architecture, no additional
+  speculative optimization in this workstream.
