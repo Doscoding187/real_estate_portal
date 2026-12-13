@@ -80,6 +80,10 @@ export default function FarmsAndSmallholdings() {
       maxLandSize,
     }),
     propertyType: 'farm' as const,
+    // Farms are manual listings only. Without this the blended search can
+    // return development cards that this page discards after paging, which
+    // hides matches and breaks the empty state.
+    listingSource: 'manual' as const,
     canonicalPlaceId,
   };
   const results = trpc.properties.searchPublicInventory.useQuery(queryInput, {

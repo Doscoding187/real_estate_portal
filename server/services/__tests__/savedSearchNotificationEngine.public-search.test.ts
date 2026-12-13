@@ -80,6 +80,7 @@ describe('saved-search notification public search authority', () => {
         propertyType: 'apartment',
         minPrice: 5000,
         maxPrice: 15000,
+        maxBathrooms: 2,
         listingSource: 'development',
       }),
     );
@@ -91,7 +92,9 @@ describe('saved-search notification public search authority', () => {
         propertyType: 'apartment',
         minPrice: 5000,
         maxPrice: 15000,
+        maxBathrooms: 2,
         listingSource: 'development',
+        developmentResultShape: 'unit_type',
         sortOption: 'date_desc',
         page: 0,
         pageSize: 50,
