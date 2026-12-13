@@ -630,7 +630,6 @@ function CityCards({
           city={provinceName}
           icon={MapPin}
           tone="blue"
-          className="sm:w-[20.5rem]"
         >
           {provinceName === 'Gauteng' ? (
             <>
