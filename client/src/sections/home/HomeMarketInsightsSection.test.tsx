@@ -118,9 +118,10 @@ describe('HomeMarketInsightsSection', () => {
     mockData([johannesburg, pretoriaCity]);
     render(<HomeMarketInsightsSection />);
 
-    expect(
-      screen.getByRole('button', { name: 'City of Johannesburg — Metropolitan municipality' }),
-    ).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Johannesburg' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     expect(screen.getByRole('heading', { level: 3, name: 'Local supply' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'Asking price' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'Market activity' })).toBeInTheDocument();
@@ -128,14 +129,16 @@ describe('HomeMarketInsightsSection', () => {
     expect(screen.getAllByText('R3.0m').length).toBeGreaterThan(0);
     expect(screen.getByText(/19.556\/m²/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'City of Tshwane — Metropolitan municipality' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pretoria' }));
 
-    expect(
-      screen.getByRole('button', { name: 'City of Tshwane — Metropolitan municipality' }),
-    ).toHaveAttribute('aria-pressed', 'true');
-    expect(
-      screen.getByRole('button', { name: 'City of Johannesburg — Metropolitan municipality' }),
-    ).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Pretoria' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: 'Johannesburg' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
     expect(screen.getByText('Most homes for sale in Pretoria are in Waterkloof.')).toBeVisible();
     expect(screen.getAllByText(/^R850/).length).toBeGreaterThan(0);
   });
@@ -164,7 +167,7 @@ describe('HomeMarketInsightsSection', () => {
     mockData([johannesburg, pretoriaCity]);
     render(<HomeMarketInsightsSection />);
     expect(screen.getByText('Typical asking price / m²')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'City of Tshwane — Metropolitan municipality' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pretoria' }));
     expect(screen.queryByText('Typical asking price / m²')).not.toBeInTheDocument();
   });
 
@@ -190,7 +193,7 @@ describe('HomeMarketInsightsSection', () => {
     expect(homes.getAttribute('href')).toContain('for-sale');
     expect(homes.getAttribute('href')).toContain(GAUTENG_CITY);
 
-    fireEvent.click(screen.getByRole('button', { name: 'City of Tshwane — Metropolitan municipality' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pretoria' }));
     expect(screen.queryByRole('link', { name: /Explore Pretoria/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Waterkloof/ })).not.toBeInTheDocument();
     expect(screen.getByText('Waterkloof')).toBeInTheDocument();
@@ -271,7 +274,7 @@ describe('HomeMarketInsightsSection', () => {
   it('shows one city when its chip is chosen, and goes back with "All of"', () => {
     mockData([johannesburg, pretoriaCity], gautengProvince);
     render(<HomeMarketInsightsSection />);
-    fireEvent.click(screen.getByRole('button', { name: 'City of Tshwane — Metropolitan municipality' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pretoria' }));
     expect(screen.getByText('Leading locality')).toBeInTheDocument();
     expect(screen.getByText('Most homes for sale in Pretoria are in Waterkloof.')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'All of Gauteng' }));
@@ -281,7 +284,7 @@ describe('HomeMarketInsightsSection', () => {
   it('returns to "All of {province}" when the province changes', () => {
     mockData([johannesburg, pretoriaCity], gautengProvince);
     const { rerender } = render(<HomeMarketInsightsSection selectedProvince="Gauteng" />);
-    fireEvent.click(screen.getByRole('button', { name: 'City of Tshwane — Metropolitan municipality' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pretoria' }));
     rerender(<HomeMarketInsightsSection selectedProvince="Western Cape" />);
     expect(useQuery.mock.calls.at(-1)?.[0]).toEqual({
       provincePlaceId: 'pl-place-01-203f5f71cb3565521db4718f',
@@ -311,9 +314,7 @@ describe('HomeMarketInsightsSection', () => {
     mockData([johannesburg, pretoriaCity], null);
     render(<HomeMarketInsightsSection />);
     expect(screen.queryByRole('button', { name: /^All of/ })).not.toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: 'City of Johannesburg — Metropolitan municipality' }),
-    ).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Johannesburg' })).toHaveAttribute(
       'aria-pressed',
       'true',
     );

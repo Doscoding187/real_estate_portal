@@ -197,3 +197,10 @@ verification and the normal PR workflow.
   data); agents use large photo tiles. Developer cards unchanged.
 - **Footer:** 44px targets, Agencies + Shared Living + Service Providers
   links completed within the verified marketplace boundary.
+
+- **Iteration 3 refinement (founder direction):** hero sentence reordered to
+  "Connecting [rolling word] in one ecosystem — empowering every property
+  journey." Insights selector is a single city row above the carousel
+  (All of province + that province's cities) — the duplicate All-of control
+  inside the map card was removed. Compact map clicks expand the experience;
+  city chips sync region + detail. Expanded map enlarged (32–36rem).

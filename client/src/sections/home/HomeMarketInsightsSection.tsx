@@ -264,7 +264,7 @@ function InsightCard({
   const style = TONES[tone];
   return (
     <article
-      className={`flex h-[26.5rem] w-[18.5rem] shrink-0 snap-start flex-col overflow-hidden rounded-2xl border bg-white shadow-sm sm:w-[20.5rem] ${className ?? ''} ${style.card}`}
+      className={`flex h-[32.5rem] w-[18.5rem] shrink-0 snap-start flex-col overflow-hidden rounded-2xl border bg-white shadow-sm sm:w-[20.5rem] ${className ?? ''} ${style.card}`}
     >
       <div className={`px-4 pb-3 pt-4 sm:px-5 ${style.header}`}>
         <div className="flex items-start gap-3">
@@ -499,7 +499,6 @@ function CityCards({
   provincePlaceId,
   onSelectCity,
   onSelectProvince,
-  showAllOf,
   selectedRegionId,
   selectedRegion,
   onSelectRegion,
@@ -513,7 +512,6 @@ function CityCards({
   provincePlaceId?: string;
   onSelectCity: (placeId: string) => void;
   onSelectProvince: () => void;
-  showAllOf: boolean;
   selectedRegionId: string;
   selectedRegion: GautengMunicipality;
   onSelectRegion: (municipality: GautengMunicipality, expand: boolean) => void;
@@ -634,47 +632,28 @@ function CityCards({
           tone="blue"
           className="sm:w-[20.5rem]"
         >
-          {showAllOf ? (
-            <button
-              type="button"
-              aria-pressed={scope === 'province'}
-              aria-label={`All of ${provinceName}`}
-              onClick={onSelectProvince}
-              className={`mt-3 inline-flex min-h-[44px] shrink-0 items-center rounded-full border px-4 py-2 text-[13px] font-semibold transition-colors md:text-sm ${FOCUS_RING} ${
-                scope === 'province'
-                  ? 'border-[#2774AE] bg-[#EEF5FB] text-[#1d5a8e]'
-                  : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-[#2774AE]'
-              }`}
-            >
-              All of {provinceName}
-            </button>
-          ) : null}
           {provinceName === 'Gauteng' ? (
             <>
               <GautengIntelligenceMap
                 selectedId={selectedRegionId}
-                onSelect={municipality => onSelectRegion(municipality, false)}
-                className="mt-3 h-28 w-full"
+                onSelect={municipality => onSelectRegion(municipality, true)}
+                className="mt-3 min-h-[12rem] w-full flex-1"
               />
               <p className="mt-2 text-[11px] leading-4 text-slate-500">
                 {selectedRegion.name} · boundary data © OpenStreetMap contributors (ODbL).
               </p>
             </>
           ) : (
-            <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label={`Cities in ${provinceName}`}>
+            <div className="mt-3 flex flex-wrap gap-1.5" aria-label={`Cities in ${provinceName}`}>
               {cities.map(item => {
                 const isSelected = scope === 'city' && item.placeId === city.placeId;
                 return (
-                  <button
+                  <span
                     key={item.placeId}
-                    type="button"
-                    aria-label={item.name}
-                    aria-pressed={isSelected}
-                    onClick={() => onSelectCity(item.placeId)}
-                    className={`min-h-[44px] rounded-lg border px-3 py-1.5 text-left shadow-sm transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700 ${
+                    className={`rounded-lg border px-3 py-1.5 text-left shadow-sm ${
                       isSelected
                         ? 'border-[#2774AE] bg-[#2774AE] text-white'
-                        : 'border-blue-100 bg-white text-slate-800 hover:border-[#2774AE]'
+                        : 'border-blue-100 bg-white text-slate-800'
                     }`}
                   >
                     <span className="block text-[11px] font-bold leading-tight">{item.name}</span>
@@ -683,7 +662,7 @@ function CityCards({
                     >
                       {formatAskingPrice(item.medianAskingPrice)}
                     </span>
-                  </button>
+                  </span>
                 );
               })}
             </div>
@@ -1050,7 +1029,7 @@ function CardSkeletons() {
         {[0, 1, 2].map(index => (
           <Skeleton
             key={index}
-            className="h-[23rem] w-[18.5rem] shrink-0 rounded-2xl sm:w-[20.5rem]"
+            className="h-[32.5rem] w-[18.5rem] shrink-0 rounded-2xl sm:w-[20.5rem]"
           />
         ))}
       </div>
@@ -1132,6 +1111,52 @@ export function HomeMarketInsightsSection({
       </div>
 
 
+      {selected && cities.length > 0 ? (
+        <div className="scrollbar-hide -mx-4 flex justify-start overflow-x-auto px-4 pb-1 pt-1 sm:mx-0 sm:px-0">
+          <div role="group" aria-label="City" className="flex flex-nowrap justify-start gap-2">
+            {provinceFigures ? (
+              <button
+                type="button"
+                aria-pressed={selected.scope === 'province'}
+                aria-label={`All of ${province}`}
+                onClick={() => setChoice({ province, key: ALL_KEY })}
+                className={`min-h-[44px] shrink-0 whitespace-nowrap rounded-full border px-4 py-2 text-[13px] font-semibold transition-colors md:text-sm ${FOCUS_RING} ${
+                  selected.scope === 'province'
+                    ? 'border-[#2774AE] bg-[#EEF5FB] text-[#1d5a8e]'
+                    : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-[#2774AE]'
+                }`}
+              >
+                All of {province}
+              </button>
+            ) : null}
+            {cities.map(city => {
+              const isSelected = selected.scope === 'city' && selected.city.placeId === city.placeId;
+              return (
+                <button
+                  key={city.placeId}
+                  type="button"
+                  aria-label={city.name}
+                  aria-pressed={isSelected}
+                  onClick={() => {
+                    setChoice({ province, key: city.placeId });
+                    setSelectedRegionId(
+                      city.placeId === CITY_GUIDE_PLACE_IDS['pretoria'] ? 'tshwane' : 'johannesburg',
+                    );
+                  }}
+                  className={`min-h-[44px] shrink-0 whitespace-nowrap rounded-full border px-4 py-2 text-[13px] font-semibold transition-colors md:text-sm ${FOCUS_RING} ${
+                    isSelected
+                      ? 'border-[#2774AE] bg-[#EEF5FB] text-[#1d5a8e]'
+                      : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-[#2774AE]'
+                  }`}
+                >
+                  {city.name}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+
       {mapExpanded ? (
         <div>
           <button
@@ -1152,7 +1177,7 @@ export function HomeMarketInsightsSection({
                     setChoice({ province, key: placeId });
                   }
                 }}
-                className="h-[26rem] w-full sm:h-[30rem]"
+                className="h-[32rem] w-full sm:h-[36rem]"
                 labelledBy="home-insights-heading"
               />
               <p className="mt-3 text-[11px] leading-4 text-slate-500">
@@ -1202,7 +1227,6 @@ export function HomeMarketInsightsSection({
             provincePlaceId={provincePlaceId}
             onSelectCity={placeId => setChoice({ province, key: placeId })}
             onSelectProvince={() => setChoice({ province, key: ALL_KEY })}
-            showAllOf={Boolean(provinceFigures)}
             selectedRegionId={selectedRegionId}
             selectedRegion={selectedRegion}
             onSelectRegion={(municipality, expand) => {
