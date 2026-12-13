@@ -158,6 +158,56 @@ It runs only on `listify_test` in the CI Unit & Integration job and skips
 locally (no test database). **CI result for this candidate is recorded in
 the PR.**
 
+#### Correction cycle after the first CI runs (2026-12-13)
+
+The first disposable-CI runs failed only this suite (4 tests): the manual
+universe was excluded by public eligibility, not by search geography
+(the two development unit cards on the same Place passed throughout).
+
+- At `a3335a5e` exactly **one** manual card passed (total 3; highest price
+  R1,850,000 — the seed price). The raw seed snapshot stored in
+  `propertySettings` carried the seed embedded asking price, so every clone
+  at another price failed the source/projection price match, and the raw
+  snapshot also lacked `corePropertyInformation`, which the public
+  bathroom filter reads from `propertySettings`.
+- At `ff3df82b` **zero** manual cards passed. That commit made `withPrice`
+  return a JS object for both snapshot columns, but
+  `listings.propertyDetails` is JSON while `properties.propertySettings`
+  is TEXT: the text column has no object mapping, so the driver stored the
+  literal `'[object Object]'`, `parseRecord` failed, and the
+  approved-source mapper returned null for every clone. Production
+  publication never does this — it writes
+  `JSON.stringify(canonicalDetails)` to the text column
+  (`buildCanonicalPublicPropertyProjection` in `server/db.ts`).
+
+**Root cause: invalid test fixture** (not a production search defect and
+not an environment defect). The bounded fixture-only correction stores,
+per clone, the raw details object (with the rewritten embedded asking
+price) in the JSON `propertyDetails` column and
+`JSON.stringify(...)` of the canonical snapshot — built with the same
+shared builders and order as `buildApprovedSourceDetails`
+(`normalizeFeaturesContext`, `buildCanonicalCorePropertyDetails`,
+`buildPricingContract`) — in the text `propertySettings` column. No
+eligibility, ownership, entitlement, media or custody predicate was
+changed or bypassed, and the 24+2 assertions are unchanged.
+
+Local evidence for the correction (the suite itself is CI-lane only and
+skips locally): a pure-function simulation through the real
+`resolveApprovedPublicProperty` mapper accepts clones at R1,000,000,
+R1,850,000 and R2,150,000 with the canonical string snapshot (bathrooms
+known = 2, asking price exact), rejects the `'[object Object]'` snapshot
+and the raw-string snapshot at a non-seed price — reproducing both CI
+differentials. Focused suites `approvedPublicPropertyService` (23) and
+`publicPropertyEligibilityService` (15) pass; the mixed-inventory suite
+collects and skips locally. Static gates: `lint:tsnocheck-baseline`
+passed, `lint:check` 0 errors, `type-check` (tsconfig.check) clean,
+`git diff --check` clean. Local disposable database service was
+unreachable and the suite's gate requires the exact CI `listify_test`
+target, so no local real-database run was attempted (no provisioning).
+
+Final CI status for the correction commit: **recorded in the PR**;
+see the commit pushed for this correction.
+
 ### Browser acceptance (canonical preview, real backend/database)
 
 The Mandate B frontend was served on the canonical `localhost:3009` origin

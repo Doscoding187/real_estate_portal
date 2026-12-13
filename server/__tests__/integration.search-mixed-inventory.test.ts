@@ -3,7 +3,7 @@
  *
  * Runs only in the governed CI database lane (`listify_test`): the suite seeds
  * a platform-managed 24-listing set plus one development with two available
- * unit types on the admitted North Riding Place, then asserts the blended
+ * unit types on the admitted Alexandra Place, then asserts the blended
  * Homes result set end-to-end through the real `publicSearchService` (real
  * SQL, eligibility, Place projection and paging). Locally it is skipped
  * because no test database is configured.
@@ -28,6 +28,10 @@ import {
 import { getDb } from '../db';
 import { publicSearchService } from '../services/publicSearchService';
 import { canonicalListingLocationSchema } from '../../shared/canonicalListingLocation';
+import { buildCanonicalCorePropertyDetails } from '../../shared/core-property-information';
+import { normalizeFeaturesContext } from '../../shared/features-context';
+import { buildPricingContract } from '../../shared/pricing-contract';
+import { normalizeRentalTerms } from '../../shared/rental-terms-contract';
 import {
   canonicalListingLocationPersistence,
   resolveCanonicalListingPlace,
@@ -100,6 +104,45 @@ function withPrice(details: unknown, price: number): unknown {
     copy.pricingContract = { ...contract, askingPrice: price };
   }
   return copy;
+}
+
+/**
+ * The column types differ: `listings.propertyDetails` is JSON (an object is
+ * correct there), while `properties.propertySettings` is TEXT. Publication
+ * writes `JSON.stringify(canonicalDetails)` to the text column
+ * (`server/db.ts` `buildCanonicalPublicPropertyProjection`), and public
+ * eligibility rebuilds that same canonical snapshot from the source listing
+ * (`buildApprovedSourceDetails`). Mirror both exactly, using the same shared
+ * builders, so the projection passes the approved-source match and carries
+ * the `corePropertyInformation` fact the public bathroom filter reads.
+ * Passing the object itself for the text column would be stored by the
+ * driver as the literal '[object Object]' and fail eligibility outright.
+ */
+function canonicalProjectionSettings(
+  rawDetails: unknown,
+  propertyType: string,
+  action: string,
+): string {
+  const parsed = parseMaybeJson(rawDetails);
+  const source: Record<string, any> =
+    parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, any>)
+      : {};
+  const canonical: Record<string, any> = {
+    ...source,
+    featuresContext: normalizeFeaturesContext(source.featuresContext, source),
+    ...buildCanonicalCorePropertyDetails(propertyType as any, source),
+  };
+  const pricingContract = buildPricingContract(action, undefined, canonical);
+  if (pricingContract) canonical.pricingContract = pricingContract;
+  if (action === 'rent') {
+    const rentalTerms = normalizeRentalTerms(source.rentalTerms);
+    if (rentalTerms) canonical.rentalTerms = rentalTerms;
+    else delete canonical.rentalTerms;
+  } else {
+    delete canonical.rentalTerms;
+  }
+  return JSON.stringify(canonical);
 }
 
 function iso(offsetDays: number): string {
@@ -189,6 +232,7 @@ describeWithDatabase('Mandate A/B integrated search on the disposable database',
     for (let index = 1; index <= MANUAL_COUNT; index += 1) {
       const price = 1_000_000 + (index - 1) * 50_000;
       const { id: _listingId, ...listingRest } = platformListing;
+      const rawDetails = withPrice(platformListing.propertyDetails, price);
       const [listingResult] = await db.insert(listings).values({
         ...listingRest,
         title: `[Mandate B] Platform listing ${index} ${FIXTURE_SUFFIX}`,
@@ -196,7 +240,7 @@ describeWithDatabase('Mandate A/B integrated search on the disposable database',
         askingPrice: price.toFixed(2),
         status: 'published',
         approvalStatus: 'approved',
-        propertyDetails: withPrice(platformListing.propertyDetails, price),
+        propertyDetails: rawDetails,
         publishedAt: iso(index),
         createdAt: iso(index),
         updatedAt: iso(index),
@@ -237,7 +281,11 @@ describeWithDatabase('Mandate A/B integrated search on the disposable database',
         price,
         sourceListingId: listingId,
         status: 'available',
-        propertySettings: withPrice(platformProperty.propertySettings, price),
+        propertySettings: canonicalProjectionSettings(
+          rawDetails,
+          String(platformListing.propertyType),
+          String(platformListing.action),
+        ),
         createdAt: iso(index),
         updatedAt: iso(index),
         ...placePersistence,
