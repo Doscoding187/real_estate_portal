@@ -200,6 +200,10 @@ describe('HomeMarketInsightsSection', () => {
       /^Most homes are asking .+\.$/,
       /^6$/,
       /^R850.000$/,
+      /^Median asking .+$/,
+      /^Cape Town$/,
+      /^Western Cape$/,
+      /^6 homes for sale$/,
       /^[0-2]$/,
       /^4 listings$/,
       /^(Under|Over) R\d+m$/,
@@ -247,14 +251,9 @@ describe('HomeMarketInsightsSection', () => {
 
   it('returns to "All of {province}" when the province changes', () => {
     mockData([johannesburg, capeTown], gautengProvince);
-    render(<HomeMarketInsightsSection />);
+    const { rerender } = render(<HomeMarketInsightsSection selectedProvince="Gauteng" />);
     fireEvent.click(screen.getByRole('button', { name: 'Cape Town' }));
-    fireEvent.click(
-      within(screen.getByRole('group', { name: 'Province for price insights' })).getByRole(
-        'button',
-        { name: 'Western Cape' },
-      ),
-    );
+    rerender(<HomeMarketInsightsSection selectedProvince="Western Cape" />);
     expect(useQuery.mock.calls.at(-1)?.[0]).toEqual({
       provincePlaceId: 'pl-place-01-203f5f71cb3565521db4718f',
     });
@@ -264,7 +263,7 @@ describe('HomeMarketInsightsSection', () => {
     );
   });
 
-  it('follows the shared province and tells the page when its own pills change it', () => {
+  it('follows the shared province from the page and offers only its cities as tabs', () => {
     mockData([johannesburg], gautengProvince);
     const onProvinceChange = vi.fn();
     render(
@@ -273,8 +272,10 @@ describe('HomeMarketInsightsSection', () => {
     expect(useQuery.mock.calls[0][0]).toEqual({
       provincePlaceId: 'pl-place-01-191d11b42d5b13319fa7fca2',
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Free State' }));
-    expect(onProvinceChange).toHaveBeenCalledWith('Free State');
+    // No province pills of its own: the page-level selector above owns the province.
+    expect(screen.queryByRole('group', { name: 'Province for price insights' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Johannesburg' }));
+    expect(onProvinceChange).not.toHaveBeenCalled();
   });
 
   it('selects the first city and omits "All of" when the province has no figures', () => {
@@ -294,7 +295,7 @@ describe('HomeMarketInsightsSection', () => {
     expect(
       screen.getByText('Market insights for Gauteng will appear here as more homes are listed.'),
     ).toBeInTheDocument();
-    expect(screen.getByRole('group', { name: 'Province for price insights' })).toBeVisible();
+    expect(screen.getByRole('heading', { level: 2, name: /make smarter property decisions/i })).toBeVisible();
   });
 
   it.each([

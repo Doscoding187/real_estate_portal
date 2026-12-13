@@ -17,3 +17,5 @@ Component: `client/src/sections/home/ProfessionalsSection.tsx` (`AgentsSection`)
 1. **Loading:** four skeleton cards.
 2. **Empty:** "Agent profiles will appear here as estate agents join Property Listify." with a "Browse agents" action. An error is treated as empty for this merchandising row — the directory itself remains reachable.
 3. **Development preview (`?preview=populated|sparse`):** labelled sample agents. Dev builds only.
+
+**Mandate C iteration 2 (2026-12-13, founder direction):** agent cards use a large photo tile (80px, rounded) so faces read clearly, with initials fallback. Live data and destinations unchanged.

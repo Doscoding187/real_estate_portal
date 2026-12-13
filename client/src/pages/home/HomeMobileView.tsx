@@ -11,7 +11,6 @@ import type { HeroTab } from '@/types/hero';
 import { HomeMarketInsightsSection } from '@/sections/home/HomeMarketInsightsSection';
 import { NewDevelopmentsModule } from '@/sections/home/NewDevelopmentsModule';
 import { ResearchGuidesSection } from '@/sections/home/ResearchGuidesSection';
-import { ToolsServicesSection } from '@/sections/home/ToolsServicesSection';
 import {
   AgenciesSection,
   AgentsSection,
@@ -43,18 +42,17 @@ export function HomeMobileView({
           onProvinceChange={onProvinceChange}
           activeHeroTab={activeHeroTab}
         />
+        <HomeMarketInsightsSection
+          selectedProvince={selectedProvince}
+          onProvinceChange={onProvinceChange}
+        />
         <NewDevelopmentsModule selectedProvince={selectedProvince} />
         <DiscoverProperties withinContentRail />
-        <ToolsServicesSection />
         <TopDevelopers selectedProvince={selectedProvince} />
         <AgenciesSection selectedProvince={selectedProvince} />
         <AgentsSection selectedProvince={selectedProvince} />
         <ExploreCities
           withinContentRail
-          selectedProvince={selectedProvince}
-          onProvinceChange={onProvinceChange}
-        />
-        <HomeMarketInsightsSection
           selectedProvince={selectedProvince}
           onProvinceChange={onProvinceChange}
         />

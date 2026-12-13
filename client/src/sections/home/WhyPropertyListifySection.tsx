@@ -18,6 +18,8 @@ import {
   MessageSquare,
   Network,
   Search,
+  TrendingUp,
+  UserRound,
   Users,
   UsersRound,
   Wrench,
@@ -199,6 +201,53 @@ const WHY_AUDIENCES: readonly Audience[] = [
   },
 ];
 
+
+type AudienceShortcut = { label: string; description: string; href: string; icon: LucideIcon };
+
+/**
+ * Shortcut tiles per audience (Mandate C): the former standalone tools module
+ * folded into this section so the ecosystem shortcuts live with the audience
+ * explanation they belong to, instead of duplicating it higher up the page.
+ */
+const SHORTCUTS_BY_AUDIENCE: Record<string, readonly AudienceShortcut[]> = {
+  'buy-rent': [
+    { label: 'Buy a home', description: 'Homes for sale across South Africa', href: '/property-for-sale', icon: Home },
+    { label: 'Rent a home', description: 'Rental homes and apartments', href: '/property-to-rent', icon: KeyRound },
+    { label: 'New developments', description: 'Projects straight from developers', href: '/new-developments', icon: Building2 },
+    { label: 'Explore areas', description: 'Cities, suburbs and neighbourhoods', href: '/south-africa', icon: MapPinned },
+  ],
+  'sell-let': [
+    { label: 'Browse agents', description: 'An agent lists your property for you', href: '/agents', icon: UserRound },
+    { label: 'Market insights', description: 'Asking-price signals by area', href: '/#home-insights-heading', icon: TrendingUp },
+    { label: 'Explore areas', description: 'See where demand is building', href: '/south-africa', icon: MapPinned },
+    { label: 'Property services', description: 'Trades and services for your home', href: '/services', icon: Wrench },
+  ],
+  agents: [
+    { label: 'Set up your profile', description: 'Your public presence on Property Listify', href: '/advertise/sell/agents', icon: BriefcaseBusiness },
+    { label: 'Agent directory', description: 'How consumers find practitioners', href: '/agents', icon: Users },
+    { label: 'Market insights', description: 'Asking-price signals by area', href: '/#home-insights-heading', icon: TrendingUp },
+    { label: 'Explore areas', description: 'Coverage areas consumers search', href: '/south-africa', icon: MapPinned },
+  ],
+  agencies: [
+    { label: 'Agency details', description: 'How agency accounts work', href: '/advertise/sell/agencies', icon: UsersRound },
+    { label: 'Browse agencies', description: 'Agency businesses', href: '/agencies', icon: Building2 },
+    { label: 'Explore areas', description: 'Where your team operates', href: '/south-africa', icon: MapPinned },
+    { label: 'Market insights', description: 'Asking-price signals by area', href: '/#home-insights-heading', icon: TrendingUp },
+  ],
+  developers: [
+    { label: 'Developer details', description: 'How developer accounts work', href: '/advertise/sell/developers', icon: Building2 },
+    { label: 'New developments', description: 'Live project discovery', href: '/new-developments', icon: Layers },
+    { label: 'Developer directory', description: 'Brands building across South Africa', href: '/developers', icon: Users },
+    { label: 'Market insights', description: 'Asking-price signals by area', href: '/#home-insights-heading', icon: TrendingUp },
+  ],
+  services: [
+    { label: 'See provider details', description: 'How service accounts work', href: '/advertise/services', icon: Wrench },
+    { label: 'Browse the directory', description: 'Approved service businesses', href: '/services', icon: Users },
+    { label: 'Guides library', description: 'Practical property guidance', href: '/services/guides', icon: ClipboardList },
+    { label: 'Explore areas', description: 'Coverage areas consumers search', href: '/south-africa', icon: MapPinned },
+  ],
+};
+
 function isServicesLink(link: PanelLink): boolean {
   return link.href === '/services' || link.href.startsWith('/services/');
 }
@@ -314,6 +363,10 @@ export function WhyPropertyListifySection() {
             const secondaryLinks = (item.secondary ?? []).filter(
               link => !(servicesHeld && isServicesLink(link)),
             );
+            const shortcuts = (SHORTCUTS_BY_AUDIENCE[item.id] ?? []).filter(
+              shortcut => !(servicesHeld && isServicesLink(shortcut)),
+            );
+            const PanelIcon = item.tabIcon;
             return (
               <div
                 key={item.id}
@@ -322,13 +375,17 @@ export function WhyPropertyListifySection() {
                 aria-labelledby={`home-why-tab-${item.id}`}
                 aria-hidden={selected ? undefined : true}
                 tabIndex={selected ? 0 : -1}
-                className={`gap-8 rounded-3xl border border-slate-200 bg-white p-5 shadow-[0_20px_60px_-30px_rgba(15,61,145,0.35)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2774AE] sm:p-6 lg:col-start-1 lg:row-start-1 lg:gap-8 lg:p-8 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] ${
+                className={`relative gap-8 overflow-hidden rounded-3xl border border-slate-200 bg-white p-5 shadow-[0_20px_60px_-30px_rgba(15,61,145,0.35)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2774AE] sm:p-6 lg:col-start-1 lg:row-start-1 lg:gap-8 lg:p-8 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] ${
                   selected
                     ? 'grid motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-300'
                     : 'hidden lg:grid lg:invisible'
                 }`}
               >
-                <div className="flex flex-col">
+                <PanelIcon
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -right-6 -top-6 h-36 w-36 text-[#2774AE]/[0.07]"
+                />
+                <div className="relative flex flex-col">
                   <h3 className="text-2xl font-bold leading-tight tracking-tight text-slate-900 md:text-[1.9rem]">
                     {item.headline}
                   </h3>
@@ -357,7 +414,7 @@ export function WhyPropertyListifySection() {
                           <a
                             key={link.href}
                             href={link.href}
-                            className="inline-flex min-h-11 items-center whitespace-nowrap text-sm font-bold text-[#1f5f94] underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2774AE]"
+                            className="inline-flex min-h-[44px] items-center whitespace-nowrap text-sm font-bold text-[#1f5f94] underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2774AE]"
                           >
                             {link.label}
                           </a>
@@ -367,7 +424,7 @@ export function WhyPropertyListifySection() {
                   </div>
                 </div>
 
-                <ul className="grid content-start gap-3 sm:grid-cols-3">
+                <ul className="relative grid content-start gap-3 sm:grid-cols-3">
                   {item.benefits.map(({ title, text, icon: Icon }) => (
                     <li
                       key={title}
@@ -380,6 +437,36 @@ export function WhyPropertyListifySection() {
                       <p className="mt-1.5 text-sm leading-6 text-slate-700">{text}</p>
                     </li>
                   ))}
+                </ul>
+
+                <ul
+                  className="relative grid grid-cols-2 gap-3 lg:col-span-2 lg:grid-cols-4"
+                  data-testid="home-why-shortcuts"
+                  aria-label={`Shortcuts for ${item.tab}`}
+                >
+                  {shortcuts.map(shortcut => {
+                    const ShortcutIcon = shortcut.icon;
+                    return (
+                      <li key={shortcut.label} className="min-w-0">
+                        <a
+                          href={shortcut.href}
+                          className="group flex h-full items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 px-3.5 py-3 transition hover:-translate-y-0.5 hover:border-[#2774AE]/50 hover:bg-white hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2774AE] focus-visible:ring-offset-2"
+                        >
+                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-[#1f5f94] transition group-hover:bg-[#1f5f94] group-hover:text-white">
+                            <ShortcutIcon className="h-5 w-5" aria-hidden="true" />
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-bold text-slate-900">
+                              {shortcut.label}
+                            </span>
+                            <span className="mt-0.5 line-clamp-2 block text-xs leading-4 text-slate-500">
+                              {shortcut.description}
+                            </span>
+                          </span>
+                        </a>
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             );

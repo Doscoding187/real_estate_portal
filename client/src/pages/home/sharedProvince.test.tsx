@@ -22,7 +22,9 @@ import {
   useHomeProvinceState,
 } from '@/lib/useHomeProvince';
 
-/** The page's wiring: one province state handed to every section, each with its own pills. */
+/** The page's wiring: one province state handed to every section. Trending and
+ *  Areas carry the pill rows; Insights follows the shared province through its
+ *  prop and shows that province's cities instead (Mandate C founder direction). */
 function Page() {
   const [province, setProvince] = useHomeProvinceState();
   return (
@@ -65,16 +67,16 @@ describe('one province for the whole homepage', () => {
 
   it('defaults to Gauteng in every section', () => {
     render(<Page />);
-    for (const group of [
-      'Province for trending',
-      'Province for areas',
-      'Province for price insights',
-    ]) {
+    for (const group of ['Province for trending', 'Province for areas']) {
       expect(pressed(group)).toBe('Gauteng');
     }
+    expect(
+      screen.queryByRole('group', { name: 'Province for price insights' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText(/asking in Gauteng/)).toBeInTheDocument();
   });
 
-  it.each(['Province for trending', 'Province for areas', 'Province for price insights'])(
+  it.each(['Province for trending', 'Province for areas'])(
     'a choice made in the pills of "%s" updates all sections, is remembered and does not scroll',
     groupName => {
       const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
@@ -84,13 +86,10 @@ describe('one province for the whole homepage', () => {
           name: 'KwaZulu-Natal',
         }),
       );
-      for (const group of [
-        'Province for trending',
-        'Province for areas',
-        'Province for price insights',
-      ]) {
+      for (const group of ['Province for trending', 'Province for areas']) {
         expect(pressed(group)).toBe('KwaZulu-Natal');
       }
+      expect(screen.getByText(/asking in KwaZulu-Natal/)).toBeInTheDocument();
       expect(areasQuery.mock.calls.at(-1)?.[0].provincePlaceId).toBe(
         'pl-place-01-153d9daaed02608619c762aa',
       );
@@ -122,7 +121,10 @@ describe('one province for the whole homepage', () => {
         name: 'Free State',
       }),
     );
-    expect(pressed('Province for price insights')).toBe('Free State');
+    expect(pressed('Province for trending')).toBe('Free State');
+    expect(insightsQuery.mock.calls.at(-1)?.[0].provincePlaceId).toBe(
+      'pl-place-01-a5e69690b90509167e54a142',
+    );
     getItem.mockRestore();
     setItem.mockRestore();
   });

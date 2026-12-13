@@ -16,7 +16,9 @@ const marketplaceLinks = [
   ...(isHomepageHeroJourneyEnabled('developments')
     ? [{ label: 'Developments', href: '/new-developments' }]
     : []),
+  { label: 'Shared Living', href: '/shared-living' },
   { label: 'Agents', href: '/agents' },
+  { label: 'Agencies', href: '/agencies' },
   ...(isHomepageHeroJourneyEnabled('developments')
     ? [{ label: 'Developers', href: '/developers' }]
     : []),
@@ -53,6 +55,7 @@ const professionalLinks = [
   { label: 'For Agents', href: '/advertise/sell/agents' },
   { label: 'For Agencies', href: '/advertise/sell/agencies' },
   { label: 'For Developers', href: '/advertise/sell/developers' },
+  { label: 'For Service Providers', href: '/advertise/services' },
   { label: 'Referrals', href: '/distribution-network' },
 ];
 
@@ -75,22 +78,23 @@ export function ModernFooter() {
           className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))] lg:items-start"
         >
           <div className="max-w-md">
-            <Link href="/" className="text-xl font-bold tracking-tight text-white">
+            <Link href="/" className="inline-flex min-h-[44px] items-center text-xl font-bold tracking-tight text-white">
               Property Listify
             </Link>
             <p className="mt-3 text-sm leading-6 text-slate-400">
               Find property, connect with verified listing contacts, and advertise your property.
+              Agents, agencies, developers and service businesses, in one ecosystem.
             </p>
           </div>
 
           <nav aria-label="Marketplace footer navigation">
             <h2 className="mb-3 text-sm font-semibold text-white">Marketplace</h2>
-            <ul className="grid grid-cols-1 gap-x-8 gap-y-2 sm:grid-cols-2 lg:grid-cols-1">
+            <ul className="grid grid-cols-1 gap-x-8 sm:grid-cols-2 lg:grid-cols-1">
               {marketplaceLinks.map(link => (
                 <li key={link.href}>
                   <Link
                     href={link.href}
-                    className="text-sm text-slate-300 transition-colors hover:text-blue-400"
+                    className="inline-flex min-h-[44px] items-center text-sm text-slate-300 transition-colors hover:text-blue-400"
                   >
                     {link.label}
                   </Link>
@@ -100,12 +104,12 @@ export function ModernFooter() {
           </nav>
           <nav aria-label="Explore by area footer navigation">
             <h2 className="mb-3 text-sm font-semibold text-white">Explore by area</h2>
-            <ul className="grid grid-cols-1 gap-x-8 gap-y-2">
+            <ul className="grid grid-cols-1 gap-x-8">
               {areaLinks.map(link => (
                 <li key={link.href}>
                   <Link
                     href={link.href}
-                    className="text-sm text-slate-300 transition-colors hover:text-blue-400"
+                    className="inline-flex min-h-[44px] items-center text-sm text-slate-300 transition-colors hover:text-blue-400"
                   >
                     {link.label}
                   </Link>
@@ -115,12 +119,12 @@ export function ModernFooter() {
           </nav>
           <nav aria-label="Professionals footer navigation">
             <h2 className="mb-3 text-sm font-semibold text-white">For professionals</h2>
-            <ul className="grid grid-cols-1 gap-x-8 gap-y-2">
+            <ul className="grid grid-cols-1 gap-x-8">
               {professionalLinks.map(link => (
                 <li key={link.href}>
                   <Link
                     href={link.href}
-                    className="text-sm text-slate-300 transition-colors hover:text-blue-400"
+                    className="inline-flex min-h-[44px] items-center text-sm text-slate-300 transition-colors hover:text-blue-400"
                   >
                     {link.label}
                   </Link>
@@ -134,14 +138,14 @@ export function ModernFooter() {
           Support:{' '}
           <a
             href={`mailto:${SUPPORT_EMAIL}`}
-            className="text-slate-300 transition-colors hover:text-blue-400"
+            className="inline-flex min-h-[44px] items-center text-slate-300 transition-colors hover:text-blue-400"
           >
             {SUPPORT_EMAIL}
           </a>{' '}
           |{' '}
           <a
             href={SUPPORT_PHONE_TEL_HREF}
-            className="text-slate-300 transition-colors hover:text-blue-400"
+            className="inline-flex min-h-[44px] items-center text-slate-300 transition-colors hover:text-blue-400"
           >
             {SUPPORT_PHONE_DISPLAY}
           </a>{' '}
@@ -150,7 +154,7 @@ export function ModernFooter() {
             href={SUPPORT_WHATSAPP_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-slate-300 transition-colors hover:text-blue-400"
+            className="inline-flex min-h-[44px] items-center text-slate-300 transition-colors hover:text-blue-400"
           >
             WhatsApp
           </a>
@@ -165,7 +169,7 @@ export function ModernFooter() {
               <Link
                 key={link.href}
                 href={link.href}
-                className="transition-colors hover:text-blue-400"
+                className="inline-flex min-h-[44px] items-center transition-colors hover:text-blue-400"
               >
                 {link.label}
               </Link>

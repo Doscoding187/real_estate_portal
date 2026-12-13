@@ -1,10 +1,10 @@
-# Newly launched developments (homepage section 3, Mandate C)
+# Newly launched developments (homepage section 4, Mandate C)
 
 Component: `client/src/sections/home/NewDevelopmentsModule.tsx` · Server: `properties.searchDevelopments` (`server/routers.ts`) → `publicDevelopmentSearchService`, the same authority as `/new-developments`.
 
 ## 1. Why this section exists
 
-**Mandate C (2026-12-13, founder-review candidate):** a compact, tinted promotional module between Trending and Browse by city/category, in the Square Yards "Newly launched projects" pattern. It breaks up the repetition of full-sized carousels with smaller horizontal project cards on a distinct light-blue ground, and gives freshly launched projects a merchandising moment without displacing the Developers brand section further down.
+**Mandate C (2026-12-13, founder-review candidate):** a compact, tinted promotional module between Market insights and Browse by city/category (position 4), in the Square Yards "Newly launched projects" pattern. It breaks up the repetition of full-sized carousels with smaller horizontal project cards on a distinct light-blue ground, and gives freshly launched projects a merchandising moment without displacing the Developers brand section further down.
 
 ## 2. What it shows
 

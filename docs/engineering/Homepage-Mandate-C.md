@@ -131,3 +131,40 @@ Founder/architect inspection of `http://localhost:3020/` (Live / Populated /
 Sparse / Empty via the preview switcher), section-by-section refinement
 direction, then — only on explicit approval — finalization, regression
 verification and the normal PR workflow.
+
+
+## Iteration 2 (founder direction, 2026-12-13, local checkpoint pending)
+
+- **Hero subtitle:** "Empowering every property journey, connecting
+  people/properties/professionals/services in one ecosystem" with the final
+  word rolling through the four ecosystem nouns in brand colours (grid-stacked
+  crossfade, sr-only full list, static under reduced motion).
+- **Order:** Market insights moved to position 3 (right after Trending);
+  Newly launched developments to position 4. No section removed.
+- **Insights:** the repeated province pill row and the iteration-1 locality
+  carousel were removed at founder direction. The selector is now the cities
+  of the page-selected province; the three detail cards are unchanged.
+  Dev-populated preview expands the city set (Johannesburg, Pretoria,
+  Randburg, Centurion, Midrand, Sandton for Gauteng) using real canonical
+  Place ids, so every link is genuine. Deferred with founder agreement to
+  report back: interactive rates/price map per municipality (needs boundary
+  geometry + per-place aggregates we do not yet hold — feasible later, not a
+  quick style change), price-trend series and registration counts (no such
+  data authority today; never fabricated).
+- **Tools & services folded into Why:** the standalone module duplicated the
+  Why audience section and was removed; its shortcut tiles now live inside
+  each Why audience panel (four real-destination tiles per audience,
+  services tiles filtered while held), with a faint audience-icon watermark.
+- **Agencies vs Agents cards:** agencies are logo-first cards (brand tile,
+  location, agents/for-sale/to-rent stat row in preview data); agents get a
+  large photo tile (80px). Developer cards were left as-is at founder
+  direction ("in tune"). Live agencies remain honest-empty (no public feed).
+- **Footer:** 44px link targets throughout, Agencies + Shared Living added
+  to Marketplace, "For Service Providers" added to Professionals, ecosystem
+  sentence added to the brand blurb. The footer's verified-boundary comment
+  and held-journey behaviour are unchanged.
+
+- **Card refinement (founder direction):** agency cards are logo-first (wide
+  brand tile, then agents / for-sale / to-rent stats) and agent cards use a
+  large photo tile; developer cards were left unchanged at founder direction.
+  Live agencies remain honest-empty until a public agencies feed exists.

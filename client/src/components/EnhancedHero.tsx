@@ -79,6 +79,60 @@ export interface EnhancedHeroProps {
   activeTab?: string;
   onTabChange?: (tab: string) => void;
 }
+/**
+ * Rolling ecosystem word for the hero subtitle (founder direction, Mandate C):
+ * people → properties → professionals → services, each in a brand colour,
+ * looping with a soft rise/fade. All words stack in one grid cell so the line
+ * never jumps. Screen readers get the full list once; reduced-motion users
+ * get a static word.
+ */
+const HERO_ROTATING_WORDS = [
+  { word: 'people', className: 'text-blue-700' },
+  { word: 'properties', className: 'text-cyan-600' },
+  { word: 'professionals', className: 'text-[#1f5f94]' },
+  { word: 'services', className: 'text-amber-600' },
+] as const;
+
+function HeroRotatingWord() {
+  const [index, setIndex] = useState(0);
+  const [reducedMotion, setReducedMotion] = useState(false);
+
+  useEffect(() => {
+    const query = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    setReducedMotion(Boolean(query?.matches));
+    if (query?.matches) return;
+    const timer = window.setInterval(
+      () => setIndex(current => (current + 1) % HERO_ROTATING_WORDS.length),
+      2600,
+    );
+    return () => window.clearInterval(timer);
+  }, []);
+
+  if (reducedMotion) {
+    return <span className={`font-semibold ${HERO_ROTATING_WORDS[0].className}`}>people</span>;
+  }
+
+  return (
+    <>
+      <span className="sr-only">people, properties, professionals or services</span>
+      <span aria-hidden="true" className="relative inline-grid align-baseline">
+        {HERO_ROTATING_WORDS.map((item, wordIndex) => (
+          <span
+            key={item.word}
+            className={`col-start-1 row-start-1 font-semibold transition-all duration-500 motion-reduce:transition-none ${item.className} ${
+              wordIndex === index
+                ? 'translate-y-0 opacity-100'
+                : 'pointer-events-none translate-y-2 opacity-0'
+            }`}
+          >
+            {item.word}
+          </span>
+        ))}
+      </span>
+    </>
+  );
+}
+
 type HeroFilters = HomeSearchFilters;
 type FilterKey = keyof HeroFilters;
 type FilterDefinition = {
@@ -814,8 +868,12 @@ export function EnhancedHero({
             </h1>
           )}
           <p className="mx-auto mt-5 max-w-3xl text-base font-medium leading-7 text-slate-600 sm:text-lg">
-            {subtitle ||
-              'Discover homes, new developments and areas. Decide with trusted agents, developers and market insight — all in one connected property ecosystem.'}
+            {subtitle || (
+              <>
+                Empowering every property journey, connecting <HeroRotatingWord /> in one
+                ecosystem.
+              </>
+            )}
           </p>
         </header>
         <div

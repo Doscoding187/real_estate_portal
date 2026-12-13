@@ -277,6 +277,10 @@ export type DevPreviewProfessional = {
   areaLabel: string;
   yearsExperience?: number;
   image?: string;
+  /** Agency-only sample stats (preview composition only). */
+  agentsCount?: number;
+  forSaleCount?: number;
+  toRentCount?: number;
 };
 
 export const DEV_PREVIEW_PROFESSIONALS: DevPreviewProfessional[] = [
@@ -304,6 +308,10 @@ export const DEV_PREVIEW_PROFESSIONALS: DevPreviewProfessional[] = [
     name: 'Sample Realty Group',
     specialization: 'Sales & rentals across northern Johannesburg',
     areaLabel: 'Johannesburg',
+    yearsExperience: 16,
+    agentsCount: 14,
+    forSaleCount: 52,
+    toRentCount: 18,
   },
   {
     id: 'preview-pro-4',
@@ -311,5 +319,9 @@ export const DEV_PREVIEW_PROFESSIONALS: DevPreviewProfessional[] = [
     name: 'Sample Coastal Homes',
     specialization: 'Coastal apartments & estates, Durban north',
     areaLabel: 'Durban',
+    yearsExperience: 11,
+    agentsCount: 9,
+    forSaleCount: 37,
+    toRentCount: 12,
   },
 ];

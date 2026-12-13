@@ -9,11 +9,11 @@ import { Button } from '@/components/ui/button';
 import { SectionEmptyState } from '@/components/ui/SectionEmptyState';
 import { Skeleton } from '@/components/ui/skeleton';
 import { buildTransactionalGeographyHref } from '@/lib/geographySearchHandoff';
-import { ProvincePills } from '@/components/home/ProvincePills';
 import { homeProvincePlaceId } from '@/lib/homeProvinceOptions';
 import { trpc } from '@/lib/trpc';
 import { useSharedHomeProvince } from '@/lib/useHomeProvince';
 import { formatCurrency } from '@/lib/utils';
+import { CITY_GUIDES, CITY_GUIDE_PLACE_IDS } from '@/lib/cityGuides';
 import {
   PreviewDataBadge,
   useDevHomepagePreviewState,
@@ -43,9 +43,6 @@ type CityInsight = {
 /** Whole-province figures ("province") or one city's figures ("city"). */
 type InsightScope = 'province' | 'city';
 
-const JOHANNESBURG_PLACE_ID = 'pl-place-01-21f154cd5d0954c29ec7525f';
-const SANDTON_PLACE_ID = 'pl-place-01-dee61758ef3bda7cd1a258ad';
-
 function insightBands(
   counts: number[],
 ): CityInsight['askingPriceBands'] {
@@ -72,6 +69,7 @@ function insightBands(
 function mockProvinceInsights(
   provincePlaceId: string,
   provinceName: string,
+  sparse: boolean,
 ): ProvinceInsights {
   const computedAt = new Date().toISOString();
   const province: CityInsight = {
@@ -87,29 +85,57 @@ function mockProvinceInsights(
     sampleSize: 248,
     computedAt,
   };
-  const johannesburg: CityInsight = {
-    ...province,
-    placeId: JOHANNESBURG_PLACE_ID,
-    name: 'Johannesburg',
-    activeSaleListings: 142,
-    medianAskingPrice: 1_985_000,
-    typicalPricePerM2: 17_250,
-    askingPriceBands: insightBands([24, 58, 38, 16, 6]),
-    leadingLocality: { name: 'Sandton', listingCount: 38, href: '/property-for-sale' },
-    sampleSize: 142,
-  };
-  const sandton: CityInsight = {
-    ...province,
-    placeId: SANDTON_PLACE_ID,
-    name: 'Sandton',
-    activeSaleListings: 38,
-    medianAskingPrice: 3_850_000,
-    typicalPricePerM2: 26_900,
-    askingPriceBands: insightBands([0, 4, 12, 14, 8]),
-    leadingLocality: null,
-    sampleSize: 38,
-  };
-  return { province, cities: [johannesburg, sandton] };
+
+  // Cities of the selected province (founder direction): the selector shows
+  // the province's cities, ranked by sample listings, linking to genuine
+  // search/guide pages via their canonical Place ids.
+  const citySpecs: Array<{ slug: string; listings: number; median: number }> =
+    provinceName === 'Gauteng'
+      ? [
+          { slug: 'johannesburg', listings: 142, median: 1_985_000 },
+          { slug: 'pretoria', listings: 121, median: 2_450_000 },
+          { slug: 'randburg', listings: 71, median: 2_750_000 },
+          { slug: 'centurion', listings: 64, median: 2_150_000 },
+          { slug: 'midrand', listings: 58, median: 2_350_000 },
+          { slug: 'sandton', listings: 38, median: 3_850_000 },
+        ]
+      : CITY_GUIDES.filter(guide => guide.province === provinceName).map((guide, index) => ({
+          slug: guide.slug,
+          listings: Math.max(12, 96 - index * 14),
+          median: 1_850_000 - index * 120_000,
+        }));
+
+  const cities: CityInsight[] = citySpecs
+    .filter(spec => CITY_GUIDE_PLACE_IDS[spec.slug])
+    .slice(0, sparse ? 2 : undefined)
+    .map((spec, index) => {
+      const guide = CITY_GUIDES.find(item => item.slug === spec.slug);
+      const bands = insightBands([
+        Math.round(spec.listings * 0.15),
+        Math.round(spec.listings * 0.38),
+        Math.round(spec.listings * 0.27),
+        Math.round(spec.listings * 0.13),
+        Math.max(1, spec.listings - Math.round(spec.listings * 0.93)),
+      ]);
+      return {
+        placeId: CITY_GUIDE_PLACE_IDS[spec.slug],
+        name: guide?.name ?? spec.slug,
+        provinceName,
+        href: guide?.href ?? null,
+        activeSaleListings: spec.listings,
+        medianAskingPrice: spec.median,
+        typicalPricePerM2: 15_000 + index * 900,
+        askingPriceBands: bands,
+        leadingLocality:
+          spec.slug === 'johannesburg'
+            ? { name: 'Sandton', listingCount: 38, href: '/property-for-sale' }
+            : null,
+        sampleSize: spec.listings,
+        computedAt,
+      };
+    });
+
+  return { province, cities };
 }
 
 type ProvinceInsights = { province: CityInsight | null; cities: CityInsight[] };
@@ -443,6 +469,7 @@ function CardSkeletons() {
   );
 }
 
+
 export function HomeMarketInsightsSection({
   selectedProvince,
   onProvinceChange,
@@ -451,7 +478,7 @@ export function HomeMarketInsightsSection({
   selectedProvince?: string;
   onProvinceChange?: (province: string) => void;
 } = {}) {
-  const [province, setProvince] = useSharedHomeProvince(selectedProvince, onProvinceChange);
+  const [province] = useSharedHomeProvince(selectedProvince, onProvinceChange);
   const provincePlaceId = homeProvincePlaceId(province);
   const { data, isLoading, isError, error, refetch } =
     trpc.homeMarketInsights.getProvinceInsights.useQuery(
@@ -466,7 +493,7 @@ export function HomeMarketInsightsSection({
   const previewState = useDevHomepagePreviewState();
   const insights =
     previewState === 'populated' || previewState === 'sparse'
-      ? mockProvinceInsights(provincePlaceId ?? '', province)
+      ? mockProvinceInsights(provincePlaceId ?? '', province, previewState === 'sparse')
       : previewState === 'empty'
         ? undefined
         : (data as ProvinceInsights | undefined);
@@ -486,6 +513,8 @@ export function HomeMarketInsightsSection({
         : undefined;
   const missing = isError && isProcedureMissing(error);
   const selectedKey = selected?.scope === 'province' ? ALL_KEY : selected?.city.placeId;
+
+
 
   return (
     <section className="home-section bg-white" aria-labelledby="home-insights-heading">
@@ -508,11 +537,6 @@ export function HomeMarketInsightsSection({
         </p>
       </div>
 
-      <ProvincePills
-        selectedProvince={province}
-        onProvinceChange={setProvince}
-        label="Province for price insights"
-      />
 
       {isLoading && previewState === 'live' ? (
         <CardSkeletons />

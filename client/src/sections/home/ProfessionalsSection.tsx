@@ -40,6 +40,8 @@ type ProfessionalCardData = {
   image?: string | null;
   href: string;
   kindLabel: string;
+  variant: 'agent' | 'agency';
+  stats?: Array<{ label: string; value: string }>;
 };
 
 function initialsOf(name: string): string {
@@ -49,35 +51,79 @@ function initialsOf(name: string): string {
 }
 
 function ProfessionalCard({ card }: { card: ProfessionalCardData }) {
+  if (card.variant === 'agency') {
+    // Agencies lead with their logo/brand tile, then the numbers that fill
+    // the card: team size and current buy/rent listings (founder direction).
+    return (
+      <Link
+        href={card.href}
+        className="group flex h-full flex-col rounded-xl border border-slate-200 bg-white p-4 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2774AE] focus-visible:ring-offset-2"
+      >
+        <span className="flex h-16 items-center justify-center overflow-hidden rounded-xl border border-slate-100 bg-slate-50 px-4">
+          {card.image ? (
+            <img src={card.image} alt={`${card.name} logo`} className="max-h-12 w-auto object-contain" />
+          ) : (
+            <span aria-hidden="true" className="text-2xl font-bold tracking-wide text-[#2774AE]">
+              {initialsOf(card.name)}
+            </span>
+          )}
+        </span>
+        <span className="mt-3 line-clamp-1 text-[15px] font-bold leading-tight text-slate-900 group-hover:text-[#2774AE]">
+          {card.name}
+        </span>
+        <span className="mt-0.5 flex items-center gap-1 text-xs text-slate-500">
+          <MapPin className="h-3.5 w-3.5 shrink-0 text-[#2774AE]" aria-hidden="true" />
+          <span className="line-clamp-1">{card.areaLabel}</span>
+        </span>
+        {card.stats && card.stats.length > 0 ? (
+          <span className="mt-3 grid grid-cols-3 gap-2 border-t border-slate-100 pt-3">
+            {card.stats.map(stat => (
+              <span key={stat.label} className="flex flex-col items-center text-center">
+                <span className="text-sm font-bold text-slate-900">{stat.value}</span>
+                <span className="mt-0.5 text-[11px] font-medium leading-tight text-slate-500">
+                  {stat.label}
+                </span>
+              </span>
+            ))}
+          </span>
+        ) : null}
+        <span className="mt-auto inline-flex min-h-[44px] items-center gap-1 pt-3 text-sm font-semibold text-[#2774AE] group-hover:underline">
+          View agency <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+        </span>
+      </Link>
+    );
+  }
+
+  // Agents lead with a large recognisable photo (initials fallback).
   return (
     <Link
       href={card.href}
       className="group flex h-full flex-col rounded-xl border border-slate-200 bg-white p-4 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2774AE] focus-visible:ring-offset-2"
     >
-      <div className="flex items-center gap-3">
-        <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full border border-slate-100 bg-blue-50">
+      <div className="flex items-center gap-4">
+        <span className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-100 bg-blue-50">
           {card.image ? (
             <img src={card.image} alt="" className="h-full w-full object-cover" />
           ) : (
-            <span aria-hidden="true" className="text-base font-bold text-[#2774AE]">
+            <span aria-hidden="true" className="text-xl font-bold text-[#2774AE]">
               {initialsOf(card.name)}
             </span>
           )}
         </span>
         <span className="flex min-w-0 flex-col justify-center">
-          <span className="line-clamp-1 text-[15px] font-bold leading-tight text-slate-900 transition-colors group-hover:text-[#2774AE]">
+          <span className="line-clamp-2 text-base font-bold leading-tight text-slate-900 transition-colors group-hover:text-[#2774AE]">
             {card.name}
           </span>
           <span className="mt-0.5 line-clamp-1 text-xs text-slate-500">{card.subline}</span>
+          <span className="mt-1.5 inline-flex w-fit rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+            {card.kindLabel}
+          </span>
         </span>
       </div>
       <p className="mt-3 flex items-center gap-1.5 text-xs font-medium text-slate-600">
         <MapPin className="h-3.5 w-3.5 shrink-0 text-[#2774AE]" aria-hidden="true" />
         <span className="line-clamp-1">{card.areaLabel}</span>
       </p>
-      <span className="mt-2 inline-flex w-fit rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
-        {card.kindLabel}
-      </span>
       <span className="mt-auto inline-flex min-h-[44px] items-center gap-1 pt-3 text-sm font-semibold text-[#2774AE] group-hover:underline">
         View profile <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
       </span>
@@ -99,6 +145,21 @@ function mockCard(professional: DevPreviewProfessional): ProfessionalCardData {
       professional.kind === 'agent'
         ? `Estate agent${professional.yearsExperience ? ` · ${professional.yearsExperience} yrs` : ''}`
         : 'Agency',
+    variant: professional.kind,
+    stats:
+      professional.kind === 'agency'
+        ? [
+            ...(professional.agentsCount !== undefined
+              ? [{ label: 'Agents', value: String(professional.agentsCount) }]
+              : []),
+            ...(professional.forSaleCount !== undefined
+              ? [{ label: 'For sale', value: String(professional.forSaleCount) }]
+              : []),
+            ...(professional.toRentCount !== undefined
+              ? [{ label: 'To rent', value: String(professional.toRentCount) }]
+              : []),
+          ]
+        : undefined,
   };
 }
 
@@ -166,6 +227,7 @@ export function AgentsSection({ selectedProvince }: { selectedProvince?: string 
         typeof agent.yearsExperience === 'number' && agent.yearsExperience > 0
           ? `Estate agent · ${agent.yearsExperience}+ yrs`
           : 'Estate agent',
+      variant: 'agent' as const,
     };
   });
 

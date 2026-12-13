@@ -9,7 +9,6 @@ vi.mock('@/lib/trpc', () => ({
 
 import { NewDevelopmentsModule } from './NewDevelopmentsModule';
 import { ResearchGuidesSection } from './ResearchGuidesSection';
-import { ToolsServicesSection } from './ToolsServicesSection';
 
 describe('NewDevelopmentsModule', () => {
   beforeEach(() => {
@@ -54,28 +53,6 @@ describe('NewDevelopmentsModule', () => {
     expect(screen.getByRole('link', { name: /view all developments/i })).toHaveAttribute(
       'href',
       expect.stringContaining('/new-developments'),
-    );
-  });
-});
-
-describe('ToolsServicesSection', () => {
-  it('switches audience tabs between real destination tiles', () => {
-    render(<ToolsServicesSection />);
-
-    expect(screen.getByRole('link', { name: /buy a home/i })).toHaveAttribute(
-      'href',
-      '/property-for-sale',
-    );
-
-    fireEvent.click(screen.getByRole('tab', { name: 'Professionals' }));
-
-    expect(screen.getByRole('link', { name: /join as an agent/i })).toHaveAttribute(
-      'href',
-      '/advertise/sell/agents',
-    );
-    expect(screen.getByRole('link', { name: /join as a developer/i })).toHaveAttribute(
-      'href',
-      '/advertise/sell/developers',
     );
   });
 });
