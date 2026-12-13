@@ -40,3 +40,5 @@ The old closing panel spoke only to buyers ("Ready to find your next home?") and
 - Earlier: one blue panel, "Start your search", two buttons (Browse, List with us).
 - Owner decision, 2026-11-12: "List with us" lives here and not in the hero (moved from `dc71cd08c`).
 - 2026-11-12: split into two doors.
+
+**Mandate C update (2026-12-13, founder-review candidate):** both closing cards remain, with consistent canvas spacing replacing the section-specific 56px/96px top margins, slightly reduced padding, and no forced flex stretching that left dead space above the buttons. Destinations ("Browse homes for sale" honours the caller's browse handler; "List with us" → `/advertise`) are unchanged.

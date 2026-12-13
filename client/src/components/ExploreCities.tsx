@@ -11,6 +11,11 @@ import { CITY_GUIDES, POPULAR_CITY_SLUGS, PROVINCE_TILES } from '@/lib/cityGuide
 import { homeProvincePlaceId } from '@/lib/homeProvinceOptions';
 import { trpc } from '@/lib/trpc';
 import { useSharedHomeProvince } from '@/lib/useHomeProvince';
+import {
+  PreviewDataBadge,
+  useDevHomepagePreviewState,
+} from '@/pages/home/devHomepagePreview';
+import { DEV_PREVIEW_AREA_COUNTS } from '@/pages/home/devHomepagePreviewData';
 
 interface ExploreCitiesProps {
   title?: string;
@@ -160,7 +165,8 @@ export function ExploreCities({
   const serverAreas = !missing && !query.isError && result ? result.areas : [];
   const useServer = serverAreas.length > 0;
 
-  const tiles: Tile[] = useServer
+  const previewState = useDevHomepagePreviewState();
+  const baseTiles: Tile[] = useServer
     ? serverAreas.slice(0, AREA_LIMIT).map(area => ({
         key: area.placeId,
         name: area.name,
@@ -169,6 +175,19 @@ export function ExploreCities({
         glyphSlug: glyphSlugForArea(area.href, area.name),
       }))
     : staticTiles(province);
+  // Development-only preview: representative counts so tile captions can be
+  // reviewed populated. Sparse keeps counts on only the first few areas.
+  const tiles: Tile[] =
+    previewState === 'populated' || previewState === 'sparse'
+      ? baseTiles.map((tile, index) => ({
+          ...tile,
+          caption:
+            previewState === 'sparse' && index >= 2
+              ? province
+              : areaCaption(DEV_PREVIEW_AREA_COUNTS[tile.name] ?? 0, province),
+        }))
+      : baseTiles;
+  const hasCounts = tiles.some(tile => /\d/.test(tile.caption));
 
   const viewAllHref = (useServer ? result?.province.href : null) ?? '/south-africa';
   const provinceTile = PROVINCE_TILES.find(tile => tile.name === province);
@@ -182,8 +201,10 @@ export function ExploreCities({
               {title}
             </h2>
             <p className="text-[13px] leading-5 text-slate-600 md:text-sm md:leading-6">
-              Popular areas in {province}, with the number of properties listed in each.
+              Popular areas in {province}
+              {hasCounts ? ', with the number of properties listed in each.' : '.'}
             </p>
+            <PreviewDataBadge />
           </div>
           <Link
             href="/south-africa"

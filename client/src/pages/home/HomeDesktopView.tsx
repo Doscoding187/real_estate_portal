@@ -9,6 +9,13 @@ import { WhyPropertyListifySection } from '@/sections/home/WhyPropertyListifySec
 import { HomeTrendingSection } from '@/sections/home/HomeTrendingSection';
 import type { HeroTab } from '@/types/hero';
 import { HomeMarketInsightsSection } from '@/sections/home/HomeMarketInsightsSection';
+import { NewDevelopmentsModule } from '@/sections/home/NewDevelopmentsModule';
+import { ResearchGuidesSection } from '@/sections/home/ResearchGuidesSection';
+import { ToolsServicesSection } from '@/sections/home/ToolsServicesSection';
+import {
+  AgenciesSection,
+  AgentsSection,
+} from '@/sections/home/ProfessionalsSection';
 
 type HomeDesktopViewProps = {
   activeHeroTab: HeroTab;
@@ -28,7 +35,7 @@ export function HomeDesktopView({
   onTabChange,
 }: HomeDesktopViewProps) {
   return (
-    <section data-home-viewport="desktop">
+    <section data-home-viewport="desktop" className="home-canvas">
       <EnhancedHero activeTab={heroTabValue} onTabChange={onTabChange} />
       <ContentRail>
         <HomeTrendingSection
@@ -36,8 +43,12 @@ export function HomeDesktopView({
           onProvinceChange={onProvinceChange}
           activeHeroTab={activeHeroTab}
         />
+        <NewDevelopmentsModule selectedProvince={selectedProvince} />
         <DiscoverProperties withinContentRail />
+        <ToolsServicesSection />
         <TopDevelopers selectedProvince={selectedProvince} />
+        <AgenciesSection selectedProvince={selectedProvince} />
+        <AgentsSection selectedProvince={selectedProvince} />
         <ExploreCities
           withinContentRail
           selectedProvince={selectedProvince}
@@ -47,6 +58,7 @@ export function HomeDesktopView({
           selectedProvince={selectedProvince}
           onProvinceChange={onProvinceChange}
         />
+        <ResearchGuidesSection />
         <WhyPropertyListifySection />
         <ListWithUsSection />
         <CTASection onBrowse={onBrowseProperties} />

@@ -30,6 +30,11 @@ import {
   useTrendingRailQuery,
   type TrendingRailCard,
 } from './useTrendingRailQuery';
+import {
+  PreviewDataBadge,
+  useDevHomepagePreviewState,
+} from '@/pages/home/devHomepagePreview';
+import { devPreviewListings } from '@/pages/home/devHomepagePreviewData';
 
 const positiveNumber = (value: unknown): number | null => {
   const number = typeof value === 'number' ? value : Number(value);
@@ -148,6 +153,7 @@ export function HomeTrendingSection({
   const [failedImages, setFailedImages] = useState<Set<string>>(() => new Set());
   const [saveTrigger, setSaveTrigger] = useState<HTMLElement | null>(null);
   const savedUnitTypes = useSavedUnitTypes();
+  const previewState = useDevHomepagePreviewState();
   const utils = trpc.useUtils();
   const { data: favorites = [] } = trpc.properties.getFavorites.useQuery(undefined, {
     enabled: isAuthenticated,
@@ -227,11 +233,64 @@ export function HomeTrendingSection({
     );
   }
 
+  // Development-only preview states: representative cards so the populated
+  // composition can be reviewed before live inventory exists. Never in prod.
+  if (previewState === 'populated' || previewState === 'sparse') {
+    const mockListings = devPreviewListings(
+      activeHeroTab === 'rent' ? 'rent' : 'sale',
+      previewState === 'sparse',
+    );
+    return (
+      <section className="home-section">
+        <div className="home-section-header">
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#2774AE]">
+              Explore property
+            </p>
+            <PreviewDataBadge />
+          </div>
+          <h2 className={HEADING_CLASS}>{heroContent.title}</h2>
+          <p className={SUBTITLE_CLASS}>{heroContent.subtitle}</p>
+        </div>
+        <ProvincePills selectedProvince={selectedProvince} onProvinceChange={onProvinceChange} />
+        <div className="group/rail relative w-full" data-testid="home-property-carousel">
+          <Carousel opts={{ align: 'start', loop: false }} className="w-full" aria-label="Explore property carousel (preview data)">
+            <CarouselContent className="-ml-3.5 justify-start pb-2">
+              {mockListings.map(item => (
+                <CarouselItem key={item.id} className="basis-[77%] pl-3.5 sm:basis-[64%] md:basis-1/2 lg:basis-1/4">
+                  <SimpleHomeListingCard
+                    id={item.id}
+                    title={item.title}
+                    city={item.city}
+                    suburb={item.suburb}
+                    image={item.image}
+                    href={activeHeroTab === 'rent' ? '/property-to-rent' : '/property-for-sale'}
+                    price={item.price}
+                    bedrooms={item.bedrooms}
+                    bathrooms={item.bathrooms}
+                    area={item.area}
+                    yardSize={item.yardSize}
+                    parkingCount={item.parkingCount}
+                    propertyType={item.propertyType}
+                    listingType={activeHeroTab === 'rent' ? 'rent' : 'sale'}
+                    badgeLabel={activeHeroTab === 'rent' ? 'To rent' : 'For sale'}
+                    onFavoriteClick={() => toast.info('Preview data — saving is disabled in preview.')}
+                  />
+                </CarouselItem>
+              ))}
+            </CarouselContent>
+          </Carousel>
+        </div>
+      </section>
+    );
+  }
+
   // The server already orders, photo-filters and mixes unit types; only images that fail to load
   // in this browser are dropped here.
-  const trendingItems = railCards
-    .filter(item => !failedImages.has(item.image as string))
-    .slice(0, RAIL_LIMIT);
+  const trendingItems =
+    previewState === 'empty'
+      ? []
+      : railCards.filter(item => !failedImages.has(item.image as string)).slice(0, RAIL_LIMIT);
   const listingType = activeHeroTab === 'rent' ? 'rent' : 'sale';
   const provincePlaceId = homeProvincePlaceId(selectedProvince);
   const viewAllHref = provincePlaceId
@@ -254,8 +313,11 @@ export function HomeTrendingSection({
   return (
     <section className="home-section">
       <div className="home-section-header">
-        <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-orange-100 bg-orange-50 px-3 py-1">
-          <span className="text-sm font-semibold text-orange-600">Explore property</span>
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#2774AE]">
+            Explore property
+          </p>
+          <PreviewDataBadge />
         </div>
         <h2 className={HEADING_CLASS}>{heroContent.title}</h2>
         <p className={SUBTITLE_CLASS}>{heroContent.subtitle}</p>
@@ -263,7 +325,7 @@ export function HomeTrendingSection({
 
       <ProvincePills selectedProvince={selectedProvince} onProvinceChange={onProvinceChange} />
 
-      {isLoading ? (
+      {isLoading && previewState === 'live' ? (
         <div
           className="-mx-4 overflow-hidden px-4 sm:mx-0 sm:px-0"
           data-testid="home-property-feed-loading"
@@ -285,7 +347,7 @@ export function HomeTrendingSection({
           </div>
           <span className="sr-only">Loading published property</span>
         </div>
-      ) : isError ? (
+      ) : isError && previewState === 'live' ? (
         <div
           className="rounded-xl border border-amber-200 bg-amber-50 px-5 py-8 text-center"
           role="alert"
@@ -407,7 +469,7 @@ export function HomeTrendingSection({
           </Carousel>
         </div>
       ) : (
-        <div className="rounded-xl border border-dashed border-slate-200 bg-white px-5 py-10 text-center">
+        <div className="rounded-xl border border-dashed border-slate-200 bg-white px-5 py-6 text-center">
           <h3 className="text-sm font-bold text-slate-900">
             No published matches in {selectedProvince} yet
           </h3>
@@ -416,7 +478,7 @@ export function HomeTrendingSection({
           </p>
           <a
             href={activeHeroTab === 'rent' ? '/property-to-rent' : '/property-for-sale'}
-            className="mt-4 inline-flex min-h-11 items-center justify-center rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-blue-700"
+            className="mt-4 inline-flex min-h-[44px] items-center justify-center rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-blue-700"
           >
             Browse available property
           </a>
@@ -425,7 +487,7 @@ export function HomeTrendingSection({
       {viewAllHref && !isLoading && !isError ? (
         <a
           href={viewAllHref}
-          className="mt-3 inline-flex min-h-11 items-center gap-1 text-sm font-bold text-blue-700 hover:text-blue-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+          className="mt-3 inline-flex min-h-[44px] items-center gap-1 text-sm font-bold text-blue-700 hover:text-blue-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
         >
           {`View all homes ${listingType === 'rent' ? 'to rent' : 'for sale'} in ${selectedProvince}`}
         </a>

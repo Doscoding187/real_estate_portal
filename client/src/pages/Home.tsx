@@ -15,6 +15,7 @@ import { HomeDesktopView } from '@/pages/home/HomeDesktopView';
 import { HomeMobileView } from '@/pages/home/HomeMobileView';
 import { useIsMobile } from '@/hooks/useMobile';
 import { PageFrame } from '@/components/ui/page-frame';
+import { DevPreviewStateBar } from '@/pages/home/devHomepagePreview';
 import {
   buildOrganizationStructuredData,
   buildWebsiteStructuredData,
@@ -120,6 +121,7 @@ export default function Home() {
           )}
         </PageFrame>
       </HomeSearchProvider>
+      <DevPreviewStateBar />
     </HomeLayout>
   );
 }

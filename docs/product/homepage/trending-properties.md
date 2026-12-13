@@ -89,3 +89,5 @@ Applied in this order:
 - **2026-11-12 (owner decision):** the fourth detail is now parking, else stand size, else nothing; the "{n} available" fallback was removed.
 - **2026-11-12 (card 58):** page switched to the server's trending order, photo filter and unit-type cards, with the older-API fallback described in section 6.
 - **2026-11-12:** restored from the owner's screenshot (cards 44 and 44 rework), now addressing provinces by place id through `properties.searchPublicInventory`; owner set the revenue goal and the content rules above.
+
+**Mandate C update (2026-12-13, founder-review candidate):** the orange "Explore property" pill is now the shared blue-caps eyebrow used by the other sections. The empty state is shorter (reduced padding). Development-only preview states (`?preview=populated|sparse|empty`, dev builds only) render labelled sample listing cards through the same `SimpleHomeListingCard`; the heart on a preview card explains that saving is disabled in preview. Live behaviour, ordering authority and the device-save rule are unchanged.

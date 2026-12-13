@@ -242,9 +242,9 @@ export function WhyPropertyListifySection() {
     <section
       data-testid="home-why-property-listify"
       aria-labelledby="home-why-heading"
-      className="mt-14 md:mt-24"
+      className=""
     >
-      <div className="relative overflow-hidden rounded-[1.75rem] border border-slate-200 bg-gradient-to-b from-slate-50 via-white to-blue-50/60 px-4 py-9 sm:px-6 md:rounded-[2rem] md:px-10 md:py-14">
+      <div className="relative overflow-hidden rounded-[1.75rem] border border-slate-200 bg-gradient-to-b from-slate-50 via-white to-blue-50/60 px-4 py-8 sm:px-6 md:rounded-[2rem] md:px-10 md:py-12">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-[#2774AE]/10 blur-3xl"
@@ -255,7 +255,7 @@ export function WhyPropertyListifySection() {
           </p>
           <h2
             id="home-why-heading"
-            className="mt-3 text-[1.75rem] font-bold leading-[1.1] tracking-tight text-slate-900 sm:text-4xl md:text-[2.75rem]"
+            className="mt-3 text-[1.65rem] font-bold leading-[1.1] tracking-tight text-slate-900 sm:text-[2rem] md:text-4xl"
           >
             One place for every property move.
           </h2>
@@ -288,7 +288,7 @@ export function WhyPropertyListifySection() {
                   tabIndex={selected ? 0 : -1}
                   onClick={() => select(item.id)}
                   onKeyDown={event => onKeyDown(event, index)}
-                  className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border px-4 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2774AE] focus-visible:ring-offset-2 ${
+                  className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-full border px-4 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2774AE] focus-visible:ring-offset-2 ${
                     selected
                       ? 'border-[#1f5f94] bg-[#1f5f94] text-white shadow-md shadow-blue-900/15'
                       : 'border-slate-300 bg-white text-slate-800 hover:border-[#2774AE]/50 hover:bg-blue-50'
@@ -322,7 +322,7 @@ export function WhyPropertyListifySection() {
                 aria-labelledby={`home-why-tab-${item.id}`}
                 aria-hidden={selected ? undefined : true}
                 tabIndex={selected ? 0 : -1}
-                className={`gap-8 rounded-3xl border border-slate-200 bg-white p-5 shadow-[0_20px_60px_-30px_rgba(15,61,145,0.35)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2774AE] sm:p-7 lg:col-start-1 lg:row-start-1 lg:gap-10 lg:p-10 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] ${
+                className={`gap-8 rounded-3xl border border-slate-200 bg-white p-5 shadow-[0_20px_60px_-30px_rgba(15,61,145,0.35)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2774AE] sm:p-6 lg:col-start-1 lg:row-start-1 lg:gap-8 lg:p-8 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] ${
                   selected
                     ? 'grid motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-300'
                     : 'hidden lg:grid lg:invisible'
@@ -343,7 +343,7 @@ export function WhyPropertyListifySection() {
                       {servicesHeld && item.heldToday ? item.heldToday : item.today}
                     </p>
                   </div>
-                  <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-1 xl:mt-auto xl:pt-6">
+                  <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-1">
                     <a
                       href={item.cta.href}
                       className="inline-flex min-h-12 items-center gap-2 rounded-full bg-[#1f5f94] px-7 text-sm font-bold text-white shadow-md shadow-blue-900/20 transition hover:bg-[#174d7b] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2774AE] focus-visible:ring-offset-2"
@@ -371,12 +371,12 @@ export function WhyPropertyListifySection() {
                   {item.benefits.map(({ title, text, icon: Icon }) => (
                     <li
                       key={title}
-                      className="group rounded-2xl border border-slate-200 bg-gradient-to-b from-white to-slate-50 p-5 transition motion-safe:hover:-translate-y-0.5 hover:border-[#2774AE]/40 hover:shadow-lg hover:shadow-blue-900/10"
+                      className="group rounded-2xl border border-slate-200 bg-gradient-to-b from-white to-slate-50 p-4 transition motion-safe:hover:-translate-y-0.5 hover:border-[#2774AE]/40 hover:shadow-lg hover:shadow-blue-900/10"
                     >
-                      <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-100 text-[#1f5f94] ring-1 ring-blue-200/70 transition group-hover:bg-[#1f5f94] group-hover:text-white">
-                        <Icon className="h-7 w-7" aria-hidden="true" />
+                      <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-100 text-[#1f5f94] ring-1 ring-blue-200/70 transition group-hover:bg-[#1f5f94] group-hover:text-white">
+                        <Icon className="h-6 w-6" aria-hidden="true" />
                       </div>
-                      <h4 className="mt-4 text-base font-bold text-slate-900">{title}</h4>
+                      <h4 className="mt-3 text-base font-bold text-slate-900">{title}</h4>
                       <p className="mt-1.5 text-sm leading-6 text-slate-700">{text}</p>
                     </li>
                   ))}

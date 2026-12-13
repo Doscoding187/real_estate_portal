@@ -14,6 +14,10 @@ import { homeProvincePlaceId } from '@/lib/homeProvinceOptions';
 import { trpc } from '@/lib/trpc';
 import { useSharedHomeProvince } from '@/lib/useHomeProvince';
 import { formatCurrency } from '@/lib/utils';
+import {
+  PreviewDataBadge,
+  useDevHomepagePreviewState,
+} from '@/pages/home/devHomepagePreview';
 
 /** What the server sends per city (server/services/homeMarketInsightsService.ts). */
 type CityInsight = {
@@ -38,6 +42,75 @@ type CityInsight = {
 
 /** Whole-province figures ("province") or one city's figures ("city"). */
 type InsightScope = 'province' | 'city';
+
+const JOHANNESBURG_PLACE_ID = 'pl-place-01-21f154cd5d0954c29ec7525f';
+const SANDTON_PLACE_ID = 'pl-place-01-dee61758ef3bda7cd1a258ad';
+
+function insightBands(
+  counts: number[],
+): CityInsight['askingPriceBands'] {
+  const ranges: Array<[string, number, number | null]> = [
+    ['Under R1m', 0, 1_000_000],
+    ['R1m – R2m', 1_000_000, 2_000_000],
+    ['R2m – R3.5m', 2_000_000, 3_500_000],
+    ['R3.5m – R5m', 3_500_000, 5_000_000],
+    ['R5m+', 5_000_000, null],
+  ];
+  return ranges.map(([label, minPrice, maxPrice], index) => ({
+    key: label,
+    label,
+    minPrice,
+    maxPrice,
+    count: counts[index] ?? 0,
+  }));
+}
+
+/**
+ * Development-only representative insights (see devHomepagePreview.tsx).
+ * Shapes mirror the server contract exactly; figures are fictional samples.
+ */
+function mockProvinceInsights(
+  provincePlaceId: string,
+  provinceName: string,
+): ProvinceInsights {
+  const computedAt = new Date().toISOString();
+  const province: CityInsight = {
+    placeId: provincePlaceId,
+    name: provinceName,
+    provinceName,
+    href: null,
+    activeSaleListings: 248,
+    medianAskingPrice: 2_150_000,
+    typicalPricePerM2: 18_400,
+    askingPriceBands: insightBands([31, 86, 74, 39, 18]),
+    leadingLocality: { name: 'Sandton', listingCount: 38, href: '/property-for-sale' },
+    sampleSize: 248,
+    computedAt,
+  };
+  const johannesburg: CityInsight = {
+    ...province,
+    placeId: JOHANNESBURG_PLACE_ID,
+    name: 'Johannesburg',
+    activeSaleListings: 142,
+    medianAskingPrice: 1_985_000,
+    typicalPricePerM2: 17_250,
+    askingPriceBands: insightBands([24, 58, 38, 16, 6]),
+    leadingLocality: { name: 'Sandton', listingCount: 38, href: '/property-for-sale' },
+    sampleSize: 142,
+  };
+  const sandton: CityInsight = {
+    ...province,
+    placeId: SANDTON_PLACE_ID,
+    name: 'Sandton',
+    activeSaleListings: 38,
+    medianAskingPrice: 3_850_000,
+    typicalPricePerM2: 26_900,
+    askingPriceBands: insightBands([0, 4, 12, 14, 8]),
+    leadingLocality: null,
+    sampleSize: 38,
+  };
+  return { province, cities: [johannesburg, sandton] };
+}
 
 type ProvinceInsights = { province: CityInsight | null; cities: CityInsight[] };
 
@@ -390,7 +463,13 @@ export function HomeMarketInsightsSection({
           isProcedureMissing(failure) ? false : failureCount < 2,
       },
     );
-  const insights = data as ProvinceInsights | undefined;
+  const previewState = useDevHomepagePreviewState();
+  const insights =
+    previewState === 'populated' || previewState === 'sparse'
+      ? mockProvinceInsights(provincePlaceId ?? '', province)
+      : previewState === 'empty'
+        ? undefined
+        : (data as ProvinceInsights | undefined);
   const cities = useMemo(() => insights?.cities ?? [], [insights]);
   const provinceFigures = insights?.province ?? null;
 
@@ -411,9 +490,12 @@ export function HomeMarketInsightsSection({
   return (
     <section className="home-section bg-white" aria-labelledby="home-insights-heading">
       <div className="home-section-header max-w-3xl">
-        <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#2774AE]">
-          Property price insights
-        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#2774AE]">
+            Property price insights
+          </p>
+          <PreviewDataBadge />
+        </div>
         <h2
           id="home-insights-heading"
           className="home-section-title mt-2 text-[1.125rem] font-bold text-slate-900 sm:text-xl md:text-[26px]"
@@ -432,9 +514,9 @@ export function HomeMarketInsightsSection({
         label="Province for price insights"
       />
 
-      {isLoading ? (
+      {isLoading && previewState === 'live' ? (
         <CardSkeletons />
-      ) : isError && !missing ? (
+      ) : isError && !missing && previewState === 'live' ? (
         <div
           className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-7 text-center"
           role="alert"
@@ -468,7 +550,7 @@ export function HomeMarketInsightsSection({
                     aria-pressed={isSelected}
                     aria-controls="home-market-insights-content"
                     onClick={() => setChoice({ province, key: chip.key })}
-                    className={`min-h-11 shrink-0 whitespace-nowrap rounded-full border px-4 py-2 text-[13px] font-semibold transition-colors md:text-sm ${FOCUS_RING} ${
+                    className={`min-h-[44px] shrink-0 whitespace-nowrap rounded-full border px-4 py-2 text-[13px] font-semibold transition-colors md:text-sm ${FOCUS_RING} ${
                       isSelected
                         ? 'border-[#2774AE] bg-[#EEF5FB] text-[#1d5a8e]'
                         : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-[#2774AE]'

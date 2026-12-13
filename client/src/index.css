@@ -240,6 +240,42 @@
       padding-bottom: 2rem;
     }
   }
+
+  /* Mandate C homepage canvas: one neutral ground, modular white section
+     containers with a single vertical rhythm (inspired by Square Yards'
+     consistent section composition). Scoped to the homepage views via
+     .home-canvas so no other page using .home-section/.content-rail changes. */
+  .home-canvas {
+    background-color: #e9eff5;
+  }
+
+  .home-canvas .content-rail {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    padding-top: 1.25rem;
+    padding-bottom: 2.5rem;
+  }
+
+  .home-canvas .home-section {
+    background-color: #ffffff;
+    border: 1px solid rgb(203 213 225 / 0.65);
+    border-radius: 1.5rem;
+    box-shadow: 0 1px 3px rgb(15 23 42 / 0.05);
+    padding-inline: 1rem;
+  }
+
+  @media (min-width: 640px) {
+    .home-canvas .home-section {
+      padding-inline: 1.5rem;
+    }
+
+    .home-canvas .content-rail {
+      gap: 1.5rem;
+      padding-top: 1.5rem;
+      padding-bottom: 3rem;
+    }
+  }
 }
 
 @layer utilities {

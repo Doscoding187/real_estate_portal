@@ -47,3 +47,5 @@ Section sits in its own soft card with generous spacing (`mt-14` on phones, `mt-
 - Earlier: three-step "Discover, Decide, Connect" cards.
 - 2026-11-12: replaced by the audience switch above.
 - 2026-11-13: sixth tab (service providers), design and spacing lift.
+
+**Mandate C update (2026-12-13, founder-review candidate):** presented as one of the modular sections on the neutral canvas with consistent spacing; vertical margins are now supplied by the shared canvas rhythm instead of section-specific 56px/96px top margins. Audience tabs are true 44px targets, benefit cards are slightly tighter, and the CTA row no longer floats to the bottom of an oversized panel. Audiences, copy rules, destinations and held-journey behaviour are unchanged. No audience or destination was removed.

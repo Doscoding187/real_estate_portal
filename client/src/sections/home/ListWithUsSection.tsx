@@ -64,7 +64,7 @@ export function ListWithUsSection() {
     <section
       data-testid="home-professional-entry"
       aria-labelledby="professional-entry-heading"
-      className="relative mt-14 overflow-hidden rounded-[1.75rem] border border-white/10 bg-gradient-to-br from-slate-950 via-[#0b2a4a] to-[#0f4c81] px-5 py-10 text-white shadow-[0_30px_80px_-30px_rgba(15,23,42,0.6)] sm:px-6 md:mt-24 md:rounded-[2rem] md:px-10 md:py-14"
+      className="relative overflow-hidden rounded-[1.75rem] border border-white/10 bg-gradient-to-br from-slate-950 via-[#0b2a4a] to-[#0f4c81] px-5 py-10 text-white shadow-[0_30px_80px_-30px_rgba(15,23,42,0.6)] sm:px-6 md:rounded-[2rem] md:px-10 md:py-12"
     >
       <div
         aria-hidden="true"
@@ -82,7 +82,7 @@ export function ListWithUsSection() {
           </p>
           <h2
             id="professional-entry-heading"
-            className="mt-3 text-[1.75rem] font-bold leading-[1.1] tracking-tight sm:text-4xl md:text-[2.75rem]"
+            className="mt-3 text-[1.65rem] font-bold leading-[1.1] tracking-tight sm:text-[2rem] md:text-4xl"
           >
             List with Property Listify
           </h2>
@@ -98,7 +98,7 @@ export function ListWithUsSection() {
         </a>
       </div>
 
-      <div className="relative mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="relative mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {PROFESSIONAL_PATHS.map(({ title, get, today, href, cta, icon: Icon, open }) => (
           <article
             key={title}
@@ -124,7 +124,7 @@ export function ListWithUsSection() {
             </div>
             <h3 className="mt-4 text-lg font-bold text-white">{title}</h3>
             <p className="mt-2 text-sm leading-6 text-white">{get}</p>
-            <p className="mt-3 flex-1 text-sm font-semibold leading-6 text-white">{today}</p>
+            <p className="mt-3 text-sm font-semibold leading-6 text-white">{today}</p>
             <a
               href={href}
               className={`mt-5 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full px-4 py-2 text-center text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 ${

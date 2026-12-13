@@ -42,3 +42,5 @@ Seven tabs on every build, in this order: **Buy · Rent · New Developments · S
 ## 6. History
 
 - **2026-11-12 (card 49):** owner decided all seven tabs show on hosted builds, New Developments becomes public, and the three other journeys get empty-state pages instead of "This section is not available yet".
+
+**Mandate C update (2026-12-13, founder-review candidate, not yet approved for integration):** headline is now "South Africa's smart property platform" with ecosystem supporting copy ("Discover homes, new developments and areas. Decide with trusted agents, developers and market insight — all in one connected property ecosystem."). Journey tabs are true 44px targets (`min-h-[44px]`; rem-based `min-h-11` renders ~39px under the clamped root font size). A helper line ("Start typing, then choose a suggestion to search.") appears when a journey is selected but no place is chosen yet, so the disabled Search button no longer reads as broken. Journey destinations, URL building and Place authority are unchanged.

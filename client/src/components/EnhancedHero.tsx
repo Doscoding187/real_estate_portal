@@ -807,7 +807,7 @@ export function EnhancedHero({
             </h1>
           ) : (
             <h1 className="text-4xl font-bold leading-[1.05] tracking-tight text-slate-950 sm:text-5xl lg:text-6xl">
-              <span className="block">South Africa&apos;s smarter</span>
+              <span className="block">South Africa&apos;s smart</span>
               <span className="block bg-gradient-to-r from-blue-700 via-blue-600 to-cyan-600 bg-clip-text text-transparent">
                 property platform
               </span>
@@ -815,7 +815,7 @@ export function EnhancedHero({
           )}
           <p className="mx-auto mt-5 max-w-3xl text-base font-medium leading-7 text-slate-600 sm:text-lg">
             {subtitle ||
-              'Search homes for sale and to rent, explore areas, and connect with trusted property professionals.'}
+              'Discover homes, new developments and areas. Decide with trusted agents, developers and market insight — all in one connected property ecosystem.'}
           </p>
         </header>
         <div
@@ -843,7 +843,7 @@ export function EnhancedHero({
                       aria-pressed={selected}
                       onClick={() => selectJourney(category.key)}
                       onFocus={() => setPriceRangeOpen(false)}
-                      className={`flex min-h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-semibold transition-all duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 active:translate-y-px lg:px-4 ${selected ? 'bg-blue-700 text-white shadow-md shadow-blue-700/25' : 'text-slate-700 hover:bg-blue-50 hover:text-blue-700'}`}
+                      className={`flex min-h-[44px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-semibold transition-all duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 active:translate-y-px lg:px-4 ${selected ? 'bg-blue-700 text-white shadow-md shadow-blue-700/25' : 'text-slate-700 hover:bg-blue-50 hover:text-blue-700'}`}
                     >
                       <Icon className="h-4 w-4" />
                       {category.label}
@@ -956,6 +956,10 @@ export function EnhancedHero({
             {locationSelectionNotice ? (
               <p className="mt-3 text-sm text-slate-600" role="status">
                 {locationSelectionNotice}
+              </p>
+            ) : journey && journey !== 'developments' && selectedLocations.length === 0 ? (
+              <p className="mt-3 text-sm text-slate-500">
+                Start typing, then choose a suggestion to search.
               </p>
             ) : null}
             {showIntentResolver && !journey ? (
