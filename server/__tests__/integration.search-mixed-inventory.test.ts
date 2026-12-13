@@ -19,8 +19,10 @@ import {
   cataloguePublishers,
   developmentPlaceAssignments,
   developments,
+  listingMedia,
   listings,
   properties,
+  propertyImages,
   unitTypes,
 } from '../../drizzle/schema';
 import { getDb } from '../db';
@@ -54,10 +56,28 @@ const created = {
   propertyIds: [] as number[],
   developmentIds: [] as number[],
   unitTypeIds: [] as string[],
+  mediaIds: [] as number[],
+  imageIds: [] as number[],
 };
 
 function idOf(result: any): number {
   return Number(result?.insertId || result?.[0]?.insertId || 0);
+}
+
+/**
+ * The approved source may embed a versioned pricing contract, which wins over
+ * the listing price columns. Rewrite that embedded asking price (in both the
+ * source details and the approval snapshot) so the clones stay coherent at
+ * their own price.
+ */
+function withPrice(details: unknown, price: number): unknown {
+  if (!details || typeof details !== 'object' || Array.isArray(details)) return details;
+  const copy = structuredClone(details) as Record<string, any>;
+  const contract = copy.pricingContract;
+  if (contract && typeof contract === 'object' && contract.intent === 'sale') {
+    copy.pricingContract = { ...contract, askingPrice: price };
+  }
+  return copy;
 }
 
 function iso(offsetDays: number): string {
@@ -91,6 +111,22 @@ describeWithDatabase('Mandate A/B integrated search on the disposable database',
     platformListing = seededListing;
     platformProperty = seededProperty;
 
+    // The approved-source contract mirrors the source media and the public
+    // projection images one-for-one; the clones below must copy both exactly.
+    const seededMedia = await db
+      .select()
+      .from(listingMedia)
+      .where(eq(listingMedia.listingId, seededListing.id))
+      .orderBy(listingMedia.displayOrder, listingMedia.id);
+    const seededImages = await db
+      .select()
+      .from(propertyImages)
+      .where(eq(propertyImages.propertyId, seededProperty.id))
+      .orderBy(propertyImages.displayOrder, propertyImages.id);
+    if (!seededMedia.some(media => media.mediaType === 'image')) {
+      throw new Error('The Search-to-Lead platform listing media fixture is missing.');
+    }
+
     const [platformPublisher] = await db
       .select()
       .from(cataloguePublishers)
@@ -111,6 +147,7 @@ describeWithDatabase('Mandate A/B integrated search on the disposable database',
         askingPrice: price.toFixed(2),
         status: 'published',
         approvalStatus: 'approved',
+        propertyDetails: withPrice(platformListing.propertyDetails, price),
         publishedAt: iso(index),
         createdAt: iso(index),
         updatedAt: iso(index),
@@ -119,6 +156,31 @@ describeWithDatabase('Mandate A/B integrated search on the disposable database',
       const listingId = idOf(listingResult);
       created.listingIds.push(listingId);
 
+      const clonedMediaIdBySourceId = new Map<number, number>();
+      for (const { id: mediaId, ...mediaRest } of seededMedia) {
+        const [mediaResult] = await db.insert(listingMedia).values({
+          ...mediaRest,
+          listingId,
+          createdAt: iso(index),
+          uploadedAt: iso(index),
+          processedAt: iso(index),
+        } as any);
+        const clonedMediaId = idOf(mediaResult);
+        clonedMediaIdBySourceId.set(Number(mediaId), clonedMediaId);
+        created.mediaIds.push(clonedMediaId);
+      }
+      // Keep the listing's primary-media pointer inside its own media set.
+      const remappedMainMediaId =
+        platformListing.mainMediaId != null
+          ? clonedMediaIdBySourceId.get(Number(platformListing.mainMediaId))
+          : undefined;
+      if (remappedMainMediaId !== undefined) {
+        await db
+          .update(listings)
+          .set({ mainMediaId: remappedMainMediaId } as any)
+          .where(eq(listings.id, listingId));
+      }
+
       const { id: _propertyId, ...propertyRest } = platformProperty;
       const [propertyResult] = await db.insert(properties).values({
         ...propertyRest,
@@ -126,11 +188,22 @@ describeWithDatabase('Mandate A/B integrated search on the disposable database',
         price,
         sourceListingId: listingId,
         status: 'available',
+        propertySettings: withPrice(platformProperty.propertySettings, price),
         createdAt: iso(index),
         updatedAt: iso(index),
         ...placePersistence,
       } as any);
-      created.propertyIds.push(idOf(propertyResult));
+      const propertyId = idOf(propertyResult);
+      created.propertyIds.push(propertyId);
+
+      for (const { id: _imageId, ...imageRest } of seededImages) {
+        const [imageResult] = await db.insert(propertyImages).values({
+          ...imageRest,
+          propertyId,
+          createdAt: iso(index),
+        } as any);
+        created.imageIds.push(idOf(imageResult));
+      }
     }
 
     // One published development with two available unit types (R700k/R800k,
@@ -209,8 +282,14 @@ describeWithDatabase('Mandate A/B integrated search on the disposable database',
         .where(inArray(developmentPlaceAssignments.developmentId, created.developmentIds));
       await db.delete(developments).where(inArray(developments.id, created.developmentIds));
     }
+    if (created.imageIds.length) {
+      await db.delete(propertyImages).where(inArray(propertyImages.id, created.imageIds));
+    }
     if (created.propertyIds.length) {
       await db.delete(properties).where(inArray(properties.id, created.propertyIds));
+    }
+    if (created.mediaIds.length) {
+      await db.delete(listingMedia).where(inArray(listingMedia.id, created.mediaIds));
     }
     if (created.listingIds.length) {
       await db.delete(listings).where(inArray(listings.id, created.listingIds));
@@ -283,8 +362,12 @@ describeWithDatabase('Mandate A/B integrated search on the disposable database',
   }, 120_000);
 
   it('keeps an exact locality scope without widening into other places', async () => {
-    const scoped = await search({ sortOption: 'price_asc', page: 0 });
-    expect(scoped.locationState).toBe('resolved');
+    const scoped = await Promise.all(
+      [0, 1, 2].map(page => search({ sortOption: 'price_asc', page })),
+    );
+    expect(scoped[0]?.locationState).toBe('resolved');
+    const scopedIds = new Set(scoped.flatMap(result => result.cards.map(card => card.id)));
+
     const other = await publicSearchService.searchInventory({
       canonicalPlaceId: 'pl-place-01-dee61758ef3bda7cd1a258ad',
       listingType: 'sale',
@@ -292,7 +375,8 @@ describeWithDatabase('Mandate A/B integrated search on the disposable database',
       page: 0,
       pageSize: 12,
     });
-    expect(other.cards.every(card => card.id !== scoped.cards[0]?.id)).toBe(true);
-    expect((other as any).total).toBe(0);
+    // Sandton has its own scenario inventory; none of the North Riding
+    // fixtures may appear there.
+    expect(other.cards.some(card => scopedIds.has(card.id))).toBe(false);
   }, 120_000);
 });
