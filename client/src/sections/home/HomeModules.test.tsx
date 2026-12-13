@@ -37,6 +37,8 @@ describe('NewDevelopmentsModule', () => {
     render(<NewDevelopmentsModule selectedProvince="Gauteng" />);
 
     expect(screen.getByText('Live Example Project')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Next developments' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Previous developments' })).toBeInTheDocument();
     expect(screen.getByText(/Selling now/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /explore project/i })).toHaveAttribute(
       'href',

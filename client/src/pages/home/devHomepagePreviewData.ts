@@ -292,6 +292,7 @@ export const DEV_PREVIEW_PROFESSIONALS: DevPreviewProfessional[] = [
     specialization: 'Residential sales · Sandton & Bryanston',
     areaLabel: 'Sandton, Johannesburg',
     yearsExperience: 9,
+    image: '/properties/property-detail-preview-v1/study.webp',
   },
   {
     id: 'preview-pro-2',
@@ -301,6 +302,7 @@ export const DEV_PREVIEW_PROFESSIONALS: DevPreviewProfessional[] = [
     specialization: 'Family homes · Pretoria east',
     areaLabel: 'Pretoria',
     yearsExperience: 12,
+    image: '/properties/property-detail-preview-v1/living-kitchen.webp',
   },
   {
     id: 'preview-pro-3',
@@ -308,6 +310,7 @@ export const DEV_PREVIEW_PROFESSIONALS: DevPreviewProfessional[] = [
     name: 'Sample Realty Group',
     specialization: 'Sales & rentals across northern Johannesburg',
     areaLabel: 'Johannesburg',
+    image: '/images/categories/offices-480.webp',
     yearsExperience: 16,
     agentsCount: 14,
     forSaleCount: 52,
@@ -319,6 +322,7 @@ export const DEV_PREVIEW_PROFESSIONALS: DevPreviewProfessional[] = [
     name: 'Sample Coastal Homes',
     specialization: 'Coastal apartments & estates, Durban north',
     areaLabel: 'Durban',
+    image: '/properties/XP05F7nbEz5Z.jpg',
     yearsExperience: 11,
     agentsCount: 9,
     forSaleCount: 37,

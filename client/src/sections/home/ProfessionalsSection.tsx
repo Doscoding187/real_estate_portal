@@ -38,6 +38,8 @@ type ProfessionalCardData = {
   subline: string;
   areaLabel: string;
   image?: string | null;
+  /** Cover photo band (preview samples + future live agency imagery). */
+  coverImage?: string | null;
   href: string;
   kindLabel: string;
   variant: 'agent' | 'agency';
@@ -52,80 +54,106 @@ function initialsOf(name: string): string {
 
 function ProfessionalCard({ card }: { card: ProfessionalCardData }) {
   if (card.variant === 'agency') {
-    // Agencies lead with their logo/brand tile, then the numbers that fill
-    // the card: team size and current buy/rent listings (founder direction).
+    // Agencies lead with imagery: cover photo with an overlapping logo tile,
+    // then the numbers that fill the card (team size, buy/rent listings).
     return (
       <Link
         href={card.href}
-        className="group flex h-full flex-col rounded-xl border border-slate-200 bg-white p-4 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2774AE] focus-visible:ring-offset-2"
+        className="group flex h-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-white transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2774AE] focus-visible:ring-offset-2"
       >
-        <span className="flex h-16 items-center justify-center overflow-hidden rounded-xl border border-slate-100 bg-slate-50 px-4">
-          {card.image ? (
-            <img src={card.image} alt={`${card.name} logo`} className="max-h-12 w-auto object-contain" />
-          ) : (
-            <span aria-hidden="true" className="text-2xl font-bold tracking-wide text-[#2774AE]">
-              {initialsOf(card.name)}
-            </span>
-          )}
-        </span>
-        <span className="mt-3 line-clamp-1 text-[15px] font-bold leading-tight text-slate-900 group-hover:text-[#2774AE]">
-          {card.name}
-        </span>
-        <span className="mt-0.5 flex items-center gap-1 text-xs text-slate-500">
-          <MapPin className="h-3.5 w-3.5 shrink-0 text-[#2774AE]" aria-hidden="true" />
-          <span className="line-clamp-1">{card.areaLabel}</span>
-        </span>
-        {card.stats && card.stats.length > 0 ? (
-          <span className="mt-3 grid grid-cols-3 gap-2 border-t border-slate-100 pt-3">
-            {card.stats.map(stat => (
-              <span key={stat.label} className="flex flex-col items-center text-center">
-                <span className="text-sm font-bold text-slate-900">{stat.value}</span>
-                <span className="mt-0.5 text-[11px] font-medium leading-tight text-slate-500">
-                  {stat.label}
-                </span>
-              </span>
-            ))}
+        {card.coverImage ? (
+          <span className="block h-24 shrink-0 overflow-hidden bg-slate-100">
+            <img src={card.coverImage} alt="" className="h-full w-full object-cover" />
           </span>
-        ) : null}
-        <span className="mt-auto inline-flex min-h-[44px] items-center gap-1 pt-3 text-sm font-semibold text-[#2774AE] group-hover:underline">
-          View agency <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+        ) : (
+          <span className="flex h-24 shrink-0 items-center justify-center overflow-hidden border-b border-slate-100 bg-slate-50 px-4">
+            {card.image ? (
+              <img src={card.image} alt={`${card.name} logo`} className="max-h-14 w-auto object-contain" />
+            ) : (
+              <span aria-hidden="true" className="text-3xl font-bold tracking-wide text-[#2774AE]">
+                {initialsOf(card.name)}
+              </span>
+            )}
+          </span>
+        )}
+        <span className="flex flex-1 flex-col p-4 pt-0">
+          {card.coverImage ? (
+            <span className="-mt-6 flex h-12 w-12 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+              {card.image ? (
+                <img src={card.image} alt={`${card.name} logo`} className="max-h-10 w-auto object-contain p-1" />
+              ) : (
+                <span aria-hidden="true" className="text-base font-bold text-[#2774AE]">
+                  {initialsOf(card.name)}
+                </span>
+              )}
+            </span>
+          ) : null}
+          <span className="mt-3 line-clamp-1 text-[15px] font-bold leading-tight text-slate-900 group-hover:text-[#2774AE]">
+            {card.name}
+          </span>
+          <span className="mt-0.5 flex items-center gap-1 text-xs text-slate-500">
+            <MapPin className="h-3.5 w-3.5 shrink-0 text-[#2774AE]" aria-hidden="true" />
+            <span className="line-clamp-1">{card.areaLabel}</span>
+          </span>
+          {card.stats && card.stats.length > 0 ? (
+            <span className="mt-3 grid grid-cols-3 gap-2 border-t border-slate-100 pt-3">
+              {card.stats.map(stat => (
+                <span key={stat.label} className="flex flex-col items-center text-center">
+                  <span className="text-sm font-bold text-slate-900">{stat.value}</span>
+                  <span className="mt-0.5 text-[11px] font-medium leading-tight text-slate-500">
+                    {stat.label}
+                  </span>
+                </span>
+              ))}
+            </span>
+          ) : null}
+          <span className="mt-auto inline-flex min-h-[44px] items-center gap-1 pt-3 text-sm font-semibold text-[#2774AE] group-hover:underline">
+            View agency <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </span>
         </span>
       </Link>
     );
   }
 
-  // Agents lead with a large recognisable photo (initials fallback).
+  // Agents: cover band (photo in preview, brand gradient live) with a large
+  // overlapping avatar — real profile photo when the directory provides one,
+  // initials monogram otherwise (never a stock face).
   return (
     <Link
       href={card.href}
-      className="group flex h-full flex-col rounded-xl border border-slate-200 bg-white p-4 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2774AE] focus-visible:ring-offset-2"
+      className="group flex h-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-white transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2774AE] focus-visible:ring-offset-2"
     >
-      <div className="flex items-center gap-4">
-        <span className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-100 bg-blue-50">
+      {card.coverImage ? (
+        <span className="block h-20 shrink-0 overflow-hidden bg-slate-100">
+          <img src={card.coverImage} alt="" className="h-full w-full object-cover" />
+        </span>
+      ) : (
+        <span className="block h-20 shrink-0 bg-gradient-to-br from-[#2774AE] to-cyan-600" />
+      )}
+      <span className="flex flex-1 flex-col p-4 pt-0">
+        <span className="-mt-8 flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-white bg-blue-50 shadow-sm">
           {card.image ? (
             <img src={card.image} alt="" className="h-full w-full object-cover" />
           ) : (
-            <span aria-hidden="true" className="text-xl font-bold text-[#2774AE]">
+            <span aria-hidden="true" className="text-base font-bold text-[#2774AE]">
               {initialsOf(card.name)}
             </span>
           )}
         </span>
-        <span className="flex min-w-0 flex-col justify-center">
-          <span className="line-clamp-2 text-base font-bold leading-tight text-slate-900 transition-colors group-hover:text-[#2774AE]">
-            {card.name}
-          </span>
-          <span className="mt-0.5 line-clamp-1 text-xs text-slate-500">{card.subline}</span>
-          <span className="mt-1.5 inline-flex w-fit rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
-            {card.kindLabel}
-          </span>
+        <span className="mt-2.5 line-clamp-2 text-base font-bold leading-tight text-slate-900 transition-colors group-hover:text-[#2774AE]">
+          {card.name}
         </span>
-      </div>
-      <p className="mt-3 flex items-center gap-1.5 text-xs font-medium text-slate-600">
-        <MapPin className="h-3.5 w-3.5 shrink-0 text-[#2774AE]" aria-hidden="true" />
-        <span className="line-clamp-1">{card.areaLabel}</span>
-      </p>
-      <span className="mt-auto inline-flex min-h-[44px] items-center gap-1 pt-3 text-sm font-semibold text-[#2774AE] group-hover:underline">
-        View profile <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+        <span className="mt-0.5 line-clamp-1 text-xs text-slate-500">{card.subline}</span>
+        <span className="mt-1.5 inline-flex w-fit rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+          {card.kindLabel}
+        </span>
+        <p className="mt-2.5 flex items-center gap-1.5 text-xs font-medium text-slate-600">
+          <MapPin className="h-3.5 w-3.5 shrink-0 text-[#2774AE]" aria-hidden="true" />
+          <span className="line-clamp-1">{card.areaLabel}</span>
+        </p>
+        <span className="mt-auto inline-flex min-h-[44px] items-center gap-1 pt-3 text-sm font-semibold text-[#2774AE] group-hover:underline">
+          View profile <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+        </span>
       </span>
     </Link>
   );
@@ -140,6 +168,7 @@ function mockCard(professional: DevPreviewProfessional): ProfessionalCardData {
         ? professional.agencyName
         : professional.specialization,
     areaLabel: professional.areaLabel,
+    coverImage: professional.image ?? null,
     href: professional.kind === 'agent' ? '/agents' : '/agencies',
     kindLabel:
       professional.kind === 'agent'

@@ -1,5 +1,6 @@
 // Why this module exists, what it shows and its rules: docs/product/homepage/new-developments-module.md
-import { ArrowRight, Building2, Sparkles } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowRight, Building2, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
 import { Link } from 'wouter';
 
 import { buildDevelopmentsSearchUrl } from '@/lib/heroJourneySearch';
@@ -85,6 +86,26 @@ export function NewDevelopmentsModule({ selectedProvince }: { selectedProvince?:
   const cards = isPreviewMock ? mockCards : liveCards;
   const viewAllHref = buildDevelopmentsSearchUrl({ canonicalPlaceId: provincePlaceId });
 
+  const railRef = useRef<HTMLUListElement>(null);
+  const [canScrollPrev, setCanScrollPrev] = useState(false);
+  const [canScrollNext, setCanScrollNext] = useState(false);
+  const updateScrollState = () => {
+    const rail = railRef.current;
+    if (!rail) return;
+    setCanScrollPrev(rail.scrollLeft > 4);
+    setCanScrollNext(rail.scrollLeft + rail.clientWidth < rail.scrollWidth - 4);
+  };
+  useEffect(() => {
+    updateScrollState();
+    window.addEventListener('resize', updateScrollState);
+    return () => window.removeEventListener('resize', updateScrollState);
+  }, [cards.length]);
+  const scrollRail = (direction: 1 | -1) => {
+    const rail = railRef.current;
+    if (!rail) return;
+    rail.scrollBy?.({ left: direction * rail.clientWidth * 0.8, behavior: 'smooth' });
+  };
+
   return (
     <section
       aria-labelledby="home-new-developments-heading"
@@ -121,7 +142,10 @@ export function NewDevelopmentsModule({ selectedProvince }: { selectedProvince?:
       </div>
 
       {cards.length > 0 ? (
+        <div className="relative">
         <ul
+          ref={railRef}
+          onScroll={updateScrollState}
           className="scrollbar-hide -mx-1 mt-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 pb-1"
           data-testid="home-new-developments-row"
         >
@@ -160,6 +184,25 @@ export function NewDevelopmentsModule({ selectedProvince }: { selectedProvince?:
             </li>
           ))}
         </ul>
+        <button
+          type="button"
+          aria-label="Previous developments"
+          disabled={!canScrollPrev}
+          onClick={() => scrollRail(-1)}
+          className="absolute left-1 top-1/2 z-10 flex size-[44px] -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-slate-700 shadow-md transition hover:text-[#2774AE] focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700 disabled:pointer-events-none disabled:opacity-40"
+        >
+          <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          aria-label="Next developments"
+          disabled={!canScrollNext}
+          onClick={() => scrollRail(1)}
+          className="absolute right-1 top-1/2 z-10 flex size-[44px] -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-slate-700 shadow-md transition hover:text-[#2774AE] focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700 disabled:pointer-events-none disabled:opacity-40"
+        >
+          <ChevronRight className="h-5 w-5" aria-hidden="true" />
+        </button>
+        </div>
       ) : (
         <p className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-dashed border-blue-200 bg-white/70 px-4 py-4 text-sm text-slate-600">
           <span>

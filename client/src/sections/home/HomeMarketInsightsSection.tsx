@@ -1034,7 +1034,7 @@ function CityCards({
         aria-label="Previous insight cards"
         disabled={!canScrollPrev}
         onClick={() => scrollRail(-1)}
-        className="absolute -left-1 top-1/2 z-10 flex size-11 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-slate-700 shadow-md transition hover:text-[#2774AE] focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700 disabled:pointer-events-none disabled:opacity-40 sm:-left-3"
+        className="absolute -left-1 top-1/2 z-10 flex size-[44px] -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-slate-700 shadow-md transition hover:text-[#2774AE] focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700 disabled:pointer-events-none disabled:opacity-40 sm:-left-3"
       >
         <ChevronLeft className="h-5 w-5" aria-hidden="true" />
       </button>
@@ -1043,7 +1043,7 @@ function CityCards({
         aria-label="Next insight cards"
         disabled={!canScrollNext}
         onClick={() => scrollRail(1)}
-        className="absolute -right-1 top-1/2 z-10 flex size-11 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-slate-700 shadow-md transition hover:text-[#2774AE] focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700 disabled:pointer-events-none disabled:opacity-40 sm:-right-3"
+        className="absolute -right-1 top-1/2 z-10 flex size-[44px] -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-slate-700 shadow-md transition hover:text-[#2774AE] focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700 disabled:pointer-events-none disabled:opacity-40 sm:-right-3"
       >
         <ChevronRight className="h-5 w-5" aria-hidden="true" />
       </button>
