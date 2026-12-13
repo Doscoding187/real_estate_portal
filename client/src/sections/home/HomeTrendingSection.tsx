@@ -18,6 +18,7 @@ import { SectionEmptyState } from '@/components/ui/SectionEmptyState';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ProvincePills } from '@/components/home/ProvincePills';
 import { homeProvincePlaceId } from '@/lib/homeProvinceOptions';
+import { buildDevelopmentsSearchUrl } from '@/lib/heroJourneySearch';
 import { buildTransactionalGeographyHref } from '@/lib/geographySearchHandoff';
 import { useSavedUnitTypes } from '@/lib/savedUnitTypes';
 import { trpc } from '@/lib/trpc';
@@ -187,7 +188,8 @@ export function HomeTrendingSection({
 
   const handoff = HANDOFF[activeHeroTab];
   if (activeHeroTab === 'developments') {
-    // No public procedure returns unit-type level data yet, so show the honest empty state.
+    // The New Developments journey is released: hand the selected province to
+    // the live development search instead of promising a future launch.
     return (
       <section className="home-section">
         <div className="home-section-header">
@@ -196,10 +198,12 @@ export function HomeTrendingSection({
         </div>
         <SectionEmptyState
           icon={Building2}
-          message="New developments are launching soon."
+          message={`Browse new developments in ${selectedProvince}.`}
           action={{
-            label: 'Talk to us about listing your development',
-            href: '/contact',
+            label: 'View developments',
+            href: buildDevelopmentsSearchUrl({
+              canonicalPlaceId: homeProvincePlaceId(selectedProvince),
+            }),
           }}
         />
       </section>

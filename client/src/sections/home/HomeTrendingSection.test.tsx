@@ -167,14 +167,17 @@ describe('HomeTrendingSection', () => {
     expect(screen.getByText('To rent')).toBeInTheDocument();
   });
 
-  it('shows the unit-type empty state on Developments with no query enabled', () => {
+  it('hands Developments to the released province search instead of a future-launch promise', () => {
     renderSection({ activeHeroTab: 'developments' });
 
     expect(screen.getByRole('heading', { level: 2, name: 'New developments' })).toBeInTheDocument();
-    expect(screen.getByText('New developments are launching soon.')).toBeInTheDocument();
-    expect(
-      screen.getByRole('link', { name: 'Talk to us about listing your development' }),
-    ).toHaveAttribute('href', '/contact');
+    expect(screen.getByText('Browse new developments in Gauteng.')).toBeInTheDocument();
+    const action = screen.getByRole('link', { name: 'View developments' });
+    const url = new URL(action.getAttribute('href') as string, 'https://x.test');
+    expect(url.pathname).toBe('/new-developments');
+    expect(url.searchParams.get('canonicalPlaceId')).toBe(
+      HOME_PROVINCES.find(province => province.name === 'Gauteng')?.placeId,
+    );
     expect(screen.queryByRole('button', { name: 'Gauteng' })).not.toBeInTheDocument();
     expect(useQuery.mock.calls.every(call => call[1]?.enabled === false)).toBe(true);
   });

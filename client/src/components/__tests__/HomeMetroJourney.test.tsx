@@ -54,9 +54,9 @@ beforeEach(() => {
   placeLookup.mockReturnValue({ data: undefined, isFetching: false, isError: false });
 });
 afterEach(cleanup);
-describe.each(['buy', 'rent'] as const)('Country-wide homepage %s scope clarification', journey => {
+describe.each(['buy', 'rent'] as const)('Country-wide homepage %s scope', journey => {
   it.each(cases)(
-    'clarifies %s before opening its full scope, even without finer suggestions',
+    'opens %s directly on its governed result scope, even without finer suggestions',
     (name, id, province, factualType) => {
       const location: LocationNode = {
         canonicalPlaceId: `pl-place-01-${Number(id).toString(16).padStart(24, '0')}`,
@@ -75,15 +75,15 @@ describe.each(['buy', 'rent'] as const)('Country-wide homepage %s scope clarific
       );
       fireEvent.click(screen.getByRole('button', { name: 'Choose location' }));
       fireEvent.click(screen.getByRole('button', { name: 'Search', exact: true }));
-      expect(navigate).not.toHaveBeenCalled();
-      const dialog = screen.getByRole('dialog');
-      expect(within(dialog).getByText('Choose a Place')).toBeInTheDocument();
-      expect(within(dialog).queryByRole('option')).toBeNull();
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Explore areas' }));
-      const url = new URL(navigate.mock.calls[0][0], 'http://localhost');
-      expect(url.pathname).toBe(location.canonicalPath);
-      expect(url.searchParams.get('mode')).toBe(journey === 'buy' ? 'sale' : 'rent');
-      expect(url.searchParams.get('canonicalPlaceId')).toBeNull();
+
+      // An explicit Buy/Rent search opens filtered results for the exact
+      // canonical Place; the results page includes the city's governed member
+      // suburbs. No dialog interrupts an already-selected city.
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      const url = new URL(navigate.mock.calls.at(-1)?.[0], 'http://localhost');
+      expect(url.pathname).toBe(journey === 'buy' ? '/property-for-sale' : '/property-to-rent');
+      expect(url.searchParams.get('canonicalPlaceId')).toBe(location.canonicalPlaceId);
+      expect(url.searchParams.get('mode')).toBeNull();
     },
   );
 });
@@ -121,7 +121,7 @@ it('keeps municipality-context town selection on its exact Place identity', asyn
   );
   fireEvent.click(await screen.findByRole('option', { name: /Alberton.*Ekurhuleni/ }));
   expect(confirm).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'Explore areas' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Search this area' }));
   expect(confirm).toHaveBeenCalledWith(
     expect.objectContaining({
       locations: [

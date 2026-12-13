@@ -44,14 +44,19 @@ import type {
 
 const PAGE_SIZE = 12;
 
+/**
+ * Only development types the public search can serve to consumers. Commercial
+ * is the separate leasing journey (rejected by this procedure) and Land is a
+ * held journey with its own contract; neither is offered here. Historical URLs
+ * that still carry them keep working through intent parsing, but the interface
+ * never proposes them.
+ */
 const DEVELOPMENT_TYPE_OPTIONS: Array<{
   value: PublicDevelopmentSearchDevelopmentType;
   label: string;
 }> = [
   { value: 'residential', label: 'Residential' },
-  { value: 'commercial', label: 'Commercial' },
   { value: 'mixed_use', label: 'Mixed use' },
-  { value: 'land', label: 'Land' },
 ];
 
 const DEVELOPMENT_STATUS_OPTIONS: Array<{
@@ -197,6 +202,17 @@ export default function DevelopmentsDemo() {
     setPlaceQueryUnselected(false);
   }, [selectedCanonicalPlaceId]);
 
+  // A copied URL may still name a development type this journey cannot serve.
+  // It must fail visibly (a distinct handoff state), never widen into an
+  // unfiltered project search by silently dropping the value.
+  const requestedDevelopmentType = intent.filters.developmentType;
+  const unsupportedDevelopmentType =
+    typeof requestedDevelopmentType === 'string' &&
+    requestedDevelopmentType !== '' &&
+    !DEVELOPMENT_TYPE_OPTIONS.some(option => option.value === requestedDevelopmentType)
+      ? requestedDevelopmentType
+      : undefined;
+
   const queryInput = useMemo(() => {
     const developmentType = DEVELOPMENT_TYPE_OPTIONS.find(
       option => option.value === intent.filters.developmentType,
@@ -232,7 +248,7 @@ export default function DevelopmentsDemo() {
 
   const { data, error, isLoading, isFetching } = trpc.properties.searchDevelopments.useQuery(
     queryInput,
-    { enabled: !intent.validation && !invalidPlaceSelection },
+    { enabled: !intent.validation && !invalidPlaceSelection && !unsupportedDevelopmentType },
   );
 
   useEffect(() => {
@@ -249,7 +265,11 @@ export default function DevelopmentsDemo() {
 
   const locationMessage =
     intent.validation?.message ||
-    (hasRetiredGeography ||
+    (unsupportedDevelopmentType === 'commercial'
+      ? 'Commercial property has its own leasing journey. Choose a residential or mixed-use project search instead.'
+      : unsupportedDevelopmentType
+        ? 'This project type is not available in New Developments. Choose another type.'
+        : hasRetiredGeography ||
     placeIds.length > 1 ||
     (placeIds.length === 1 && !selectedCanonicalPlaceId)
       ? 'Choose one area from the suggestions to search.'
@@ -258,6 +278,7 @@ export default function DevelopmentsDemo() {
         : undefined);
   const hasLocationError = Boolean(
     intent.validation ||
+    unsupportedDevelopmentType ||
     invalidPlaceSelection ||
     data?.locationState === 'unavailable' ||
     data?.locationState === 'unresolved' ||

@@ -62,19 +62,16 @@ const propertyTypes: PropertyType[] = [
   { type: 'Cluster Homes', image: 'cluster-homes', listingType: 'sale' },
   { type: 'Farms', image: 'farms', listingType: 'sale' },
   { type: 'Plots & Land', image: 'plots-and-land', listingType: 'sale' },
-  { type: 'Offices', image: 'offices', listingType: 'sale' },
-  { type: 'Shops', image: 'shops', listingType: 'sale' },
   // Rent
   { type: 'Apartments', image: 'apartments', listingType: 'rent' },
   { type: 'Houses', image: 'houses', listingType: 'rent' },
   { type: 'Townhouses', image: 'townhouses', listingType: 'rent' },
   { type: 'Offices', image: 'offices', listingType: 'rent' },
   { type: 'Shops', image: 'shops', listingType: 'rent' },
-  // New Developments (no photos supplied yet; held at launch)
+  // New Developments (no photos supplied yet). Only labels the project search
+  // can honour: no affordability or luxury classification exists publicly.
   { type: 'Ready to Move', listingType: 'developments' },
   { type: 'New Launch', listingType: 'developments' },
-  { type: 'Affordable Housing', listingType: 'developments' },
-  { type: 'Luxury Projects', listingType: 'developments' },
 ];
 
 const CHIP_LABEL: Record<ListingType, string> = {
@@ -328,7 +325,24 @@ export function DiscoverProperties({
       ? developmentPlace
         ? buildDiscoverCardHref(property.type, 'developments', developmentPlace)
         : '/new-developments'
-      : buildDiscoverCardHref(property.type, property.listingType, cardPlace);
+      : buildDiscoverCardHref(
+          property.type,
+          property.listingType,
+          cardPlace,
+          property.listingType === 'rent'
+            ? {
+                minPrice: homeSearch?.filters.priceMin,
+                maxPrice: homeSearch?.filters.budgetMax,
+                minBedrooms: homeSearch?.filters.minBedrooms,
+                minBathrooms: homeSearch?.filters.minBathrooms,
+              }
+            : {
+                minPrice: homeSearch?.filters.priceMin,
+                maxPrice: homeSearch?.filters.priceMax,
+                minBedrooms: homeSearch?.filters.minBedrooms,
+                minBathrooms: homeSearch?.filters.minBathrooms,
+              },
+        );
 
   const onCardClick = (
     event: MouseEvent<HTMLAnchorElement>,

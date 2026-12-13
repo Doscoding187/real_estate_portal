@@ -42,10 +42,50 @@ export function placeFromLocation(location: LocationNode): CanonicalBrowsePlace 
   return { canonicalPlaceId, scope };
 }
 
+/**
+ * Refinements a category handoff may carry. The composer exposes one shared
+ * filter set; only the values the destination journey supports are forwarded,
+ * so a category link never silently drops an active refinement.
+ */
+export interface DiscoverRefinementInput {
+  propertyType?: string;
+  minPrice?: string | number;
+  maxPrice?: string | number;
+  minBedrooms?: string | number;
+  minBathrooms?: string | number;
+}
+
+function refinementFilters(
+  listingType: Exclude<DiscoverListingType, 'developments'>,
+  propertyType: string | undefined,
+  refinements?: DiscoverRefinementInput,
+): Record<string, unknown> {
+  const filters: Record<string, unknown> = {};
+  if (propertyType) filters.propertyType = propertyType;
+  if (refinements) {
+    // Both journeys accept a price basis of their own; the canonical contract
+    // sanitizer is applied later by the URL builder, so incompatible values
+    // are dropped rather than converted.
+    for (const key of ['minPrice', 'maxPrice', 'minBedrooms', 'minBathrooms'] as const) {
+      const value = refinements[key];
+      if (value !== undefined && value !== null && String(value).trim() !== '') {
+        filters[key] = value;
+      }
+    }
+  }
+  // Buy has no maximum-bedroom or maximum-bathroom contract key; never carry one.
+  if (listingType === 'sale') {
+    delete filters.maxBedrooms;
+    delete filters.maxBathrooms;
+  }
+  return filters;
+}
+
 function buildPlaceBrowseHref(
   listingType: Exclude<DiscoverListingType, 'developments'>,
   place: CanonicalBrowsePlace | null | undefined,
   propertyType?: string,
+  refinements?: DiscoverRefinementInput,
 ) {
   const pathname = listingType === 'rent' ? '/property-to-rent' : '/property-for-sale';
   if (place && !isCanonicalPlaceId(place.canonicalPlaceId)) {
@@ -56,7 +96,7 @@ function buildPlaceBrowseHref(
   const href = buildTransactionalGeographyHref({
     journey,
     scope,
-    filters: propertyType ? { propertyType } : undefined,
+    filters: refinementFilters(listingType, propertyType, refinements),
     resultState: { sort: 'relevance', page: 0 },
   });
   return href || `${pathname}?searchError=invalid-place-authority`;
@@ -78,6 +118,7 @@ export function buildDiscoverCardHref(
   propertyLabel: string,
   listingType: DiscoverListingType,
   place?: CanonicalBrowsePlace | null,
+  refinements?: DiscoverRefinementInput,
 ) {
   if (listingType === 'developments') {
     return buildDevelopmentsSearchUrl({ canonicalPlaceId: place?.canonicalPlaceId });
@@ -101,7 +142,7 @@ export function buildDiscoverCardHref(
 
   const propertyType =
     DISCOVER_PROPERTY_TYPE_BY_LABEL[propertyLabel as keyof typeof DISCOVER_PROPERTY_TYPE_BY_LABEL];
-  return buildPlaceBrowseHref(listingType, place, propertyType);
+  return buildPlaceBrowseHref(listingType, place, propertyType, refinements);
 }
 
 /** Homepage category handoff uses one selected canonical authority. */
@@ -128,5 +169,13 @@ export function buildSelectedDiscoverHref(
     ? DISCOVER_PROPERTY_TYPE_BY_LABEL[propertyLabel as keyof typeof DISCOVER_PROPERTY_TYPE_BY_LABEL]
     : filters.propertyType;
   const place = placeFromLocation(selection.locations[0]);
-  return place ? buildPlaceBrowseHref(listingType, place, propertyType) : null;
+  // The shared composer filters are forwarded so a category link keeps the
+  // consumer's compatible refinements instead of rebuilding from type alone.
+  const refinements: DiscoverRefinementInput =
+    listingType === 'rent'
+      ? { minPrice: filters.priceMin, maxPrice: filters.budgetMax }
+      : { minPrice: filters.priceMin, maxPrice: filters.priceMax };
+  refinements.minBedrooms = filters.minBedrooms;
+  refinements.minBathrooms = filters.minBathrooms;
+  return place ? buildPlaceBrowseHref(listingType, place, propertyType, refinements) : null;
 }

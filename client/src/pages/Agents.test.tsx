@@ -13,6 +13,17 @@ const { listResult, refetch } = vi.hoisted(() => ({
   refetch: vi.fn(),
 }));
 
+const { servingResult, urlSearch } = vi.hoisted(() => ({
+  servingResult: {
+    current: {
+      data: undefined as Array<Record<string, unknown>> | undefined,
+      isLoading: false,
+      isError: false,
+    },
+  },
+  urlSearch: { value: '' },
+}));
+
 vi.mock('wouter', () => ({
   Link: ({
     children,
@@ -23,6 +34,7 @@ vi.mock('wouter', () => ({
       {children}
     </a>
   ),
+  useSearch: () => urlSearch.value,
 }));
 
 vi.mock('@/lib/trpc', () => ({
@@ -30,6 +42,11 @@ vi.mock('@/lib/trpc', () => ({
     agent: {
       list: {
         useQuery: () => listResult.current,
+      },
+    },
+    monetization: {
+      getRecommendedAgents: {
+        useQuery: () => servingResult.current,
       },
     },
   },
@@ -69,6 +86,8 @@ const discoveryAgent = {
 describe('Agents public discovery page', () => {
   beforeEach(() => {
     listResult.current = { data: undefined, isLoading: false, isError: false, refetch };
+    servingResult.current = { data: undefined, isLoading: false, isError: false };
+    urlSearch.value = '';
   });
 
   afterEach(() => cleanup());
@@ -155,5 +174,66 @@ describe('Agents public discovery page', () => {
 
     fireEvent.change(input, { target: { value: '' } });
     expect(screen.getAllByTestId('agent-card')).toHaveLength(1);
+  });
+});
+
+describe('Agents area context', () => {
+  const PLACE = 'pl-place-01-dee61758ef3bda7cd1a258ad';
+
+  beforeEach(() => {
+    listResult.current = { data: [discoveryAgent], isLoading: false, isError: false, refetch };
+    servingResult.current = { data: undefined, isLoading: false, isError: false };
+    urlSearch.value = '';
+  });
+
+  afterEach(() => cleanup());
+
+  it('shows agents with reviewed coverage for the searched area', () => {
+    urlSearch.value = `canonicalPlaceId=${PLACE}`;
+    servingResult.current = {
+      data: [
+        {
+          id: 7,
+          slug: 'sipho-mokoena-7',
+          firstName: 'Sipho',
+          lastName: 'Mokoena',
+          profileImage: null,
+          agencyName: 'Sandton Homes',
+          agencyLogoUrl: null,
+          isVerified: true,
+        },
+      ],
+      isLoading: false,
+      isError: false,
+    };
+
+    render(<Agents />);
+
+    expect(screen.getByRole('heading', { name: 'Agents serving this area' })).toBeInTheDocument();
+    const card = screen.getByTestId('agent-serving-card');
+    expect(card).toHaveAttribute('href', '/agents/sipho-mokoena-7');
+    expect(screen.getByText('Sipho Mokoena')).toBeInTheDocument();
+  });
+
+  it('says plainly when no approved agent covers the exact area', () => {
+    urlSearch.value = `canonicalPlaceId=${PLACE}`;
+    servingResult.current = { data: [], isLoading: false, isError: false };
+
+    render(<Agents />);
+
+    expect(
+      screen.getByText('No approved agent currently lists this exact area. Browse the directory below.'),
+    ).toBeInTheDocument();
+    // The national directory remains available.
+    expect(screen.getByTestId('agent-card')).toBeInTheDocument();
+  });
+
+  it('ignores a malformed area identity instead of querying with it', () => {
+    urlSearch.value = 'canonicalPlaceId=sandton';
+    servingResult.current = { data: [], isLoading: false, isError: false };
+
+    render(<Agents />);
+
+    expect(screen.queryByRole('heading', { name: 'Agents serving this area' })).not.toBeInTheDocument();
   });
 });

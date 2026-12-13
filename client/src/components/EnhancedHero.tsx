@@ -24,11 +24,9 @@ import {
   CalendarClock,
   CarFront,
   Search,
-  SlidersHorizontal,
   Sparkles,
   Users,
 } from 'lucide-react';
-import { HomeAreaPicker } from '@/components/HomeAreaPicker';
 import {
   CanonicalPlaceSelector,
   type CanonicalPlaceSelection,
@@ -37,9 +35,7 @@ import {
   useHomeSearch,
   EMPTY_HOME_SEARCH_FILTERS,
   type HomeSearchFilters,
-  type HomeAreaSelection,
 } from '@/contexts/HomeSearchContext';
-import { isBroadHomeLocation, needsHomeAreaClarification } from '@/lib/homeAreaSelection';
 import { LocationAutosuggest } from './LocationAutosuggest';
 import {
   getHomepageHeroJourneys,
@@ -204,9 +200,11 @@ const JOURNEY_PRESENTATION: Partial<
         label: 'Development type',
         emptyLabel: 'Any type',
         icon: Building2,
+        // Commercial and Land are not public development-search filters:
+        // Commercial is the separate leasing journey (and held on hosted
+        // builds) and Land is a held journey with its own contract.
         options: [
           { value: 'residential', label: 'Residential' },
-          { value: 'commercial', label: 'Commercial' },
           { value: 'mixed_use', label: 'Mixed use' },
         ],
       },
@@ -297,7 +295,7 @@ const JOURNEY_PRESENTATION: Partial<
         label: 'Monthly rent',
         emptyLabel: 'Any budget',
         icon: CircleDollarSign,
-        options: PRICE_OPTIONS,
+        options: RENT_BUDGET_OPTIONS,
       },
     ],
   },
@@ -491,11 +489,6 @@ export function EnhancedHero({
   const [, setLocation] = useLocation();
   const [internalTab, setInternalTab] = useState('');
   const homeSearch = useHomeSearch();
-  const [areaPickerOpen, setAreaPickerOpen] = useState(false);
-  const [localConfirmedBroadPlaceId, setLocalConfirmedBroadPlaceId] = useState<string | null>(null);
-  const confirmedBroadPlaceId = homeSearch?.confirmedBroadPlaceId ?? localConfirmedBroadPlaceId;
-  const setConfirmedBroadPlaceId =
-    homeSearch?.setConfirmedBroadPlaceId ?? setLocalConfirmedBroadPlaceId;
   const [localLocations, setLocalLocations] = useState<LocationNode[]>([]);
   const [developmentPlace, setDevelopmentPlace] = useState<CanonicalPlaceSelection | null>(null);
   const selectedLocations = homeSearch?.locations ?? localLocations;
@@ -588,7 +581,11 @@ export function EnhancedHero({
     setPriceRangeOpen(false);
     if (key === 'find_agent') {
       onTabChange?.(key);
-      setLocation('/agents');
+      // Agent discovery accepts the searched area as context so the
+      // professional handoff does not lose where the consumer was looking.
+      const placeId =
+        selectedLocations.length === 1 ? selectedLocations[0]?.canonicalPlaceId : undefined;
+      setLocation(placeId ? `/agents?canonicalPlaceId=${encodeURIComponent(placeId)}` : '/agents');
       return;
     }
     setInternalTab(key);
@@ -596,8 +593,10 @@ export function EnhancedHero({
     setShowIntentResolver(false);
   };
   const selectCanonicalLocation = (location: LocationNode) => {
-    setConfirmedBroadPlaceId(null);
-    const maxLocations = journey === 'plot_land' || !journey ? 5 : 1;
+    // One living area is the composer contract for Buy, Rent and the neutral
+    // start; the results page owns explicit nearby-area expansion. Land keeps
+    // its sibling-location selection.
+    const maxLocations = journey === 'plot_land' ? 5 : 1;
     const resolution = resolveCanonicalLocationSelection(selectedLocations, location, maxLocations);
     setSelectedLocations(resolution.locations);
     setShowIntentResolver(false);
@@ -605,7 +604,9 @@ export function EnhancedHero({
       resolution.outcome === 'replaced-incompatible'
         ? `${location.name} replaces the previous selection because the places have different scopes or parents.`
         : resolution.outcome === 'limit-reached'
-          ? 'You can search up to five sibling places together for Land.'
+          ? journey === 'plot_land'
+            ? 'You can search up to five sibling places together for Land.'
+            : 'Buy and Rent search one area at a time. Remove the current area to choose another.'
           : resolution.outcome === 'invalid'
             ? 'Choose one of the suggested areas to search.'
             : null,
@@ -642,22 +643,6 @@ export function EnhancedHero({
       return;
     }
     if (!locations.length || priceRangeError) return;
-    if (
-      (journey === 'buy' || journey === 'rent') &&
-      locations.length === 1 &&
-      isBroadHomeLocation(locations[0])
-    ) {
-      const path = locations[0].canonicalPath;
-      if (!path) {
-        setLocationSelectionNotice(
-          'This area does not have its own page yet. Choose a suburb or a more specific area.',
-        );
-        return;
-      }
-      const mode = journey === 'buy' ? 'sale' : 'rent';
-      setLocation(`${path}?${new URLSearchParams({ mode }).toString()}`);
-      return;
-    }
     if (!journey) {
       const path = locations.length === 1 ? buildLocationDiscoveryPath(locations[0]) : undefined;
       if (path) {
@@ -668,6 +653,10 @@ export function EnhancedHero({
       return;
     }
     if (journey === 'buy') {
+      // An explicit Buy search always lands on filtered results. A broad city
+      // is a valid search scope on the results page (its governed member
+      // suburbs are included there), so the guide is never substituted and no
+      // refinement is dropped on the way.
       setLocation(
         buildBuySearchUrl({
           selectedLocations: locations,
@@ -798,16 +787,6 @@ export function EnhancedHero({
   const categories = getHomepageHeroJourneys();
   const submitSearch = () => {
     if (!canSubmitSearch || priceRangeError) return;
-    const selection: HomeAreaSelection = { locations: selectedLocations };
-    if (
-      homeSearch &&
-      (journey === 'buy' || journey === 'rent') &&
-      needsHomeAreaClarification(selection) &&
-      confirmedBroadPlaceId !== selectedLocations[0]?.canonicalPlaceId
-    ) {
-      setAreaPickerOpen(true);
-      return;
-    }
     runSearch();
   };
 
@@ -953,14 +932,13 @@ export function EnhancedHero({
                       inputAriaDescribedBy="homepage-journey-selection-prompt"
                       selectedLocations={selectedLocations}
                       onRemove={index => {
-                        setConfirmedBroadPlaceId(null);
                         setSelectedLocations(items =>
                           items.filter((_, itemIndex) => itemIndex !== index),
                         );
                       }}
                       onSelect={selectCanonicalLocation}
                       onSubmit={submitSearch}
-                      maxLocations={journey === 'plot_land' || !journey ? 5 : 1}
+                      maxLocations={journey === 'plot_land' ? 5 : 1}
                     />
                   </>
                 )}
@@ -1091,54 +1069,11 @@ export function EnhancedHero({
                     );
                   })}
                 </div>
-                <div
-                  className={`${FILTER_CELL_CLASS} flex min-w-0 w-full flex-col lg:ml-auto ${
-                    presentation.primaryFilters.length % 2 === 0 ? 'sm:border-l-0 lg:border-l' : ''
-                  }`}
-                >
-                  <span
-                    aria-hidden="true"
-                    className="mb-1.5 block text-xs font-semibold leading-[18px] text-transparent"
-                  >
-                    More Filters
-                  </span>
-                  <button
-                    type="button"
-                    onFocus={() => setPriceRangeOpen(false)}
-                    onClick={() => {
-                      setPriceRangeOpen(false);
-                      submitSearch();
-                    }}
-                    disabled={!canSubmitSearch || Boolean(priceRangeError)}
-                    className="flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-blue-300 bg-white px-4 text-sm font-semibold text-blue-700 shadow-sm transition-all hover:-translate-y-px hover:border-blue-600 hover:bg-blue-50 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 active:translate-y-0 disabled:cursor-not-allowed disabled:border-slate-200 disabled:text-slate-400 lg:w-fit"
-                  >
-                    <SlidersHorizontal className="h-4 w-4" />
-                    More Filters
-                  </button>
-                </div>
               </div>
             </div>
           )}
         </div>
       </div>
-      {areaPickerOpen && (journey === 'buy' || journey === 'rent') && (
-        <HomeAreaPicker
-          open
-          onOpenChange={setAreaPickerOpen}
-          journey={journey}
-          initialSelection={{ locations: selectedLocations }}
-          onConfirm={selection => {
-            setSelectedLocations(selection.locations);
-            setConfirmedBroadPlaceId(
-              needsHomeAreaClarification(selection)
-                ? (selection.locations[0]?.canonicalPlaceId ?? null)
-                : null,
-            );
-            setAreaPickerOpen(false);
-            runSearch(selection.locations);
-          }}
-        />
-      )}
     </section>
   );
 }
