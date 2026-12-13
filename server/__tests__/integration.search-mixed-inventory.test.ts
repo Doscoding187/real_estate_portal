@@ -27,10 +27,12 @@ import {
 } from '../../drizzle/schema';
 import { getDb } from '../db';
 import { publicSearchService } from '../services/publicSearchService';
+import { canonicalListingLocationSchema } from '../../shared/canonicalListingLocation';
 import {
-  CANONICAL_PLACE_FIXTURE_ID,
-  canonicalPlaceFixturePersistence,
-} from './helpers/canonicalPlaceFixture';
+  canonicalListingLocationPersistence,
+  resolveCanonicalListingPlace,
+} from '../services/canonicalListingPlaceResolver';
+import { loadCanonicalPlaceSearchProjection } from '../services/canonicalPlaceSearchService';
 import { SEARCH_TO_LEAD_SCENARIO_IDS } from '../_core/databaseAuthority/dataAdapters/searchToLeadScenario';
 import { randomUUID } from 'node:crypto';
 
@@ -49,6 +51,13 @@ const describeWithDatabase: typeof describe = testDatabaseReady()
   : (((name: string, fn: Parameters<typeof describe>[1]) =>
       describe.skip(`${name} (requires the governed listify_test database)`, fn)) as typeof describe);
 
+/**
+ * A dedicated admitted locality no other suite seeds inventory on, so the
+ * acceptance universe is exactly the fixture set. (North Riding and Sandton
+ * carry the shared canonical fixture and Search-to-Lead scenario inventory.)
+ */
+const SEARCH_PLACE_ID = 'pl-place-01-bfc3caf0051eec2934bcad83'; // Alexandra
+const SEARCH_PLACE_LABEL = 'Alexandra';
 const FIXTURE_SUFFIX = `search-mandate-b-${Date.now().toString(36)}`;
 const MANUAL_COUNT = 24;
 const created = {
@@ -70,9 +79,22 @@ function idOf(result: any): number {
  * source details and the approval snapshot) so the clones stay coherent at
  * their own price.
  */
+function parseMaybeJson(value: unknown): unknown {
+  let current = value;
+  for (let depth = 0; depth < 2 && typeof current === 'string'; depth += 1) {
+    try {
+      current = JSON.parse(current);
+    } catch {
+      return value;
+    }
+  }
+  return current;
+}
+
 function withPrice(details: unknown, price: number): unknown {
-  if (!details || typeof details !== 'object' || Array.isArray(details)) return details;
-  const copy = structuredClone(details) as Record<string, any>;
+  const parsed = parseMaybeJson(details);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return parsed;
+  const copy = structuredClone(parsed) as Record<string, any>;
   const contract = copy.pricingContract;
   if (contract && typeof contract === 'object' && contract.intent === 'sale') {
     copy.pricingContract = { ...contract, askingPrice: price };
@@ -134,7 +156,34 @@ describeWithDatabase('Mandate A/B integrated search on the disposable database',
     if (!platformPublisher || platformPublisher.authorityKind !== 'platform_reference') {
       throw new Error('The Search-to-Lead platform publisher fixture is missing.');
     }
-    const placePersistence = await canonicalPlaceFixturePersistence('71 Mandate B Street');
+    const placeProjection = await loadCanonicalPlaceSearchProjection(db, {
+      placeIds: [SEARCH_PLACE_ID],
+    });
+    const placeLabel = placeProjection.labels.get(SEARCH_PLACE_ID);
+    if (!placeLabel || placeLabel.label !== SEARCH_PLACE_LABEL) {
+      throw new Error(
+        `The admitted ${SEARCH_PLACE_LABEL} Place is missing; the governed national Place fixtures must run first.`,
+      );
+    }
+    const placeLocation = canonicalListingLocationSchema.parse({
+      version: 2,
+      canonicalPlaceId: SEARCH_PLACE_ID,
+      privateAddress: { streetNumber: '71', streetName: 'Mandate B Street', postalCode: '2090' },
+      coordinates: null,
+      coordinateSource: 'manual_confirmed',
+      locationConfirmationState: 'confirmed',
+      publicLocationPrecision: 'approximate',
+      providerObservation: null,
+    });
+    const placeAssignment = await resolveCanonicalListingPlace(placeLocation, {
+      database: db,
+      propertyType: 'house',
+      publication: false,
+    });
+    if (placeAssignment?.execution.scope !== 'locality') {
+      throw new Error(`The ${SEARCH_PLACE_LABEL} Place did not resolve to a locality assignment.`);
+    }
+    const placePersistence = canonicalListingLocationPersistence(placeLocation, placeAssignment);
 
     // 24 approved platform-managed listings from R1m in R50k steps.
     for (let index = 1; index <= MANUAL_COUNT; index += 1) {
@@ -231,7 +280,7 @@ describeWithDatabase('Mandate A/B integrated search on the disposable database',
     await db.insert(developmentPlaceAssignments).values({
       developmentId,
       phaseId: null,
-      placeId: CANONICAL_PLACE_FIXTURE_ID,
+      placeId: SEARCH_PLACE_ID,
       assignmentKind: 'site',
       reviewState: 'accepted',
       evidenceReference: `mandate-b:${FIXTURE_SUFFIX}:site-place`,
@@ -298,7 +347,7 @@ describeWithDatabase('Mandate A/B integrated search on the disposable database',
 
   const search = (over: Record<string, unknown> = {}) =>
     publicSearchService.searchInventory({
-      canonicalPlaceId: CANONICAL_PLACE_FIXTURE_ID,
+      canonicalPlaceId: SEARCH_PLACE_ID,
       listingType: 'sale',
       developmentResultShape: 'unit_type',
       pageSize: 12,

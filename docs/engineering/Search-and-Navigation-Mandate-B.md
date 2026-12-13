@@ -145,8 +145,8 @@ shared search contract delivered by Mandate A
 New `server/__tests__/integration.search-mixed-inventory.test.ts` seeds 24
 approved platform-managed listings (R1m + R50k steps) plus a published
 development with two available unit types (R700k/R800k, 60 m², one
-bathroom) on the admitted North Riding Place, then through the real
-`publicSearchService` asserts:
+bathroom) on the dedicated admitted Alexandra Place (no other suite seeds
+inventory there), then through the real `publicSearchService` asserts:
 
 - 12/12/2 at 12 per page, 26 distinct IDs, exact `total`/`sourceCounts`,
   ascending price order with the R700k/R800k units first, both price
