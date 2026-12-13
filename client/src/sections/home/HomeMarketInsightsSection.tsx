@@ -1,9 +1,9 @@
 // Why this section exists, what it shows and its rules: docs/product/homepage/market-insights.md
 // Update that file with any change here.
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { formatDistanceToNow } from 'date-fns';
 import { Link } from 'wouter';
-import { ArrowLeft, ArrowRight, BarChart3, Building2, MapPin, SquareStack, TrendingUp } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BarChart3, Building2, ChevronLeft, ChevronRight, MapPin, SquareStack, TrendingUp } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { SectionEmptyState } from '@/components/ui/SectionEmptyState';
@@ -549,14 +549,14 @@ function CityCards({
     developmentCount?: unknown;
   };
   const topDevelopers = isPreviewMock
-    ? DEV_PREVIEW_DEVELOPERS.slice(0, previewState === 'sparse' ? 2 : 4).map(developer => ({
+    ? DEV_PREVIEW_DEVELOPERS.slice(0, previewState === 'sparse' ? 2 : 3).map(developer => ({
         key: developer.id,
         name: developer.brandName,
         meta: `${developer.activeDevelopments} active · ${developer.sellingNow} selling now`,
         image: developer.image as string | null,
         href: '/new-developments',
       }))
-    : ((publishersQuery.data ?? []) as unknown as PublisherRow[]).slice(0, 4).map(developer => {
+    : ((publishersQuery.data ?? []) as unknown as PublisherRow[]).slice(0, 3).map(developer => {
         const active = Number(developer.activeDevelopments);
         const count = Number(developer.developmentCount);
         return {
@@ -619,11 +619,34 @@ function CityCards({
     : formatDistanceToNow(computedAt, { addSuffix: true });
   const locality = city.leadingLocality;
 
+  const railRef = useRef<HTMLDivElement>(null);
+  const [canScrollPrev, setCanScrollPrev] = useState(false);
+  const [canScrollNext, setCanScrollNext] = useState(false);
+  const updateScrollState = () => {
+    const rail = railRef.current;
+    if (!rail) return;
+    setCanScrollPrev(rail.scrollLeft > 4);
+    setCanScrollNext(rail.scrollLeft + rail.clientWidth < rail.scrollWidth - 4);
+  };
+  useEffect(() => {
+    updateScrollState();
+    window.addEventListener('resize', updateScrollState);
+    return () => window.removeEventListener('resize', updateScrollState);
+  }, [cities.length]);
+  const scrollRail = (direction: 1 | -1) => {
+    const rail = railRef.current;
+    if (!rail) return;
+    rail.scrollBy?.({ left: direction * rail.clientWidth * 0.8, behavior: 'smooth' });
+  };
+
   return (
     <div id="home-market-insights-content">
+      <div className="relative -mx-3.5 mt-4 sm:mx-0">
       <div
+        ref={railRef}
+        onScroll={updateScrollState}
         data-testid="market-insights-cards"
-        className="scrollbar-hide -mx-3.5 mt-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-3.5 pb-2 sm:mx-0 sm:scroll-px-0 sm:px-0"
+        className="scrollbar-hide flex snap-x snap-mandatory gap-3 overflow-x-auto px-3.5 pb-2 sm:px-0"
       >
         <InsightCard
           title="Geographic intelligence"
@@ -842,7 +865,6 @@ function CityCards({
           city={provinceName}
           icon={Building2}
           tone="green"
-          takeaway={`Developer brands building in ${provinceName}.`}
         >
           {topDevelopers.length > 0 ? (
             <ul className="flex flex-1 flex-col justify-center gap-2.5">
@@ -896,7 +918,6 @@ function CityCards({
           city={provinceName}
           icon={Building2}
           tone="blue"
-          takeaway={`Projects currently listed in ${provinceName}.`}
         >
           {topProjects.length > 0 ? (
             <ul className="flex flex-1 flex-col justify-center gap-2.5">
@@ -1007,6 +1028,25 @@ function CityCards({
             </InsightCard>
           </>
         ) : null}
+      </div>
+      <button
+        type="button"
+        aria-label="Previous insight cards"
+        disabled={!canScrollPrev}
+        onClick={() => scrollRail(-1)}
+        className="absolute -left-1 top-1/2 z-10 flex size-11 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-slate-700 shadow-md transition hover:text-[#2774AE] focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700 disabled:pointer-events-none disabled:opacity-40 sm:-left-3"
+      >
+        <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        aria-label="Next insight cards"
+        disabled={!canScrollNext}
+        onClick={() => scrollRail(1)}
+        className="absolute -right-1 top-1/2 z-10 flex size-11 -translate-y-1/2 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-slate-700 shadow-md transition hover:text-[#2774AE] focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700 disabled:pointer-events-none disabled:opacity-40 sm:-right-3"
+      >
+        <ChevronRight className="h-5 w-5" aria-hidden="true" />
+      </button>
       </div>
 
       <p className="mt-4 flex max-w-3xl items-start gap-2 text-xs leading-5 text-slate-600">

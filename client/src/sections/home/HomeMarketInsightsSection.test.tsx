@@ -321,6 +321,14 @@ describe('HomeMarketInsightsSection', () => {
     expect(screen.getByText('Leading locality')).toBeInTheDocument();
   });
 
+  it('offers labelled chevron controls to move through the insight cards', () => {
+    mockData([johannesburg, pretoriaCity], gautengProvince);
+    render(<HomeMarketInsightsSection selectedProvince="Gauteng" />);
+
+    expect(screen.getByRole('button', { name: 'Previous insight cards' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Next insight cards' })).toBeInTheDocument();
+  });
+
   it('opens the interactive Gauteng map and updates the panel per region', () => {
     mockData([johannesburg, pretoriaCity], gautengProvince);
     render(<HomeMarketInsightsSection selectedProvince="Gauteng" />);
