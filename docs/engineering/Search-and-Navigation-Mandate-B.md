@@ -205,8 +205,13 @@ passed, `lint:check` 0 errors, `type-check` (tsconfig.check) clean,
 unreachable and the suite's gate requires the exact CI `listify_test`
 target, so no local real-database run was attempted (no provisioning).
 
-Final CI status for the correction commit: **recorded in the PR**;
-see the commit pushed for this correction.
+Final CI status: correction commit `67b0fe66` — CI Pipeline run
+49110710413 **all jobs SUCCESS** (Unit & Integration Tests: 548 files /
+4,436 tests passed, 87 skipped, 0 failed on the governed `listify_test`
+lane, including this suite 5/5). PR #821 is open and mergeable at that
+head. The Codex connector review at the original head was incomplete
+(usage limits reached; no substantive findings were posted), so there
+are no review findings classified against this candidate.
 
 ### Browser acceptance (canonical preview, real backend/database)
 
