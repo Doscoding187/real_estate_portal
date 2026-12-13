@@ -277,6 +277,8 @@ export type DevPreviewProfessional = {
   areaLabel: string;
   yearsExperience?: number;
   image?: string;
+  /** Sample street address (preview compositions only; local design review). */
+  address?: string;
   /** Agency-only sample stats (preview composition only). */
   agentsCount?: number;
   forSaleCount?: number;
@@ -292,6 +294,7 @@ export const DEV_PREVIEW_PROFESSIONALS: DevPreviewProfessional[] = [
     specialization: 'Residential sales · Sandton & Bryanston',
     areaLabel: 'Sandton, Johannesburg',
     yearsExperience: 9,
+    address: '12 Fredman Drive, Sandton',
     image: '/properties/property-detail-preview-v1/study.webp',
   },
   {
@@ -302,6 +305,7 @@ export const DEV_PREVIEW_PROFESSIONALS: DevPreviewProfessional[] = [
     specialization: 'Family homes · Pretoria east',
     areaLabel: 'Pretoria',
     yearsExperience: 12,
+    address: '48 Atterbury Road, Menlo Park, Pretoria',
     image: '/properties/property-detail-preview-v1/living-kitchen.webp',
   },
   {

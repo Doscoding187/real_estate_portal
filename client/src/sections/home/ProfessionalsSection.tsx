@@ -40,6 +40,8 @@ type ProfessionalCardData = {
   image?: string | null;
   /** Cover photo band (preview samples + future live agency imagery). */
   coverImage?: string | null;
+  /** Sample street address (preview agents only). */
+  address?: string;
   href: string;
   kindLabel: string;
   variant: 'agent' | 'agency';
@@ -50,6 +52,50 @@ function initialsOf(name: string): string {
   const words = name.replace(/^sample\s+/i, '').split(/\s+/).filter(Boolean);
   const letters = words.length > 1 ? `${words[0][0]}${words[1][0]}` : (words[0] ?? '').slice(0, 2);
   return letters.toUpperCase();
+}
+
+
+const BRAND_MARK_COLORS = ['#2774AE', '#0e7490', '#1e5d8c', '#0369a1'] as const;
+
+function brandColorFor(name: string): string {
+  let hash = 0;
+  for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  return BRAND_MARK_COLORS[hash % BRAND_MARK_COLORS.length];
+}
+
+/** Sample wordmark logo (preview brands): geometric roof mark + name. */
+function BrandLogo({ name }: { name: string }) {
+  const color = brandColorFor(name);
+  const words = name.replace(/^sample\s+/i, '').split(/\s+/).filter(Boolean);
+  return (
+    <span className="flex items-center gap-2">
+      <svg viewBox="0 0 24 24" className="h-8 w-8 shrink-0" aria-hidden="true">
+        <rect width="24" height="24" rx="6" fill={color} />
+        <path
+          d="M5.5 12.8 12 6.4l6.5 6.4"
+          fill="none"
+          stroke="#ffffff"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M8 12.4V18h8v-5.6"
+          fill="none"
+          stroke="#ffffff"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+      <span className="min-w-0 text-left leading-tight">
+        <span className="block truncate text-[12px] font-bold text-slate-900">{words[0] ?? name}</span>
+        <span className="block truncate text-[10px] font-semibold" style={{ color }}>
+          {words.slice(1).join(' ') || 'Property'}
+        </span>
+      </span>
+    </span>
+  );
 }
 
 function ProfessionalCard({ card }: { card: ProfessionalCardData }) {
@@ -70,21 +116,17 @@ function ProfessionalCard({ card }: { card: ProfessionalCardData }) {
             {card.image ? (
               <img src={card.image} alt={`${card.name} logo`} className="max-h-14 w-auto object-contain" />
             ) : (
-              <span aria-hidden="true" className="text-3xl font-bold tracking-wide text-[#2774AE]">
-                {initialsOf(card.name)}
-              </span>
+              <BrandLogo name={card.name} />
             )}
           </span>
         )}
         <span className="flex flex-1 flex-col p-4 pt-0">
           {card.coverImage ? (
-            <span className="-mt-6 flex h-12 w-12 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+            <span className="-mt-6 flex h-12 w-fit max-w-[85%] items-center overflow-hidden rounded-xl border border-slate-200 bg-white px-3 shadow-sm">
               {card.image ? (
-                <img src={card.image} alt={`${card.name} logo`} className="max-h-10 w-auto object-contain p-1" />
+                <img src={card.image} alt={`${card.name} logo`} className="max-h-10 w-auto object-contain" />
               ) : (
-                <span aria-hidden="true" className="text-base font-bold text-[#2774AE]">
-                  {initialsOf(card.name)}
-                </span>
+                <BrandLogo name={card.name} />
               )}
             </span>
           ) : null}
@@ -131,11 +173,11 @@ function ProfessionalCard({ card }: { card: ProfessionalCardData }) {
         <span className="block h-20 shrink-0 bg-gradient-to-br from-[#2774AE] to-cyan-600" />
       )}
       <span className="flex flex-1 flex-col p-4 pt-0">
-        <span className="-mt-8 flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-white bg-blue-50 shadow-sm">
+        <span className="-mt-8 flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-white bg-gradient-to-br from-[#2774AE] to-cyan-600 shadow-sm">
           {card.image ? (
             <img src={card.image} alt="" className="h-full w-full object-cover" />
           ) : (
-            <span aria-hidden="true" className="text-base font-bold text-[#2774AE]">
+            <span aria-hidden="true" className="text-base font-bold text-white">
               {initialsOf(card.name)}
             </span>
           )}
@@ -149,7 +191,7 @@ function ProfessionalCard({ card }: { card: ProfessionalCardData }) {
         </span>
         <p className="mt-2.5 flex items-center gap-1.5 text-xs font-medium text-slate-600">
           <MapPin className="h-3.5 w-3.5 shrink-0 text-[#2774AE]" aria-hidden="true" />
-          <span className="line-clamp-1">{card.areaLabel}</span>
+          <span className="line-clamp-1">{card.address ?? card.areaLabel}</span>
         </p>
         <span className="mt-auto inline-flex min-h-[44px] items-center gap-1 pt-3 text-sm font-semibold text-[#2774AE] group-hover:underline">
           View profile <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -169,6 +211,7 @@ function mockCard(professional: DevPreviewProfessional): ProfessionalCardData {
         : professional.specialization,
     areaLabel: professional.areaLabel,
     coverImage: professional.image ?? null,
+    address: professional.address,
     href: professional.kind === 'agent' ? '/agents' : '/agencies',
     kindLabel:
       professional.kind === 'agent'
