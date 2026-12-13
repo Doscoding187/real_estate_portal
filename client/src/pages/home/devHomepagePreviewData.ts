@@ -295,7 +295,7 @@ export const DEV_PREVIEW_PROFESSIONALS: DevPreviewProfessional[] = [
     areaLabel: 'Sandton, Johannesburg',
     yearsExperience: 9,
     listingsCount: 24,
-    image: '/properties/property-detail-preview-v1/study.webp',
+    image: '/properties/preview-professionals/agent-thandi-sample.jpg',
   },
   {
     id: 'preview-pro-2',
@@ -306,7 +306,7 @@ export const DEV_PREVIEW_PROFESSIONALS: DevPreviewProfessional[] = [
     areaLabel: 'Pretoria',
     yearsExperience: 12,
     listingsCount: 17,
-    image: '/properties/property-detail-preview-v1/living-kitchen.webp',
+    image: '/properties/preview-professionals/agent-pieter-sample.jpg',
   },
   {
     id: 'preview-pro-3',
@@ -314,6 +314,7 @@ export const DEV_PREVIEW_PROFESSIONALS: DevPreviewProfessional[] = [
     name: 'Sample Realty Group',
     specialization: 'Sales & rentals across northern Johannesburg',
     areaLabel: 'Johannesburg',
+    image: '/properties/preview-professionals/agency-realty-group-logo.png',
     yearsExperience: 16,
     agentsCount: 14,
     forSaleCount: 52,
@@ -325,6 +326,7 @@ export const DEV_PREVIEW_PROFESSIONALS: DevPreviewProfessional[] = [
     name: 'Sample Coastal Homes',
     specialization: 'Coastal apartments & estates, Durban north',
     areaLabel: 'Durban',
+    image: '/properties/preview-professionals/agency-coastal-homes-logo.png',
     yearsExperience: 11,
     agentsCount: 9,
     forSaleCount: 37,

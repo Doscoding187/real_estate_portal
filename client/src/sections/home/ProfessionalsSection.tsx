@@ -107,9 +107,9 @@ function ProfessionalCard({ card }: { card: ProfessionalCardData }) {
         href={card.href}
         className="group flex h-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-white transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2774AE] focus-visible:ring-offset-2"
       >
-        <span className="flex h-28 shrink-0 items-center justify-center border-b border-slate-100 bg-slate-50 px-6">
+        <span className="flex h-32 shrink-0 items-center justify-center border-b border-slate-100 bg-slate-50 px-6">
           {card.image ? (
-            <img src={card.image} alt={`${card.name} logo`} className="max-h-16 w-auto object-contain" />
+            <img src={card.image} alt={`${card.name} logo`} className="max-h-24 w-auto object-contain" />
           ) : (
             <BrandLogo name={card.name} large />
           )}
@@ -194,7 +194,7 @@ function mockCard(professional: DevPreviewProfessional): ProfessionalCardData {
         ? professional.agencyName
         : professional.specialization,
     areaLabel: professional.areaLabel,
-    coverImage: professional.image ?? null,
+    image: professional.image ?? null,
     listingsCount: professional.listingsCount,
     href: professional.kind === 'agent' ? '/agents' : '/agencies',
     kindLabel:
