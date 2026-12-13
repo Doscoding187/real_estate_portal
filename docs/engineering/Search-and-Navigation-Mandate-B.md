@@ -1,6 +1,6 @@
 # Search and Navigation — Mandate B (living report)
 
-_Last updated: 2026-12-13 · Status: **implemented on feature branch; not merged, not deployed**_
+_Last updated: 2026-12-13 · Status: **MERGED to main (#821, `498764d6`); canonical preview verified. Not deployed to production (D-007). Mandate B closed.**_
 
 This file is the authoritative engineering record for Mandate B of
 Principal Architect Assignment 01 (`docs/engineering/Homepage-Search-and-Discovery.md`
@@ -29,6 +29,38 @@ shared search contract delivered by Mandate A
   grant or fixture was executed. Real-database acceptance uses the
   governed disposable CI lane; the canonical preview was used read-only
   for browser journeys.
+
+## Merge and release state (2026-12-13)
+
+- **Merged:** PR #821, merge commit `498764d6`, verified head `91b722f4`
+  (correction `67b0fe66`), through the protected-branch workflow after
+  founder GO authorization; all required checks green on both verified
+  heads (CI Pipeline runs 49110710413 and 49113776484: Unit &
+  Integration Tests 548 files / 4,436 tests passed, 87 skipped, 0 failed,
+  including the mixed-inventory suite 5/5 on the governed `listify_test`
+  lane). Nothing on the feature branch is unmerged.
+- **Canonical preview refresh (governed workflow, 2026-12-13):** preview
+  worktree fast-forwarded to `origin/main` `498764d6`;
+  `pnpm install --frozen-lockfile` up to date; `db:migrate:plan` shows
+  **no pending migrations** (head `0218_sl_place_publication_lifecycle.sql`);
+  schema congruency digest
+  `981d468cae334e4a1635c414a9e407c0fd03fcb0ad75de799412a035d82859fc`
+  matches; frontend `localhost:3009` HTTP 200; backend `localhost:5000`
+  `/api/health` ok; `/api/readiness` reports `applicationReady: true` on
+  fingerprint `36415e92…a232ce2` (unchanged canonical preview target).
+  The local authority MySQL service was down with stale PID/socket/lock
+  metadata from an earlier abnormal stop; the governed
+  `db:authority:service:recover` removed only those three transient
+  artifacts (data directory untouched) before restarting the service.
+  No migrations, grants, fixtures, data or founder identity were changed.
+  Purpose-aware `db:readiness --purpose=location-discovery` still reports
+  the pre-existing required-data gap in this preview database
+  (`canonical-places-national-v1`, `search-to-lead-v8` not installed) —
+  recorded below as the remaining populated-browser limitation, not
+  caused or repaired by this merge.
+- **Post-merge review:** the Codex connector review at the original head
+  was incomplete (usage limits reached; no substantive findings posted).
+  No further review loop was entered.
 
 ## Defects addressed (from the handover)
 
@@ -227,12 +259,18 @@ area; mobile Buy reaches results with no dialog; no More Filters button.
 
 ## Known boundaries
 
-- **Preview inventory is empty:** the canonical preview database currently
-  has no publicly eligible sale/rent inventory, so the 24+2 mixed-inventory
-  set cannot be rendered as browser cards there. Card-level mixed-inventory
-  proof for this candidate is the real-database CI integration test above;
-  the browser journeys verify contract, URL, request and visible state.
-  No fixture was written to the preview (not authorized).
+- **Remaining populated-browser acceptance limitation (open at close):**
+  the canonical preview database has no publicly eligible sale/rent
+  inventory and its purpose readiness still reports the pre-existing
+  required-data gap (`canonical-places-national-v1`, `search-to-lead-v8`
+  not installed), so the 24+2 mixed-inventory set cannot be rendered as
+  populated browser cards on the canonical preview. Card-level
+  mixed-inventory proof for the merged candidate is the real-database CI
+  integration suite (5/5, above); the recorded browser journeys verify
+  contract, URL, request and visible state (28/28 against the preview).
+  Closing this limitation requires an authorized populated preview data
+  role; no fixture was written to the preview (not authorized) and none
+  was written during the post-merge refresh.
 - **Nearby-area browser check skipped:** the preview serves no nearby
   suburbs for Sandton, so the "add a nearby area" click was not exercised
   against real data. The behavior is covered by `searchAreaSelection` and
@@ -246,8 +284,10 @@ area; mobile Buy reaches results with no dialog; no More Filters button.
 
 ## Next objective
 
-Materiality review of this candidate (PR in the repository). After merge,
-Mandate C consumes the agreed scope/availability meanings, and B coordinates
-the integrated home → card → detail → consent → confirmation → recipient
-journey proof with the professional engine owners using authorized
-disposable evidence.
+**Mandate B is closed** (merged and preview-verified above). Mandate C is
+a separate authorization and consumes the agreed scope/availability
+meanings; the integrated home → card → detail → consent → confirmation →
+recipient journey proof with the professional engine owners remains a
+coordinated follow-up under authorized disposable evidence when
+commissioned. The populated-browser limitation above also remains open
+until an authorized populated preview data role exists.
