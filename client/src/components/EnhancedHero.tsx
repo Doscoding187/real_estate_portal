@@ -870,8 +870,8 @@ export function EnhancedHero({
           <p className="mx-auto mt-5 max-w-3xl text-base font-medium leading-7 text-slate-600 sm:text-lg">
             {subtitle || (
               <>
-                Empowering every property journey, connecting <HeroRotatingWord /> in one
-                ecosystem.
+                Connecting <HeroRotatingWord /> in one ecosystem — empowering every property
+                journey.
               </>
             )}
           </p>

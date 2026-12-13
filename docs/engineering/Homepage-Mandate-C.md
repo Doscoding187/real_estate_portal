@@ -168,3 +168,32 @@ verification and the normal PR workflow.
   brand tile, then agents / for-sale / to-rent stats) and agent cards use a
   large photo tile; developer cards were left unchanged at founder direction.
   Live agencies remain honest-empty until a public agencies feed exists.
+
+## Iteration 3 (founder direction, 2026-12-13)
+
+- **Hero copy:** "Connecting people, properties, professionals and services in
+  one ecosystem — empowering every property journey." The noun rolls through
+  people → properties → professionals → services in brand colours (stacked
+  grid crossfade, sr-only list, reduced-motion static). Ecosystem positioning
+  (Discover · Decide · Do / Connect · Operate · Grow) used consistently; no
+  unsupported promises added.
+- **Insights restructured Square Yards-style:** the three detail cards now sit
+  in a horizontal snap carousel with Micromarket comparison (province cities
+  ranked by median), Top developers and Top projects cards fed by existing
+  live authorities. Price-trend and rental-supply cards render only in dev
+  preview states (no live authority today). Registrations are not shown.
+- **Interactive Gauteng map:** real OpenStreetMap municipal boundaries
+  (Johannesburg, Tshwane, Ekurhuleni metros; West Rand, Sedibeng districts),
+  simplified and bundled (`gautengMunicipalities.ts`, ODbL attribution in UI).
+  Compact carousel card opens an expanded in-section experience: selectable
+  SVG regions (hover/focus/selected states, keyboard operable) beside a
+  dynamic panel — live statistics only where the insights authority returns a
+  matching city, otherwise an honest unavailable message; labelled bond
+  repayment estimate from the existing bond calculator; "Discover areas in
+  this region" links to genuine canonical area guides. This replaces the
+  iteration-2 tile cartogram. Locality-level drill-down (suburb polygons +
+  per-locality aggregates) remains future work.
+- **Agencies/agents cards:** agencies are logo-first with stat rows (preview
+  data); agents use large photo tiles. Developer cards unchanged.
+- **Footer:** 44px targets, Agencies + Shared Living + Service Providers
+  links completed within the verified marketplace boundary.

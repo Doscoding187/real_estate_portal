@@ -10,6 +10,14 @@ vi.mock('@/lib/trpc', () => ({
   trpc: {
     homeAreas: { getPopularAreasByProvince: { useQuery: areasQuery } },
     homeMarketInsights: { getProvinceInsights: { useQuery: insightsQuery } },
+    cataloguePublisher: {
+      listPublishers: { useQuery: () => ({ data: [], isLoading: true, isError: false }) },
+    },
+    properties: {
+      searchDevelopments: {
+        useQuery: () => ({ data: { items: [] }, isLoading: true, isError: false }),
+      },
+    },
   },
 }));
 
