@@ -174,6 +174,8 @@ function withLandLaunchEnabled(run: () => void) {
 describe('EnhancedHero explicit journey selection', () => {
   beforeEach(() => {
     setLocation.mockClear();
+    // Radix Select scrolls the highlighted item; jsdom has no layout engine.
+    Element.prototype.scrollIntoView = vi.fn();
   });
 
   it('starts neutral while keeping location search usable and Search non-submittable', () => {
@@ -219,44 +221,26 @@ describe('EnhancedHero explicit journey selection', () => {
     expect(setLocation).toHaveBeenCalledWith('/gauteng/johannesburg');
   });
 
-  it('requires one canonical Place before Buy or Rent can leave the neutral resolver', () => {
+  it('keeps one living area for the neutral composer and says so when a second is chosen', () => {
     render(<EnhancedHero />);
 
     fireEvent.click(screen.getByTestId('select-sandton'));
     fireEvent.click(screen.getByTestId('select-rosebank'));
 
-    screen
-      .getAllByRole('button', { name: 'Search', exact: true })
-      .forEach(button => expect(button).not.toBeDisabled());
+    // Buy and Rent search one area at a time; nearby areas are added on the
+    // results page. The composer never accepts a selection the next step
+    // cannot represent, so Sandton stays and Rosebank is refused visibly.
+    expect(screen.getByTestId(`selected-location-${sandtonId}`)).toHaveTextContent('Sandton');
+    expect(screen.queryByTestId(`selected-location-${rosebankId}`)).not.toBeInTheDocument();
     expect(
-      screen.getByText('What are you looking for in Sandton and Rosebank?'),
+      screen.getByText(
+        'Buy and Rent search one area at a time. Remove the current area to choose another.',
+      ),
     ).toBeInTheDocument();
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Search', exact: true })[0]);
 
-    expect(
-      screen.getByRole('heading', {
-        name: 'What are you looking for in Sandton and Rosebank?',
-      }),
-    ).toBeInTheDocument();
-    expect(screen.getByTestId(`selected-location-${sandtonId}`)).toHaveTextContent('Sandton');
-    expect(screen.getByTestId(`selected-location-${rosebankId}`)).toHaveTextContent('Rosebank');
-    expect(screen.getByTestId('homepage-location-intent-buy')).toBeDisabled();
-    expect(
-      screen.getByText('Buy and Rent searches use one area. Remove the extra areas to continue.'),
-    ).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Rosebank' }));
-    expect(screen.getByTestId('homepage-location-intent-buy')).toBeEnabled();
-    fireEvent.click(screen.getByTestId('homepage-location-intent-buy'));
-
-    const submittedUrl = new URL(
-      String(setLocation.mock.calls.at(-1)?.[0]),
-      'https://listify.test',
-    );
-    expect(submittedUrl.pathname).toBe('/property-for-sale');
-    expect(submittedUrl.searchParams.get('canonicalPlaceId')).toBe(sandtonId);
-    expect(submittedUrl.searchParams.get('locationIds')).toBeNull();
+    expect(setLocation).toHaveBeenCalledWith('/gauteng/johannesburg/sandton');
   });
 
   it('resolves a contradictory parent and child to the latest explicit location', () => {
@@ -295,7 +279,7 @@ describe('EnhancedHero explicit journey selection', () => {
     expect(setLocation).not.toHaveBeenCalled();
   });
 
-  it('routes a broad Buy selection to the Sale locality guide', () => {
+  it('routes a broad Buy selection directly to filtered results', () => {
     render(<EnhancedHero />);
 
     fireEvent.click(screen.getByTestId('select-johannesburg'));
@@ -309,18 +293,83 @@ describe('EnhancedHero explicit journey selection', () => {
       String(setLocation.mock.calls.at(-1)?.[0]),
       'https://listify.test',
     );
-    expect(submittedUrl.pathname).toBe('/gauteng/johannesburg');
-    expect(submittedUrl.searchParams.get('mode')).toBe('sale');
+    // The city is a valid result scope: its governed member suburbs are
+    // included by the results page. No guide diversion, no dialog.
+    expect(submittedUrl.pathname).toBe('/property-for-sale');
+    expect(submittedUrl.searchParams.get('canonicalPlaceId')).toBe(johannesburgId);
+    expect(submittedUrl.searchParams.get('mode')).toBeNull();
     expect(submittedUrl.searchParams.getAll('locationIds')).toEqual([]);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('routes a broad Rent selection to the Rent locality guide', () => {
+  it('routes a broad Rent selection directly to filtered results', () => {
     render(<EnhancedHero activeTab="rent" />);
 
     fireEvent.click(screen.getByTestId('select-johannesburg'));
     fireEvent.click(screen.getAllByRole('button', { name: 'Search' })[0]);
 
-    expect(setLocation).toHaveBeenCalledWith('/gauteng/johannesburg?mode=rent');
+    const submittedUrl = new URL(
+      String(setLocation.mock.calls.at(-1)?.[0]),
+      'https://listify.test',
+    );
+    expect(submittedUrl.pathname).toBe('/property-to-rent');
+    expect(submittedUrl.searchParams.get('canonicalPlaceId')).toBe(johannesburgId);
+  });
+
+  it('carries active Buy refinements into the first request', async () => {
+    render(<EnhancedHero activeTab="buy" />);
+
+    fireEvent.click(screen.getByTestId('select-johannesburg'));
+    fireEvent.click(screen.getByLabelText('Bedrooms'));
+    fireEvent.click(await screen.findByRole('option', { name: '2+' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Search', exact: true })[0]);
+
+    const submittedUrl = new URL(
+      String(setLocation.mock.calls.at(-1)?.[0]),
+      'https://listify.test',
+    );
+    expect(submittedUrl.searchParams.get('canonicalPlaceId')).toBe(johannesburgId);
+    expect(submittedUrl.searchParams.get('minBedrooms')).toBe('2');
+  });
+
+  it('removes the duplicate More Filters submit action', () => {
+    render(<EnhancedHero activeTab="buy" />);
+    expect(screen.queryByRole('button', { name: /More Filters/i })).not.toBeInTheDocument();
+  });
+
+  it('carries a monthly rent budget into the first Rent request', async () => {
+    render(<EnhancedHero activeTab="rent" />);
+
+    fireEvent.click(screen.getByTestId('select-johannesburg'));
+    fireEvent.click(screen.getByLabelText('Monthly budget'));
+    fireEvent.click(await screen.findByRole('option', { name: 'R15k' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Search', exact: true })[0]);
+
+    const submittedUrl = new URL(
+      String(setLocation.mock.calls.at(-1)?.[0]),
+      'https://listify.test',
+    );
+    expect(submittedUrl.pathname).toBe('/property-to-rent');
+    expect(submittedUrl.searchParams.get('canonicalPlaceId')).toBe(johannesburgId);
+    expect(submittedUrl.searchParams.get('maxPrice')).toBe('15000');
+  });
+
+  it('offers realistic monthly rent budgets for Shared Living', () => {
+    render(<EnhancedHero activeTab="shared_living" />);
+
+    fireEvent.click(screen.getByText('Any budget'));
+    expect(screen.getByText('R5k')).toBeInTheDocument();
+    expect(screen.getByText('R50k')).toBeInTheDocument();
+    expect(screen.queryByText('R500k')).not.toBeInTheDocument();
+  });
+
+  it('carries the selected area into agent discovery', () => {
+    render(<EnhancedHero />);
+
+    fireEvent.click(screen.getByTestId('select-sandton'));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Find an Agent' })[0]);
+
+    expect(setLocation).toHaveBeenCalledWith(`/agents?canonicalPlaceId=${sandtonId}`);
   });
 
   it('keeps an exact Rent locality on the existing exact-place search route', () => {
@@ -394,7 +443,7 @@ describe('EnhancedHero explicit journey selection', () => {
     expect(screen.queryByText('Bathrooms')).not.toBeInTheDocument();
   });
 
-  it('routes journey-first broad Buy selection to the Sale locality guide', () => {
+  it('routes journey-first broad Buy selection to filtered results without a dialog', () => {
     render(<EnhancedHero />);
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Buy' })[0]);
@@ -411,7 +460,20 @@ describe('EnhancedHero explicit journey selection', () => {
       .forEach(button => expect(button).not.toBeDisabled());
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Search', exact: true })[0]);
-    expect(setLocation).toHaveBeenCalledWith('/gauteng/johannesburg?mode=sale');
+    expect(setLocation).toHaveBeenCalledWith(
+      `/property-for-sale?canonicalPlaceId=${johannesburgId}`,
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('offers only development types the public search can serve', () => {
+    render(<EnhancedHero activeTab="developments" />);
+
+    fireEvent.click(screen.getByLabelText('Development type'));
+    expect(screen.getByRole('option', { name: 'Residential' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Mixed use' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Commercial' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Land' })).not.toBeInTheDocument();
   });
 
   it('exposes the governed bedroom and bathroom filters for Buy', () => {

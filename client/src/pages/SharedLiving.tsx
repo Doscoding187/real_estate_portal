@@ -1,10 +1,16 @@
-import { useEffect, useState } from 'react';
-import { Link, useRoute } from 'wouter';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useRoute, useSearch } from 'wouter';
 import { ArrowRight, Bath, BedDouble, Building2, GraduationCap, MapPin, Search, ShieldCheck, Users, Wifi, Zap } from 'lucide-react';
 import { CanonicalPlaceSelector, type CanonicalPlaceSelection } from '@/components/location/CanonicalPlaceSelector';
 import { trpc } from '@/lib/trpc';
 import { HomeLayout } from '@/layouts/HomeLayout';
 import { isSharedLivingPreviewEnabled, SHARED_LIVING_PREVIEW_FIXTURES } from '@/lib/sharedLivingPreviewFixtures';
+import {
+  buildSharedLivingSearchParams,
+  parseSharedLivingSearchParams,
+  type SharedLivingSearchState,
+} from '@shared/sharedLivingSearchContract';
+import { isCanonicalPlaceId } from '@shared/placeAuthority';
 
 const accommodationLabels: Record<string, string> = {
   private_room: 'Private room', shared_room: 'Shared room', en_suite_room: 'En-suite room',
@@ -22,28 +28,105 @@ function rentLabel(item: { rentUnknown: boolean; rentAmountMinor: number; rentBa
 export default function SharedLiving({ studentMode = false }: { studentMode?: boolean }) {
   const onStudentRoute = useRoute('/student-accommodation')[0];
   const student = studentMode || onStudentRoute;
-  const [marketTag, setMarketTag] = useState<'all' | 'room_share' | 'independent_micro' | 'student'>(student ? 'student' : 'all');
+  const urlSearch = useSearch();
+  // One validated URL -> form -> request mapping. A copied or reloaded link
+  // opens the same filters and the same first request, and edits write the
+  // URL back so Back and copied links agree with the visible form.
+  const urlState = useMemo(() => parseSharedLivingSearchParams(urlSearch), [urlSearch]);
+  const defaultMarket = student ? 'student' : 'all';
+  const [marketTag, setMarketTag] = useState<'all' | 'room_share' | 'independent_micro' | 'student'>(
+    urlState.marketTag ?? defaultMarket,
+  );
   const [place, setPlace] = useState<CanonicalPlaceSelection | null>(null);
-  const [minPrice, setMinPrice] = useState('');
-  const [maxPrice, setMaxPrice] = useState('');
-  const [furnished, setFurnished] = useState<'any' | 'furnished' | 'partial'>('any');
-  const [bathroom, setBathroom] = useState<'any' | 'own' | 'shared'>('any');
-  const [availableBy, setAvailableBy] = useState('');
+  const [pendingUrlPlaceId, setPendingUrlPlaceId] = useState<string | undefined>(
+    urlState.canonicalPlaceId,
+  );
+  const [minPrice, setMinPrice] = useState(urlState.minPrice !== undefined ? String(urlState.minPrice) : '');
+  const [maxPrice, setMaxPrice] = useState(urlState.maxPrice !== undefined ? String(urlState.maxPrice) : '');
+  const [furnished, setFurnished] = useState<'any' | 'furnished' | 'partial'>(urlState.furnished ?? 'any');
+  const [bathroom, setBathroom] = useState<'any' | 'own' | 'shared'>(urlState.bathroom ?? 'any');
+  const [availableBy, setAvailableBy] = useState(urlState.availableFrom ?? '');
   const [page, setPage] = useState(0);
+  // Back/forward navigation changes the URL without local edits: rehydrate the
+  // whole form from the same parser so the visible state never disagrees with
+  // the address bar. Local edits write the URL via replaceState, which does not
+  // re-trigger this effect.
   useEffect(() => {
-    setMarketTag(student ? 'student' : 'all');
+    const next = parseSharedLivingSearchParams(urlSearch);
+    setMarketTag(next.marketTag ?? (student ? 'student' : 'all'));
+    setMinPrice(next.minPrice !== undefined ? String(next.minPrice) : '');
+    setMaxPrice(next.maxPrice !== undefined ? String(next.maxPrice) : '');
+    setFurnished(next.furnished ?? 'any');
+    setBathroom(next.bathroom ?? 'any');
+    setAvailableBy(next.availableFrom ?? '');
+    setPendingUrlPlaceId(next.canonicalPlaceId);
+    if (!next.canonicalPlaceId) setPlace(null);
     setPage(0);
-  }, [student]);
-  const search = trpc.sharedLiving.search.useQuery({
+  }, [urlSearch, student]);
+  const urlPlace = trpc.placeAuthority.resolveSearchPlace.useQuery(
+    { placeId: urlState.canonicalPlaceId ?? '' },
+    { enabled: Boolean(urlState.canonicalPlaceId), retry: false, staleTime: 300_000 },
+  );
+  useEffect(() => {
+    const resolved = urlPlace.data;
+    if (!pendingUrlPlaceId || !resolved) return;
+    if (resolved.placeId !== pendingUrlPlaceId) return;
+    setPlace({
+      canonicalPlaceId: resolved.placeId,
+      label: resolved.label,
+      placeType: resolved.placeType,
+      scope: resolved.searchScope,
+      administrativeContext: resolved.administrativeContext,
+    });
+    setPendingUrlPlaceId(undefined);
+  }, [pendingUrlPlaceId, urlPlace.data]);
+  const urlPlaceUnavailable = Boolean(
+    urlState.canonicalPlaceId && urlPlace.isError && pendingUrlPlaceId,
+  );
+  const placeResolving = Boolean(pendingUrlPlaceId);
+  const state: SharedLivingSearchState = {
     ...(marketTag === 'all' ? {} : { marketTag }),
     ...(place ? { canonicalPlaceId: place.canonicalPlaceId } : {}),
-    ...(minPrice && Number.isFinite(Number(minPrice)) ? { minPrice: Number(minPrice) } : {}),
-    ...(maxPrice && Number.isFinite(Number(maxPrice)) ? { maxPrice: Number(maxPrice) } : {}),
+    ...(minPrice.trim() && Number.isFinite(Number(minPrice)) ? { minPrice: Number(minPrice) } : {}),
+    ...(maxPrice.trim() && Number.isFinite(Number(maxPrice)) ? { maxPrice: Number(maxPrice) } : {}),
     ...(furnished === 'any' ? {} : { furnished }),
     ...(bathroom === 'any' ? {} : { bathroom }),
     ...(availableBy ? { availableFrom: availableBy } : {}),
+  };
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (placeResolving) return;
+    const params = buildSharedLivingSearchParams(state, {
+      marketTag: student ? 'student' : undefined,
+    });
+    const next = params.toString();
+    const target = `${window.location.pathname}${next ? `?${next}` : ''}`;
+    if (`${window.location.pathname}${window.location.search}` !== target) {
+      window.history.replaceState(null, '', target);
+    }
+    // state is intentionally rebuilt each render; the serialized URL is the key.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    placeResolving,
+    marketTag,
+    place?.canonicalPlaceId,
+    minPrice,
+    maxPrice,
+    furnished,
+    bathroom,
+    availableBy,
+  ]);
+  const sharedLivingSearchQuery = trpc.sharedLiving.search.useQuery({
+    ...(marketTag === 'all' ? {} : { marketTag }),
+    ...(place ? { canonicalPlaceId: place.canonicalPlaceId } : {}),
+    ...(state.minPrice !== undefined ? { minPrice: state.minPrice } : {}),
+    ...(state.maxPrice !== undefined ? { maxPrice: state.maxPrice } : {}),
+    ...(state.furnished ? { furnished: state.furnished } : {}),
+    ...(state.bathroom ? { bathroom: state.bathroom } : {}),
+    ...(state.availableFrom ? { availableFrom: state.availableFrom } : {}),
     page,
-  }, { retry: false });
+  }, { retry: false, enabled: !placeResolving && !urlPlaceUnavailable });
+  const search = sharedLivingSearchQuery;
 
   const previewItems = SHARED_LIVING_PREVIEW_FIXTURES.filter(({ card }) => !student || card.marketTag === 'student');
 
@@ -105,8 +188,10 @@ export default function SharedLiving({ studentMode = false }: { studentMode?: bo
         </div>
 
         {search.isLoading && <div className="mt-7 grid gap-5 sm:grid-cols-2 lg:grid-cols-3"><div className="h-72 animate-pulse rounded-2xl bg-slate-200" /><div className="h-72 animate-pulse rounded-2xl bg-slate-200" /><div className="h-72 animate-pulse rounded-2xl bg-slate-200" /></div>}
+        {urlPlaceUnavailable && !search.error && <div role="alert" className="mt-7 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-amber-950"><h3 className="font-semibold">That area cannot be searched.</h3><p className="mt-1 text-sm">The link uses a place that is no longer available for this search. Choose an area above to continue.</p></div>}
+        {placeResolving && !urlPlaceUnavailable && <div className="mt-7 grid gap-5 sm:grid-cols-2 lg:grid-cols-3"><div className="h-72 animate-pulse rounded-2xl bg-slate-200" /><div className="h-72 animate-pulse rounded-2xl bg-slate-200" /><div className="h-72 animate-pulse rounded-2xl bg-slate-200" /></div>}
         {search.error && <div role="alert" className="mt-7 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-amber-950"><h3 className="font-semibold">Accommodation search is temporarily unavailable.</h3><p className="mt-1 text-sm">Please try again shortly. Your search filters have not been saved or submitted.</p><button type="button" onClick={() => void search.refetch()} className="mt-3 rounded-lg border border-amber-400 bg-white px-3 py-2 text-sm font-semibold">Try again</button></div>}
-        {!search.isLoading && !search.error && search.data?.items.length === 0 && <div className="mt-7 rounded-3xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center"><div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-800"><MapPin className="h-6 w-6" aria-hidden="true" /></div><h3 className="mt-4 text-xl font-bold">{place ? `No approved spaces in ${place.label} yet` : 'No accommodation is available just yet'}</h3><p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-slate-600">We only show residences and spaces that have passed review and have a current advertising mandate. Try another area or check back as the network grows.</p><div className="mt-5 flex flex-wrap justify-center gap-3"><button type="button" onClick={() => { setPage(0); setPlace(null); setMarketTag(student ? 'student' : 'all'); setMinPrice(''); setMaxPrice(''); setFurnished('any'); setBathroom('any'); setAvailableBy(''); }} className="rounded-xl border px-4 py-2 text-sm font-semibold">Clear search</button><Link href="/shared-living/list" className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white">Advertise accommodation</Link></div></div>}
+        {!placeResolving && !urlPlaceUnavailable && !search.isLoading && !search.error && search.data?.items.length === 0 && <div className="mt-7 rounded-3xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center"><div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-800"><MapPin className="h-6 w-6" aria-hidden="true" /></div><h3 className="mt-4 text-xl font-bold">{place ? `No approved spaces in ${place.label} yet` : 'No accommodation is available just yet'}</h3><p className="mx-auto mt-2 max-w-xl text-sm leading-6 text-slate-600">We only show residences and spaces that have passed review and have a current advertising mandate. Try another area or check back as the network grows.</p><div className="mt-5 flex flex-wrap justify-center gap-3"><button type="button" onClick={() => { setPage(0); setPlace(null); setMarketTag(student ? 'student' : 'all'); setMinPrice(''); setMaxPrice(''); setFurnished('any'); setBathroom('any'); setAvailableBy(''); }} className="rounded-xl border px-4 py-2 text-sm font-semibold">Clear search</button><Link href="/shared-living/list" className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white">Advertise accommodation</Link></div></div>}
 
         {!!search.data?.items.length && <div className="mt-7 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {search.data.items.map(item => {

@@ -1,0 +1,298 @@
+/**
+ * Mandate A/B integrated search acceptance on a real disposable database.
+ *
+ * Runs only in the governed CI database lane (`listify_test`): the suite seeds
+ * a platform-managed 24-listing set plus one development with two available
+ * unit types on the admitted North Riding Place, then asserts the blended
+ * Homes result set end-to-end through the real `publicSearchService` (real
+ * SQL, eligibility, Place projection and paging). Locally it is skipped
+ * because no test database is configured.
+ *
+ * The fixture rows clone the deterministic Search-to-Lead platform listing and
+ * projection so the public-eligibility authorities see a coherent approved
+ * source, and every inserted identity is removed afterwards.
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { and, eq, inArray } from 'drizzle-orm';
+
+import {
+  cataloguePublishers,
+  developmentPlaceAssignments,
+  developments,
+  listings,
+  properties,
+  unitTypes,
+} from '../../drizzle/schema';
+import { getDb } from '../db';
+import { publicSearchService } from '../services/publicSearchService';
+import {
+  CANONICAL_PLACE_FIXTURE_ID,
+  canonicalPlaceFixturePersistence,
+} from './helpers/canonicalPlaceFixture';
+import { SEARCH_TO_LEAD_SCENARIO_IDS } from '../_core/databaseAuthority/dataAdapters/searchToLeadScenario';
+import { randomUUID } from 'node:crypto';
+
+function testDatabaseReady(): boolean {
+  if (process.env.NODE_ENV !== 'test' || process.env.APP_ENV !== 'test') return false;
+  try {
+    const url = new URL(process.env.DATABASE_URL || '');
+    return url.pathname.replace(/^\//, '') === 'listify_test';
+  } catch {
+    return false;
+  }
+}
+
+const describeWithDatabase: typeof describe = testDatabaseReady()
+  ? describe
+  : (((name: string, fn: Parameters<typeof describe>[1]) =>
+      describe.skip(`${name} (requires the governed listify_test database)`, fn)) as typeof describe);
+
+const FIXTURE_SUFFIX = `search-mandate-b-${Date.now().toString(36)}`;
+const MANUAL_COUNT = 24;
+const created = {
+  listingIds: [] as number[],
+  propertyIds: [] as number[],
+  developmentIds: [] as number[],
+  unitTypeIds: [] as string[],
+};
+
+function idOf(result: any): number {
+  return Number(result?.insertId || result?.[0]?.insertId || 0);
+}
+
+function iso(offsetDays: number): string {
+  return new Date(Date.UTC(2026, 5, 1 + offsetDays, 8, 0, 0))
+    .toISOString()
+    .slice(0, 19)
+    .replace('T', ' ');
+}
+
+describeWithDatabase('Mandate A/B integrated search on the disposable database', () => {
+  let platformListing: typeof listings.$inferSelect;
+  let platformProperty: typeof properties.$inferSelect;
+
+  beforeAll(async () => {
+    const db = await getDb();
+    if (!db) throw new Error('Database not available');
+
+    const [seededListing] = await db
+      .select()
+      .from(listings)
+      .where(eq(listings.id, SEARCH_TO_LEAD_SCENARIO_IDS.platformListing));
+    const [seededProperty] = await db
+      .select()
+      .from(properties)
+      .where(eq(properties.id, SEARCH_TO_LEAD_SCENARIO_IDS.platformProperty));
+    if (!seededListing || !seededProperty) {
+      throw new Error(
+        'The Search-to-Lead platform fixtures are missing; the governed scenario prepare must run first.',
+      );
+    }
+    platformListing = seededListing;
+    platformProperty = seededProperty;
+
+    const [platformPublisher] = await db
+      .select()
+      .from(cataloguePublishers)
+      .where(eq(cataloguePublishers.id, SEARCH_TO_LEAD_SCENARIO_IDS.platformPublisher));
+    if (!platformPublisher || platformPublisher.authorityKind !== 'platform_reference') {
+      throw new Error('The Search-to-Lead platform publisher fixture is missing.');
+    }
+    const placePersistence = await canonicalPlaceFixturePersistence('71 Mandate B Street');
+
+    // 24 approved platform-managed listings from R1m in R50k steps.
+    for (let index = 1; index <= MANUAL_COUNT; index += 1) {
+      const price = 1_000_000 + (index - 1) * 50_000;
+      const { id: _listingId, ...listingRest } = platformListing;
+      const [listingResult] = await db.insert(listings).values({
+        ...listingRest,
+        title: `[Mandate B] Platform listing ${index} ${FIXTURE_SUFFIX}`,
+        slug: `mandate-b-platform-${index}-${FIXTURE_SUFFIX}`,
+        askingPrice: price.toFixed(2),
+        status: 'published',
+        approvalStatus: 'approved',
+        publishedAt: iso(index),
+        createdAt: iso(index),
+        updatedAt: iso(index),
+        ...placePersistence,
+      } as any);
+      const listingId = idOf(listingResult);
+      created.listingIds.push(listingId);
+
+      const { id: _propertyId, ...propertyRest } = platformProperty;
+      const [propertyResult] = await db.insert(properties).values({
+        ...propertyRest,
+        title: `[Mandate B] Platform listing ${index} ${FIXTURE_SUFFIX}`,
+        price,
+        sourceListingId: listingId,
+        status: 'available',
+        createdAt: iso(index),
+        updatedAt: iso(index),
+        ...placePersistence,
+      } as any);
+      created.propertyIds.push(idOf(propertyResult));
+    }
+
+    // One published development with two available unit types (R700k/R800k,
+    // 60 m², one bathroom) on the same admitted Place.
+    const [developmentResult] = await db.insert(developments).values({
+      cataloguePublisherId: SEARCH_TO_LEAD_SCENARIO_IDS.platformPublisher,
+      name: `[Mandate B] Platform Development ${FIXTURE_SUFFIX}`,
+      slug: `mandate-b-platform-development-${FIXTURE_SUFFIX}`,
+      developmentType: 'residential',
+      nature: 'new',
+      status: 'selling',
+      transactionType: 'for_sale',
+      devOwnerType: 'platform',
+      isPublished: 1,
+      approvalStatus: 'approved',
+      images: JSON.stringify(['https://example.invalid/development.jpg']),
+      totalUnits: 3,
+      availableUnits: 3,
+      createdAt: iso(1),
+      updatedAt: iso(1),
+    } as any);
+    const developmentId = idOf(developmentResult);
+    created.developmentIds.push(developmentId);
+
+    await db.insert(developmentPlaceAssignments).values({
+      developmentId,
+      phaseId: null,
+      placeId: CANONICAL_PLACE_FIXTURE_ID,
+      assignmentKind: 'site',
+      reviewState: 'accepted',
+      evidenceReference: `mandate-b:${FIXTURE_SUFFIX}:site-place`,
+      createdByUserId: SEARCH_TO_LEAD_SCENARIO_IDS.platformOperationsUser,
+      reviewedByUserId: SEARCH_TO_LEAD_SCENARIO_IDS.platformOperationsUser,
+      reviewedAt: iso(1),
+      reviewNote: 'Disposable Mandate B integrated search fixture.',
+    } as any);
+
+    const unitFixtures = [
+      { label: 'Compact seven hundred', price: 700_000 },
+      { label: 'Compact eight hundred', price: 800_000 },
+    ];
+    for (const [order, unit] of unitFixtures.entries()) {
+      const unitId = randomUUID();
+      await db.insert(unitTypes).values({
+        id: unitId,
+        developmentId,
+        name: unit.label,
+        label: unit.label,
+        bedrooms: 1,
+        bathrooms: 1,
+        basePriceFrom: unit.price,
+        basePriceTo: unit.price,
+        monthlyRentFrom: null,
+        monthlyRentTo: null,
+        totalUnits: order === 0 ? 2 : 1,
+        availableUnits: order === 0 ? 2 : 1,
+        reservedUnits: 0,
+        isActive: 1,
+        unitSize: 60,
+        displayOrder: order + 1,
+        baseMedia: JSON.stringify({ gallery: [] }),
+      } as any);
+      created.unitTypeIds.push(unitId);
+    }
+  }, 120_000);
+
+  afterAll(async () => {
+    const db = await getDb();
+    if (!db) return;
+    if (created.unitTypeIds.length) {
+      await db.delete(unitTypes).where(inArray(unitTypes.id, created.unitTypeIds));
+    }
+    if (created.developmentIds.length) {
+      await db
+        .delete(developmentPlaceAssignments)
+        .where(inArray(developmentPlaceAssignments.developmentId, created.developmentIds));
+      await db.delete(developments).where(inArray(developments.id, created.developmentIds));
+    }
+    if (created.propertyIds.length) {
+      await db.delete(properties).where(inArray(properties.id, created.propertyIds));
+    }
+    if (created.listingIds.length) {
+      await db.delete(listings).where(inArray(listings.id, created.listingIds));
+    }
+  }, 120_000);
+
+  const search = (over: Record<string, unknown> = {}) =>
+    publicSearchService.searchInventory({
+      canonicalPlaceId: CANONICAL_PLACE_FIXTURE_ID,
+      listingType: 'sale',
+      developmentResultShape: 'unit_type',
+      pageSize: 12,
+      ...over,
+    } as never);
+
+  it('returns the 24+2 universe once at 12 per page in ascending price order', async () => {
+    const pages = await Promise.all([0, 1, 2].map(page => search({ sortOption: 'price_asc', page })));
+    const ids = pages.flatMap(result => result.cards.map(card => card.id));
+
+    expect(pages.map(result => result.total)).toEqual([26, 26, 26]);
+    expect(pages.map(result => result.cards.length)).toEqual([12, 12, 2]);
+    expect(pages.map(result => result.hasMore)).toEqual([true, true, false]);
+    expect(new Set(ids).size).toBe(26);
+    expect(pages.map(result => result.sourceCounts)).toEqual([
+      { manual: 24, development: 2 },
+      { manual: 24, development: 2 },
+      { manual: 24, development: 2 },
+    ]);
+
+    const prices = pages.flatMap(result => result.cards.map(card => Number(card.price)));
+    for (let index = 1; index < prices.length; index += 1) {
+      expect(prices[index]).toBeGreaterThanOrEqual(prices[index - 1] ?? 0);
+    }
+    expect(pages[0].cards.slice(0, 2).map(card => card.price)).toEqual([700_000, 800_000]);
+    const unitIds = pages.flatMap(result => result.cards.map(card => (card as any).unitTypeId));
+    expect(unitIds.filter(Boolean)).toHaveLength(2);
+  }, 120_000);
+
+  it('is page-size stable: a smaller first page is a prefix of the larger one', async () => {
+    const [small, large] = await Promise.all([
+      search({ sortOption: 'price_asc', page: 0, pageSize: 5 }),
+      search({ sortOption: 'price_asc', page: 0, pageSize: 12 }),
+    ]);
+    expect(large.cards.slice(0, 5).map(card => card.id)).toEqual(
+      small.cards.map(card => card.id),
+    );
+    const second = await search({ sortOption: 'price_asc', page: 1, pageSize: 5 });
+    expect(second.cards.map(card => card.id)).toEqual(
+      large.cards.slice(5, 10).map(card => card.id),
+    );
+  }, 120_000);
+
+  it('applies bathroom and floor-area bounds to the unit facts only', async () => {
+    const result = await search({ sortOption: 'price_asc', minBathrooms: 2, minArea: 90 });
+    expect(result.sourceCounts.development).toBe(0);
+    expect(result.total).toBe(24);
+    expect(result.cards.every(card => card.kind === 'property')).toBe(true);
+  }, 120_000);
+
+  it('orders descending on request and canonicalizes overflow to the last page', async () => {
+    const first = await search({ sortOption: 'price_desc', page: 0 });
+    const overflow = await search({ sortOption: 'price_desc', page: 98 });
+    const last = await search({ sortOption: 'price_desc', page: 2 });
+
+    expect(first.cards[0]?.price).toBe(2_150_000);
+    expect(overflow.page).toBe(2);
+    expect(overflow.hasMore).toBe(false);
+    expect(overflow.cards.map(card => card.id)).toEqual(last.cards.map(card => card.id));
+    expect(overflow.total).toBe(26);
+  }, 120_000);
+
+  it('keeps an exact locality scope without widening into other places', async () => {
+    const scoped = await search({ sortOption: 'price_asc', page: 0 });
+    expect(scoped.locationState).toBe('resolved');
+    const other = await publicSearchService.searchInventory({
+      canonicalPlaceId: 'pl-place-01-dee61758ef3bda7cd1a258ad',
+      listingType: 'sale',
+      developmentResultShape: 'unit_type',
+      page: 0,
+      pageSize: 12,
+    });
+    expect(other.cards.every(card => card.id !== scoped.cards[0]?.id)).toBe(true);
+    expect((other as any).total).toBe(0);
+  }, 120_000);
+});

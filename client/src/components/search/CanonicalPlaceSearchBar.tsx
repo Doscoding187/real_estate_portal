@@ -18,15 +18,16 @@ export function CanonicalPlaceSearchBar({
   const [, navigate] = useLocation();
   const { isAuthenticated } = useAuth();
   const [selection, setSelection] = useState<CanonicalPlaceSelection | null>(null);
-  const [transaction, setTransaction] = useState<'for-sale' | 'to-rent'>(
-    intent.transactionType === 'to-rent' ? 'to-rent' : 'for-sale',
-  );
+  const [selectionEdited, setSelectionEdited] = useState(false);
+  const currentTransaction = intent.transactionType === 'to-rent' ? 'to-rent' : 'for-sale';
+  const [transaction, setTransaction] = useState<'for-sale' | 'to-rent'>(currentTransaction);
   useEffect(() => {
     setSelection(
       context && context.canonicalPlaceId === intent.geography.canonicalPlaceId
         ? { ...context, administrativeContext: context.province }
         : null,
     );
+    setSelectionEdited(false);
   }, [
     intent.geography.canonicalPlaceId,
     context?.canonicalPlaceId,
@@ -36,6 +37,7 @@ export function CanonicalPlaceSearchBar({
   useEffect(() => {
     setTransaction(intent.transactionType === 'to-rent' ? 'to-rent' : 'for-sale');
   }, [intent.transactionType]);
+  const transactionChanged = transaction !== currentTransaction;
   return (
     <header className="sticky top-0 z-40 border-b border-slate-200 bg-white shadow-sm">
       <div className="mx-auto grid max-w-[1240px] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 px-4 py-3 sm:px-6 md:min-h-[76px] md:grid-cols-[auto_minmax(0,1fr)_auto] md:gap-6 md:py-3 lg:px-8">
@@ -52,7 +54,9 @@ export function CanonicalPlaceSearchBar({
             aria-label="Search journey"
             value={transaction}
             className="h-11 w-[88px] shrink-0 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm font-semibold text-slate-700 outline-none transition focus-visible:ring-2 focus-visible:ring-blue-600/30"
-            onChange={event => setTransaction(event.target.value as typeof transaction)}
+            onChange={event => {
+              setTransaction(event.target.value as typeof transaction);
+            }}
           >
             <option value="for-sale">Buy</option>
             <option value="to-rent">Rent</option>
@@ -76,14 +80,32 @@ export function CanonicalPlaceSearchBar({
             className="inline-flex h-11 shrink-0 items-center gap-2 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:px-5"
             onClick={() => {
               if (!selection) return;
+              // A purchase price is not a monthly budget and vice versa:
+              // switching journey clears the price bounds instead of
+              // reinterpreting them under the other transaction.
+              const nextFilters = transactionChanged
+                ? Object.fromEntries(
+                    Object.entries(intent.filters).filter(
+                      ([key]) => key !== 'minPrice' && key !== 'maxPrice',
+                    ),
+                  )
+                : intent.filters;
+              // Editing the journey alone keeps the whole selected scope,
+              // including nearby areas already added to this search. Choosing
+              // a different Place replaces the scope with that one identity.
+              const keepSelectedScope =
+                !selectionEdited && Boolean(intent.geography.canonicalPlaceId);
               navigate(
                 generateIntentUrl({
                   ...intent,
                   transactionType: transaction,
-                  geography: {
-                    level: 'canonical_place',
-                    canonicalPlaceId: selection.canonicalPlaceId,
-                  },
+                  geography: keepSelectedScope
+                    ? intent.geography
+                    : {
+                        level: 'canonical_place',
+                        canonicalPlaceId: selection.canonicalPlaceId,
+                      },
+                  filters: nextFilters,
                   resultState: { ...intent.resultState, page: 0 },
                   validation: undefined,
                 }),

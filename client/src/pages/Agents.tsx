@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { trpc } from '@/lib/trpc';
 import { Building2, Phone, Mail, Search, MapPin } from 'lucide-react';
-import { Link } from 'wouter';
+import { Link, useSearch } from 'wouter';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { HomeLayout } from '@/layouts/HomeLayout';
 import { parseDelimitedList } from '@/lib/agentPresence';
 import type { AgentCoverageArea } from '@shared/agentCoverageArea';
+import { isCanonicalPlaceId } from '@shared/placeAuthority';
 
 const ROLE_LABELS: Record<string, string> = {
   agent: 'Property Practitioner',
@@ -47,6 +48,18 @@ function matchesSearch(
 
 export default function Agents() {
   const [searchQuery, setSearchQuery] = useState('');
+  const rawSearch = useSearch();
+  // Consumer discovery carries the searched area into this directory. The
+  // server resolves exact coverage through Place Authority and commercial
+  // eligibility, so agents shown here can actually receive the enquiry.
+  const requestedPlaceId = useMemo(() => {
+    const value = new URLSearchParams(rawSearch).get('canonicalPlaceId')?.trim();
+    return value && isCanonicalPlaceId(value) ? value : undefined;
+  }, [rawSearch]);
+  const servingQuery = trpc.monetization.getRecommendedAgents.useQuery(
+    { canonicalPlaceId: requestedPlaceId ?? '' },
+    { enabled: Boolean(requestedPlaceId), retry: false, staleTime: 300_000 },
+  );
   const agentsQuery = trpc.agent.list.useQuery();
   const agents = agentsQuery.data;
 
@@ -96,6 +109,58 @@ export default function Agents() {
 
         {/* Agents Grid */}
         <div className="container py-12">
+          {requestedPlaceId && (
+            <section aria-labelledby="agents-serving-area" className="mb-10">
+              <h2 id="agents-serving-area" className="text-2xl font-bold mb-1">
+                Agents serving this area
+              </h2>
+              <p className="text-sm text-muted-foreground mb-4">
+                {servingQuery.isLoading
+                  ? 'Checking reviewed coverage…'
+                  : servingQuery.isError
+                    ? 'Coverage could not be checked right now.'
+                    : servingQuery.data?.length
+                      ? 'These approved agents have reviewed coverage in the area you searched.'
+                      : 'No approved agent currently lists this exact area. Browse the directory below.'}
+              </p>
+              {!!servingQuery.data?.length && (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {servingQuery.data.map(agent => (
+                    <Link key={agent.id} href={`/agents/${agent.slug}`} data-testid="agent-serving-card">
+                      <Card className="hover:shadow-lg transition-shadow cursor-pointer h-full">
+                        <CardContent className="p-6 flex items-center gap-4">
+                          {agent.profileImage ? (
+                            <img
+                              src={agent.profileImage}
+                              alt={`${agent.firstName ?? ''} ${agent.lastName ?? ''}`.trim() || 'Agent'}
+                              className="w-14 h-14 rounded-full object-cover flex-shrink-0 border border-border"
+                            />
+                          ) : (
+                            <div className="w-14 h-14 rounded-full bg-muted flex items-center justify-center flex-shrink-0">
+                              <Building2 className="h-7 w-7 text-muted-foreground" />
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <p className="font-semibold truncate">{`${agent.firstName ?? ''} ${agent.lastName ?? ''}`.trim() || 'Agent'}</p>
+                            {agent.agencyName && (
+                              <p className="text-sm text-muted-foreground truncate">
+                                {agent.agencyName}
+                              </p>
+                            )}
+                            {agent.isVerified && (
+                              <Badge variant="secondary" className="mt-1">
+                                Verified
+                              </Badge>
+                            )}
+                          </div>
+                        </CardContent>
+                      </Card>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
           {agentsQuery.isLoading ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {[...Array(6)].map((_, i) => (

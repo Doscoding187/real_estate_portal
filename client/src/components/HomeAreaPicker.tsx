@@ -96,7 +96,7 @@ export function HomeAreaPicker({
           purpose="search"
           label="Search a city, town, suburb or locality"
           placeholder="Start typing a place name"
-          hint="The selected Place ID will be used for the search."
+          hint="This area will be used for the search."
         />
         <div className="flex justify-end gap-2">
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
@@ -105,12 +105,16 @@ export function HomeAreaPicker({
           <Button
             type="button"
             disabled={!selectedPlace}
+            // One stable label and height: the confirmation control must not
+            // move or change meaning while the pointer is on it (mobile blur
+            // and scope changes both used to re-layout this row).
+            className="min-h-11"
             onClick={() => {
               if (!selectedPlace) return;
               onConfirm({ locations: [locationFromPlace(selectedPlace)] });
             }}
           >
-            {selectedPlace?.scope === 'locality' ? 'Search this locality' : 'Explore areas'}
+            Search this area
           </Button>
         </div>
       </DialogContent>

@@ -18,8 +18,6 @@ const SALE = [
   'Cluster Homes',
   'Farms',
   'Plots & Land',
-  'Offices',
-  'Shops',
 ];
 
 function cardsFor(group: string) {
@@ -74,10 +72,9 @@ describe('DiscoverProperties', () => {
     expect(url('Cluster Homes').searchParams.get('propertyType')).toBe('cluster_home');
     expect(url('Farms').searchParams.get('propertyType')).toBe('farm');
     expect(url('Plots & Land').pathname).toBe('/plots-and-land');
-    expect(url('Offices').pathname).toBe('/commercial');
-    expect(url('Offices').searchParams.get('useTypes')).toBe('office');
-    expect(url('Shops').pathname).toBe('/commercial');
-    expect(url('Shops').searchParams.get('useTypes')).toBe('retail');
+    // Commercial inventory is a leasing product; a sale card must not promise it.
+    expect(hrefs.Offices).toBeUndefined();
+    expect(hrefs.Shops).toBeUndefined();
     // No area chosen: national results, no place in the URL.
     expect(url('Houses').searchParams.has('canonicalPlaceId')).toBe(false);
   });
@@ -96,6 +93,11 @@ describe('DiscoverProperties', () => {
     const rentHouses = cardsFor('rent').find(card => card.dataset.card === 'rent:Houses');
     expect(new URL(rentHouses!.href).pathname).toBe('/property-to-rent');
     expect(within(rentHouses!).getByText('To rent')).toBeInTheDocument();
+    // Leasing inventory reaches its own journey with the right use type.
+    const rentOffices = cardsFor('rent').find(card => card.dataset.card === 'rent:Offices')!;
+    const officesUrl = new URL(rentOffices.href);
+    expect(officesUrl.pathname).toBe('/commercial');
+    expect(officesUrl.searchParams.get('useTypes')).toBe('office');
 
     // The segmented control (below 1024px) comes first in the DOM, before the accordion row.
     fireEvent.click(screen.getAllByRole('button', { name: 'New Developments' })[0]);
@@ -103,8 +105,6 @@ describe('DiscoverProperties', () => {
     expect(developments.map(card => card.dataset.card?.split(':')[1])).toEqual([
       'Ready to Move',
       'New Launch',
-      'Affordable Housing',
-      'Luxury Projects',
     ]);
     for (const card of developments) expect(card.querySelector('img')).toBeNull();
   });
@@ -133,8 +133,8 @@ describe('DiscoverProperties', () => {
     expect(new URL(houses.href).searchParams.get('canonicalPlaceId')).toBe(
       capeTown.canonicalPlaceId,
     );
-    const offices = cardsFor('sale').find(card => card.dataset.card === 'sale:Offices')!;
-    expect(new URL(offices.href).searchParams.get('canonicalPlaceId')).toBe(
+    const farms = cardsFor('sale').find(card => card.dataset.card === 'sale:Farms')!;
+    expect(new URL(farms.href).searchParams.get('canonicalPlaceId')).toBe(
       capeTown.canonicalPlaceId,
     );
     expect(screen.getByRole('button', { name: 'Choose or change area' })).toBeInTheDocument();

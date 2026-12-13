@@ -103,6 +103,70 @@ describe('canonical Place public search selection', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Search' })).toBeDisabled());
   });
 
+  it('clears a purchase price when the journey changes to Rent, and keeps nearby areas', () => {
+    const first = 'pl-place-01-dee61758ef3bda7cd1a258ad';
+    const nearby = 'pl-place-01-c07bb29f37ad926848934844';
+    const intent = resolveSearchIntent(
+      '/property-for-sale',
+      {},
+      new URLSearchParams(
+        `canonicalPlaceId=${first}&canonicalPlaceId=${nearby}&maxPrice=1500000&minBedrooms=2&page=3`,
+      ),
+    );
+    render(
+      <CanonicalPlaceSearchBar
+        intent={intent}
+        context={{
+          canonicalPlaceId: first,
+          label: 'Sandton',
+          placeType: 'suburb',
+          scope: 'locality',
+          province: 'Gauteng',
+          city: 'Johannesburg',
+          locality: 'Sandton',
+        }}
+      />,
+    );
+    fireEvent.change(screen.getByRole('combobox', { name: 'Search journey' }), {
+      target: { value: 'to-rent' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+
+    const url = new URL(navigate.mock.calls.at(-1)![0], 'http://localhost');
+    expect(url.pathname).toBe('/property-to-rent');
+    // A purchase ceiling must never become a monthly budget.
+    expect(url.searchParams.has('maxPrice')).toBe(false);
+    // Compatible refinements and the nearby-area scope survive the journey edit.
+    expect(url.searchParams.get('minBedrooms')).toBe('2');
+    expect(url.searchParams.getAll('canonicalPlaceId')).toEqual([first, nearby]);
+    expect(url.searchParams.has('page')).toBe(false);
+  });
+
+  it('clears a monthly budget when the journey changes to Buy', () => {
+    const intent = resolveSearchIntent(
+      '/property-to-rent',
+      {},
+      new URLSearchParams('maxPrice=15000&minBedrooms=1'),
+    );
+    render(<CanonicalPlaceSearchBar intent={intent} />);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Search journey' }), {
+      target: { value: 'for-sale' },
+    });
+    // Choosing the place is required for a country-wide search edit.
+    fireEvent.change(screen.getByRole('combobox', { name: 'City, town, suburb or locality' }), {
+      target: { value: 'North Riding' },
+    });
+    return screen.findByRole('option', { name: /North Riding/ }).then(option => {
+      fireEvent.click(option);
+      fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+      const url = new URL(navigate.mock.calls.at(-1)![0], 'http://localhost');
+      expect(url.pathname).toBe('/property-for-sale');
+      expect(url.searchParams.has('maxPrice')).toBe(false);
+      expect(url.searchParams.get('minBedrooms')).toBe('1');
+      expect(url.searchParams.get('canonicalPlaceId')).toBe(id);
+    });
+  });
+
   it.each([
     'city=randburg',
     'province=gauteng',
