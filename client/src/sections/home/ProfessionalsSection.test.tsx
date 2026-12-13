@@ -68,7 +68,8 @@ describe('AgentsSection and AgenciesSection (separate client types)', () => {
 
     expect(screen.getByText('Thandi Mokoena')).toBeInTheDocument();
     expect(screen.getByText('Residential sales')).toBeInTheDocument();
-    expect(screen.getByText('Sandton, Johannesburg')).toBeInTheDocument();
+    // Agents present by company/experience, not office location.
+    expect(screen.queryByText('Sandton, Johannesburg')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /view profile/i })).toHaveAttribute(
       'href',
       '/agents/thandi-mokoena',
