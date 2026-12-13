@@ -42,3 +42,5 @@ Include service providers (home and property service businesses); spacing and de
 - 2026-11-12: rebuilt as above.
 
 **Mandate C update (2026-12-13, founder-review candidate):** List with Property Listify remains the professional-acquisition section (all four role paths and the owner card unchanged), presented on the shared canvas rhythm with slightly tighter internal spacing. Consumer-facing discovery of agents and agencies now lives in its own two sections above Explore by area (`estate-agents.md`, `agencies.md`); this section remains the join/set-up destination.
+
+**Mandate C iteration 4 (2026-12-13):** role-card CTAs are pinned to the card foot (`mt-auto`) so all four buttons align across the row regardless of copy length, and the "today" line is de-emphasized (13px, white/85) against the value line. Owner strip unchanged in purpose, slightly tighter padding.

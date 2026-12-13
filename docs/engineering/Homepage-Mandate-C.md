@@ -210,3 +210,10 @@ verification and the normal PR workflow.
   desktop view and the row reads as a true scrollable carousel; the compact
   map is sized to the same card perspective with attribution + CTA inside
   the card (full ODbL accreditation in the expanded view, which stays large).
+
+- **Iteration 4 (founder direction — last sections redesign):** Why rebuilt as
+  a balanced hub (single framed panel on the canvas: headline/today/CTA left
+  with CTA pinned to the foot, benefits as stacked rows right, shortcuts full
+  width below; double-card framing and left-column void removed). List cards
+  pin CTAs to a common baseline with de-emphasized "today" copy. Verified at
+  desktop/mobile with tab-switch interaction; zero console/network errors.

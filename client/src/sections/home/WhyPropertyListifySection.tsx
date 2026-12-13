@@ -375,72 +375,76 @@ export function WhyPropertyListifySection() {
                 aria-labelledby={`home-why-tab-${item.id}`}
                 aria-hidden={selected ? undefined : true}
                 tabIndex={selected ? 0 : -1}
-                className={`relative gap-8 overflow-hidden rounded-3xl border border-slate-200 bg-white p-5 shadow-[0_20px_60px_-30px_rgba(15,61,145,0.35)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2774AE] sm:p-6 lg:col-start-1 lg:row-start-1 lg:gap-8 lg:p-8 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] ${
+                className={`relative overflow-hidden rounded-3xl border border-slate-200/80 bg-white/70 p-5 shadow-[0_20px_60px_-30px_rgba(15,61,145,0.35)] backdrop-blur-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2774AE] sm:p-6 lg:col-start-1 lg:row-start-1 lg:p-8 ${
                   selected
-                    ? 'grid motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-300'
-                    : 'hidden lg:grid lg:invisible'
+                    ? 'motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-300'
+                    : 'hidden lg:block lg:invisible'
                 }`}
               >
                 <PanelIcon
                   aria-hidden="true"
-                  className="pointer-events-none absolute -right-6 -top-6 h-36 w-36 text-[#2774AE]/[0.07]"
+                  className="pointer-events-none absolute -right-8 -top-8 h-44 w-44 text-[#2774AE]/[0.06]"
                 />
-                <div className="relative flex flex-col">
-                  <h3 className="text-2xl font-bold leading-tight tracking-tight text-slate-900 md:text-[1.9rem]">
-                    {item.headline}
-                  </h3>
-                  <p className="mt-3 text-sm leading-6 text-slate-700 md:text-base md:leading-7">
-                    {servicesHeld && item.heldSummary ? item.heldSummary : item.summary}
-                  </p>
-                  <div className="mt-5 rounded-2xl border-l-4 border-amber-400 bg-amber-50 px-4 py-3">
-                    <p className="text-xs font-bold uppercase tracking-[0.14em] text-amber-900">
-                      What you can do today
+                <div className="relative grid gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-8">
+                  <div className="flex flex-col">
+                    <h3 className="text-2xl font-bold leading-tight tracking-tight text-slate-900 md:text-[1.9rem]">
+                      {item.headline}
+                    </h3>
+                    <p className="mt-3 text-sm leading-6 text-slate-700 md:text-base md:leading-7">
+                      {servicesHeld && item.heldSummary ? item.heldSummary : item.summary}
                     </p>
-                    <p className="mt-1 text-sm leading-6 text-slate-800">
-                      {servicesHeld && item.heldToday ? item.heldToday : item.today}
-                    </p>
+                    <div className="mt-5 rounded-2xl border-l-4 border-amber-400 bg-amber-50 px-4 py-3">
+                      <p className="text-xs font-bold uppercase tracking-[0.14em] text-amber-900">
+                        What you can do today
+                      </p>
+                      <p className="mt-1 text-sm leading-6 text-slate-800">
+                        {servicesHeld && item.heldToday ? item.heldToday : item.today}
+                      </p>
+                    </div>
+                    <div className="mt-auto flex flex-wrap items-center gap-x-5 gap-y-2 pt-6">
+                      <a
+                        href={item.cta.href}
+                        className="inline-flex min-h-12 items-center gap-2 rounded-full bg-[#1f5f94] px-7 text-sm font-bold text-white shadow-md shadow-blue-900/20 transition hover:bg-[#174d7b] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2774AE] focus-visible:ring-offset-2"
+                      >
+                        {item.cta.label}
+                        <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                      </a>
+                      {secondaryLinks.length > 0 ? (
+                        <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+                          {secondaryLinks.map(link => (
+                            <a
+                              key={link.href}
+                              href={link.href}
+                              className="inline-flex min-h-[44px] items-center whitespace-nowrap text-sm font-bold text-[#1f5f94] underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2774AE]"
+                            >
+                              {link.label}
+                            </a>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
                   </div>
-                  <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-1">
-                    <a
-                      href={item.cta.href}
-                      className="inline-flex min-h-12 items-center gap-2 rounded-full bg-[#1f5f94] px-7 text-sm font-bold text-white shadow-md shadow-blue-900/20 transition hover:bg-[#174d7b] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2774AE] focus-visible:ring-offset-2"
-                    >
-                      {item.cta.label}
-                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                    </a>
-                    {secondaryLinks.length > 0 ? (
-                      <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-                        {secondaryLinks.map(link => (
-                          <a
-                            key={link.href}
-                            href={link.href}
-                            className="inline-flex min-h-[44px] items-center whitespace-nowrap text-sm font-bold text-[#1f5f94] underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2774AE]"
-                          >
-                            {link.label}
-                          </a>
-                        ))}
-                      </div>
-                    ) : null}
-                  </div>
+
+                  <ul className="flex flex-col gap-3" aria-label={`Benefits for ${item.tab}`}>
+                    {item.benefits.map(({ title, text, icon: Icon }) => (
+                      <li
+                        key={title}
+                        className="group flex items-start gap-3.5 rounded-2xl border border-slate-200 bg-white p-3.5 transition motion-safe:hover:-translate-y-0.5 hover:border-[#2774AE]/40 hover:shadow-md hover:shadow-blue-900/10"
+                      >
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-[#1f5f94] ring-1 ring-blue-200/70 transition group-hover:bg-[#1f5f94] group-hover:text-white">
+                          <Icon className="h-5 w-5" aria-hidden="true" />
+                        </span>
+                        <span className="min-w-0">
+                          <h4 className="text-[15px] font-bold leading-tight text-slate-900">{title}</h4>
+                          <p className="mt-1 text-sm leading-6 text-slate-700">{text}</p>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
 
-                <ul className="relative grid content-start gap-3 sm:grid-cols-3">
-                  {item.benefits.map(({ title, text, icon: Icon }) => (
-                    <li
-                      key={title}
-                      className="group rounded-2xl border border-slate-200 bg-gradient-to-b from-white to-slate-50 p-4 transition motion-safe:hover:-translate-y-0.5 hover:border-[#2774AE]/40 hover:shadow-lg hover:shadow-blue-900/10"
-                    >
-                      <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-100 text-[#1f5f94] ring-1 ring-blue-200/70 transition group-hover:bg-[#1f5f94] group-hover:text-white">
-                        <Icon className="h-6 w-6" aria-hidden="true" />
-                      </div>
-                      <h4 className="mt-3 text-base font-bold text-slate-900">{title}</h4>
-                      <p className="mt-1.5 text-sm leading-6 text-slate-700">{text}</p>
-                    </li>
-                  ))}
-                </ul>
-
                 <ul
-                  className="relative grid grid-cols-2 gap-3 lg:col-span-2 lg:grid-cols-4"
+                  className="relative mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4"
                   data-testid="home-why-shortcuts"
                   aria-label={`Shortcuts for ${item.tab}`}
                 >
@@ -450,7 +454,7 @@ export function WhyPropertyListifySection() {
                       <li key={shortcut.label} className="min-w-0">
                         <a
                           href={shortcut.href}
-                          className="group flex h-full items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 px-3.5 py-3 transition hover:-translate-y-0.5 hover:border-[#2774AE]/50 hover:bg-white hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2774AE] focus-visible:ring-offset-2"
+                          className="group flex h-full items-center gap-3 rounded-2xl border border-slate-200 bg-white px-3.5 py-3 transition hover:-translate-y-0.5 hover:border-[#2774AE]/50 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2774AE] focus-visible:ring-offset-2"
                         >
                           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-[#1f5f94] transition group-hover:bg-[#1f5f94] group-hover:text-white">
                             <ShortcutIcon className="h-5 w-5" aria-hidden="true" />

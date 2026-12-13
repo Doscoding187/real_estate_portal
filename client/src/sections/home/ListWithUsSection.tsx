@@ -124,10 +124,10 @@ export function ListWithUsSection() {
             </div>
             <h3 className="mt-4 text-lg font-bold text-white">{title}</h3>
             <p className="mt-2 text-sm leading-6 text-white">{get}</p>
-            <p className="mt-3 text-sm font-semibold leading-6 text-white">{today}</p>
+            <p className="mb-5 mt-3 text-[13px] font-medium leading-5 text-white/85">{today}</p>
             <a
               href={href}
-              className={`mt-5 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full px-4 py-2 text-center text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 ${
+              className={`mt-auto inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full px-4 py-2 text-center text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900 ${
                 open
                   ? 'bg-white text-slate-900 shadow-md hover:bg-blue-50'
                   : 'border border-white/60 bg-transparent text-white hover:bg-white/10'
