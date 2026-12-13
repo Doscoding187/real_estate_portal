@@ -264,29 +264,29 @@ function InsightCard({
   const style = TONES[tone];
   return (
     <article
-      className={`flex h-[32.5rem] w-[18.5rem] shrink-0 snap-start flex-col overflow-hidden rounded-2xl border bg-white shadow-sm sm:w-[20.5rem] ${className ?? ''} ${style.card}`}
+      className={`flex h-[23rem] w-[15.5rem] shrink-0 snap-start flex-col overflow-hidden rounded-2xl border bg-white shadow-sm sm:w-[17rem] ${className ?? ''} ${style.card}`}
     >
       <div className={`px-4 pb-3 pt-4 sm:px-5 ${style.header}`}>
         <div className="flex items-start gap-3">
           <span
-            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg shadow-sm ${style.icon}`}
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg shadow-sm ${style.icon}`}
           >
             <Icon className="h-4 w-4" aria-hidden="true" />
           </span>
           <div className="min-w-0 pt-0.5">
-            <h3 className={`text-sm font-bold leading-5 ${style.title}`}>{title}</h3>
-            <p className="mt-0.5 truncate text-xs font-medium text-slate-600">in {city}</p>
+            <h3 className={`text-[13px] font-bold leading-4 ${style.title}`}>{title}</h3>
+            <p className="mt-0.5 truncate text-[11px] font-medium text-slate-600">in {city}</p>
           </div>
         </div>
         {takeaway ? (
           <p
-            className={`mt-3 rounded-lg border px-3 py-2 text-xs font-medium leading-5 ${style.chip}`}
+            className={`mt-2 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium leading-4 ${style.chip}`}
           >
             {takeaway}
           </p>
         ) : null}
       </div>
-      <div className="flex flex-1 flex-col gap-4 p-4 sm:p-5">{children}</div>
+      <div className="flex flex-1 flex-col gap-3 p-3 sm:p-4">{children}</div>
     </article>
   );
 }
@@ -295,7 +295,7 @@ function CardLink({ href, tone, children }: { href: string; tone: Tone; children
   return (
     <Link
       href={href}
-      className={`group mt-auto inline-flex min-h-11 items-center gap-1.5 self-start text-sm font-bold ${TONES[tone].link} ${FOCUS_RING}`}
+      className={`group mt-auto inline-flex min-h-11 items-center gap-1.5 self-start text-[13px] font-bold ${TONES[tone].link} ${FOCUS_RING}`}
     >
       {children}
       <ArrowRight
@@ -316,9 +316,9 @@ function ActivityRow({
   value: string;
 }) {
   return (
-    <li className="flex min-h-12 items-center justify-between gap-3 rounded-xl border border-emerald-100 bg-emerald-50/50 px-3 py-2">
+    <li className="flex min-h-10 items-center justify-between gap-3 rounded-xl border border-emerald-100 bg-emerald-50/50 px-3 py-1.5">
       <span className="inline-flex min-w-0 items-center gap-2 text-xs font-medium text-slate-700">
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-emerald-100 text-emerald-800">
+        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-emerald-100 text-emerald-800">
           <Icon className="h-3.5 w-3.5" aria-hidden="true" />
         </span>
         {label}
@@ -637,7 +637,7 @@ function CityCards({
               <GautengIntelligenceMap
                 selectedId={selectedRegionId}
                 onSelect={municipality => onSelectRegion(municipality, true)}
-                className="mt-3 min-h-[12rem] w-full flex-1"
+                className="mt-3 h-28 w-full shrink-0"
               />
               <p className="mt-2 text-[11px] leading-4 text-slate-500">
                 {selectedRegion.name} · boundary data © OpenStreetMap contributors (ODbL).
@@ -1029,7 +1029,7 @@ function CardSkeletons() {
         {[0, 1, 2].map(index => (
           <Skeleton
             key={index}
-            className="h-[32.5rem] w-[18.5rem] shrink-0 rounded-2xl sm:w-[20.5rem]"
+            className="h-[23rem] w-[15.5rem] shrink-0 rounded-2xl sm:w-[17rem]"
           />
         ))}
       </div>

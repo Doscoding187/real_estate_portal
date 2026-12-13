@@ -204,3 +204,9 @@ verification and the normal PR workflow.
   (All of province + that province's cities) — the duplicate All-of control
   inside the map card was removed. Compact map clicks expand the experience;
   city chips sync region + detail. Expanded map enlarged (32–36rem).
+
+- **Sizing refinement (founder direction):** carousel cards reduced
+  (17–18.5rem wide, 23rem tall, smaller header/body type) so ~5 cards fit per
+  desktop view and the row reads as a true scrollable carousel; the compact
+  map is sized to the same card perspective with attribution + CTA inside
+  the card (full ODbL accreditation in the expanded view, which stays large).
