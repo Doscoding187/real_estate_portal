@@ -6,6 +6,7 @@ import { trpc } from '@/lib/trpc';
 import { Badge } from '@/components/ui/badge';
 import { AgentPresenceProof } from '@/components/agent/AgentPresenceProof';
 import { Button } from '@/components/ui/button';
+import { agentListingProgress } from '@/lib/agentListingProgress';
 import { cn } from '@/lib/utils';
 import type { AgentOnboardingStatus } from '@/hooks/useAgentOnboardingStatus';
 import {
@@ -368,12 +369,12 @@ export function AgentDashboardOverview({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const { data: pipelineData } = trpc.agent.getLeadsPipeline.useQuery(
+  const { data: pipelineData, isError: pipelineFailed, isLoading: pipelineLoading, refetch: retryPipeline } = trpc.agent.getLeadsPipeline.useQuery(
     { filters: {} },
     { enabled: operationalDataEnabled, retry: false },
   );
 
-  const { data: listingsData } = trpc.agent.getMyListings.useQuery(
+  const { data: listingsData, isError: listingsFailed, isLoading: listingsLoading, refetch: retryListings } = trpc.agent.getMyListings.useQuery(
     { status: 'all', limit: 24 },
     { enabled: operationalDataEnabled, retry: false },
   );
@@ -382,7 +383,7 @@ export function AgentDashboardOverview({
   // drafts and submitted listings remain in the canonical Listing lifecycle.
   // Read both surfaces so the agent dashboard can acknowledge work that is
   // complete and awaiting review instead of treating the agent as brand new.
-  const { data: authoredListingsData, isLoading: authoredListingsLoading } =
+  const { data: authoredListingsData, isLoading: authoredListingsLoading, isError: authoredFailed, refetch: retryAuthored } =
     trpc.listing.myListings.useQuery(
       { limit: 24, offset: 0 },
       { retry: false, enabled: authoredListingDataEnabled },
@@ -454,36 +455,6 @@ export function AgentDashboardOverview({
   const authoredListings = useMemo(
     () => (authoredListingsData || []) as AuthoredListingItem[],
     [authoredListingsData],
-  );
-
-  const pendingReviewListings = useMemo(
-    () => authoredListings.filter(listing => listing.status === 'pending_review'),
-    [authoredListings],
-  );
-
-  const draftListings = useMemo(
-    () => authoredListings.filter(listing => listing.status === 'draft'),
-    [authoredListings],
-  );
-
-  const latestPendingReviewListing = useMemo(
-    () =>
-      [...pendingReviewListings].sort(
-        (left, right) =>
-          (toDate(right.updatedAt ?? right.createdAt)?.getTime() || 0) -
-          (toDate(left.updatedAt ?? left.createdAt)?.getTime() || 0),
-      )[0] || null,
-    [pendingReviewListings],
-  );
-
-  const latestDraftListing = useMemo(
-    () =>
-      [...draftListings].sort(
-        (left, right) =>
-          (toDate(right.updatedAt ?? right.createdAt)?.getTime() || 0) -
-          (toDate(left.updatedAt ?? left.createdAt)?.getTime() || 0),
-      )[0] || null,
-    [draftListings],
   );
 
   const listingsTableRows = useMemo(() => {
@@ -615,25 +586,38 @@ export function AgentDashboardOverview({
   };
 
   const activeListingCount = stats?.activeListings ?? activeListings.length;
-  const pendingReviewCount = pendingReviewListings.length;
-  const draftCount = draftListings.length;
+  const inventoryLoading = Boolean(listingsLoading || authoredListingsLoading || statsLoading);
+  const inventoryFailed = Boolean(listingsFailed || authoredFailed);
+  const inventory = agentListingProgress({
+    authored: authoredListings,
+    active: activeListings,
+    hasHistory: Boolean(listingsData?.length || activeListingCount > 0),
+    loading: inventoryLoading,
+    failed: inventoryFailed,
+  });
+  const newEnquiries = pipeline.new.filter(lead => lead.status === 'new');
+  const enquiryId = newEnquiries[0]?.id;
+  const showEnquiry = !pipelineFailed && !pipelineLoading && newEnquiries.length > 0;
+  const inventoryStatus = {
+    error: 'Unavailable',
+    loading: 'Loading',
+    rejected: 'Edit needed',
+    pending: 'In review',
+    draft: 'Draft',
+    active: 'Active',
+    history: 'Manage',
+    empty: 'Start',
+  }[inventory.state];
 
   const heroMetrics = [
     {
       label: 'Active Listings',
-      value: statsLoading ? '-' : String(activeListingCount),
-      status:
-        activeListingCount > 0
-          ? 'Published'
-          : authoredListingsLoading
-            ? 'Loading'
-            : pendingReviewCount > 0
-              ? `${pendingReviewCount} in review`
-              : 'Start',
+      value: inventoryLoading || inventoryFailed ? '–' : String(activeListingCount),
+      status: inventoryStatus,
       statusClassName:
         activeListingCount > 0
           ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-          : pendingReviewCount > 0
+          : inventory.state === 'pending' || inventory.state === 'rejected'
             ? 'border-amber-200 bg-amber-50 text-amber-700'
             : 'border-slate-200 bg-slate-100 text-slate-700',
       icon: Building2,
@@ -687,9 +671,6 @@ export function AgentDashboardOverview({
   const publicProfileLabel = onboardingStatus?.profile?.slug
     ? 'View public profile'
     : 'Review your profile';
-  const hasPublishedInventory = activeListings.length > 0;
-  const hasPendingReviewInventory = pendingReviewCount > 0;
-  const hasDraftInventory = draftCount > 0;
   const workspaceAction = !canPublishListings
     ? {
         eyebrow: journeyAction.waiting
@@ -706,76 +687,47 @@ export function AgentDashboardOverview({
         actionLabel: needsProfileCompletion ? 'Continue setup' : dashboardJourney.label,
         actionHref: needsProfileCompletion ? '/agent/setup' : dashboardJourney.href,
       }
-    : !hasPublishedInventory && hasPendingReviewInventory
+    : showEnquiry
       ? {
-          eyebrow: 'Listing submitted',
-          title:
-            pendingReviewCount === 1
-              ? 'Your first listing is in review.'
-              : `${pendingReviewCount} listings are in review.`,
-          description: latestPendingReviewListing
-            ? `${latestPendingReviewListing.title} is complete and waiting for Property Listify review. We will notify you when it is ready to go live.`
-            : 'Your completed listing is waiting for Property Listify review. We will notify you when it is ready to go live.',
-          actionLabel: 'View review status',
-          actionHref: '/agent/listings?tab=pending',
+          eyebrow: 'New enquiry',
+          title: newEnquiries.length === 1 ? 'You have a new enquiry.' : `${newEnquiries.length} new enquiries.`,
+          description: 'Review the message, record your response and set the next follow-up.',
+          actionLabel: newEnquiries.length === 1 ? 'Open enquiry' : 'Open enquiries',
+          actionHref: newEnquiries.length === 1 && Number.isSafeInteger(enquiryId) && enquiryId > 0
+            ? `/agent/leads?leadId=${enquiryId}`
+            : '/agent/leads',
         }
-      : !hasPublishedInventory && hasDraftInventory
+      : !pipelineFailed && !pipelineLoading && activeLeads > 0
         ? {
-            eyebrow: 'Listing in progress',
-            title: 'Continue your listing draft.',
-            description: latestDraftListing
-              ? `${latestDraftListing.title} is saved as a private draft. Finish the remaining details when you are ready to submit it for review.`
-              : 'Your listing draft is saved privately. Finish the remaining details when you are ready to submit it for review.',
-            actionLabel: 'Continue draft',
-            actionHref: '/agent/listings?tab=draft',
+            eyebrow: 'Today’s priority',
+            title: `${activeLeads} active lead${activeLeads === 1 ? '' : 's'}.`,
+            description: 'Review your conversations and schedule the next follow-up.',
+            actionLabel: 'Work your leads',
+            actionHref: '/agent/leads',
           }
-        : !hasPublishedInventory
+        : todaysShowings.length > 0
           ? {
-              eyebrow: 'Launch your business',
-              title: 'Get your first property live.',
-              description:
-                'Add your first listing to start building marketplace visibility, enquiries and a working pipeline.',
-              actionLabel: 'Add your first listing',
-              actionHref: '/listings/create',
+              eyebrow: 'Today’s priority',
+              title: `${todaysShowings.length} showing${todaysShowings.length === 1 ? '' : 's'} today.`,
+              description: 'Review your appointments and prepare for each viewing.',
+              actionLabel: 'Open your calendar',
+              actionHref: calendarDayHref(today),
             }
-          : activeLeads > 0
-            ? {
-                eyebrow: 'Today’s priority',
-                title: `${activeLeads} lead${activeLeads === 1 ? '' : 's'} ready for follow-up.`,
-                description:
-                  'Keep the conversation moving while the enquiry and property context are still fresh.',
-                actionLabel: 'Work your leads',
-                actionHref: '/agent/leads',
-              }
-            : todaysShowings.length > 0
-              ? {
-                  eyebrow: 'Today’s priority',
-                  title: `${todaysShowings.length} showing${todaysShowings.length === 1 ? '' : 's'} on your calendar.`,
-                  description:
-                    'Review the schedule, prepare the property context and keep the next conversation on track.',
-                  actionLabel: 'Open your calendar',
-                  actionHref: '/agent/productivity',
-                }
-              : {
-                  eyebrow: 'Grow your reach',
-                  title: 'Give your live listings another lift.',
-                  description:
-                    'Share a listing, use your marketing tools and keep your public presence working while new enquiries arrive.',
-                  actionLabel: 'Open Marketing Hub',
-                  actionHref: '/agent/marketing',
-                };
-  const showLaunchSteps =
-    canPublishListings &&
-    !hasPublishedInventory &&
-    !hasPendingReviewInventory &&
-    !hasDraftInventory;
-  const showReviewSteps = canPublishListings && !hasPublishedInventory && hasPendingReviewInventory;
-  const workspaceJourneyLabel = showLaunchSteps
+          : inventory;
+  const showLaunchSteps = workspaceAction === inventory && ['empty', 'draft'].includes(inventory.state);
+  const showReviewSteps = workspaceAction === inventory && inventory.state === 'pending';
+  const showCorrectionSteps = workspaceAction === inventory && inventory.state === 'rejected';
+  const workspaceJourneyLabel = showCorrectionSteps ? 'Resubmit your listing' : showLaunchSteps
     ? 'Your launch path'
     : showReviewSteps
       ? 'Your review path'
       : 'Your operating loop';
-  const workspaceJourneySteps = showLaunchSteps
+  const workspaceJourneySteps = showCorrectionSteps
+    ? [
+      { label: 'Read the feedback', detail: 'Check what the reviewer flagged.' },
+      { label: 'Edit the existing listing', detail: 'Keep your saved details and photos.' },
+      { label: 'Submit again', detail: 'Track the result under Pending.' },
+    ] : showLaunchSteps
     ? [
         {
           label: 'Publish your first listing',
@@ -820,7 +772,7 @@ export function AgentDashboardOverview({
           },
         ];
   const workspaceJourneyFooter = showLaunchSteps
-    ? 'Start with the first property; the rest of your workspace opens around it.'
+    ? 'Your listing stays private until it is published.'
     : showReviewSteps
       ? 'Your completed listing is in the review queue. We will notify you when it is ready to go live.'
       : 'Your workspace keeps inventory, enquiries and the working day connected.';
@@ -828,11 +780,11 @@ export function AgentDashboardOverview({
   return (
     <div className="min-h-screen bg-[#f7f6f3]">
       <main className="mx-auto flex max-w-[1700px] flex-col gap-5 px-4 py-5 md:px-7 md:py-7 xl:px-7 xl:pb-10">
-        <AgentSetupChecklist
+        {!canPublishListings && <AgentSetupChecklist
           status={onboardingStatus}
-          hasDraft={hasDraftInventory || hasPendingReviewInventory || hasPublishedInventory}
+          hasDraft={authoredListings.length > 0 || activeListings.length > 0}
           agentLaunchAccessAvailable={agentLaunchAccessAvailable}
-        />
+        />}
         {showFeatureBanner ? (
           <CardShell className="overflow-hidden border-transparent bg-gradient-to-r from-slate-950 via-slate-900 to-[#0f4c81] text-white shadow-[0_20px_50px_rgba(15,23,42,0.18)]">
             <div className="grid gap-6 px-6 py-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(320px,0.75fr)] lg:px-7">
@@ -911,7 +863,7 @@ export function AgentDashboardOverview({
                   <h1 className="max-w-2xl text-[30px] font-semibold tracking-[-0.045em] leading-[1.1] text-white md:text-[34px]">
                     {workspaceAction.title}
                   </h1>
-                  <p className="max-w-2xl text-sm leading-6 text-white/72 md:text-[15px]">
+                  <p className="max-w-2xl break-words text-sm leading-6 text-white/90 md:text-[15px]">
                     {workspaceAction.description}
                   </p>
                 </div>
@@ -1123,7 +1075,7 @@ export function AgentDashboardOverview({
                         </span>
                       </div>
                       <span className="text-[18px] font-semibold tracking-[-0.05em] text-slate-900">
-                        {pipeline[stage.key].length}
+                        {pipelineFailed || pipelineLoading ? '–' : pipeline[stage.key].length}
                       </span>
                     </div>
                   </Link>
@@ -1131,7 +1083,12 @@ export function AgentDashboardOverview({
               </div>
 
               <div className="mt-4 border-t border-slate-200 pt-[14px]">
-                {pipelineLeadPreview.length > 0 ? (
+                {pipelineFailed ? (
+                  <div role="alert">
+                    <p>We couldn’t load your enquiries.</p>
+                    <Button variant="outline" onClick={() => void retryPipeline()}>Retry enquiries</Button>
+                  </div>
+                ) : pipelineLoading ? <p role="status">Checking enquiries…</p> : pipelineLeadPreview.length > 0 ? (
                   <div className="divide-y divide-slate-200">
                     {pipelineLeadPreview.map(lead => {
                       const stage = getLeadStage(lead.status);
@@ -1206,7 +1163,7 @@ export function AgentDashboardOverview({
                       No active leads in the pipeline yet.
                     </p>
                     <p className="mt-1 text-sm text-slate-500">
-                      New inquiries will appear here as soon as they are assigned.
+                      New enquiries will appear here as soon as they are assigned.
                     </p>
                   </div>
                 )}
@@ -1234,6 +1191,11 @@ export function AgentDashboardOverview({
                 </Button>
               </div>
 
+              {canPublishListings && listingsTableRows.length > 0 && inventory.state === 'rejected' && (
+                <Button variant="outline" className="mt-4" onClick={() => setLocation(inventory.actionHref)}>
+                  Review requested changes
+                </Button>
+              )}
               {listingsTableRows.length > 0 ? (
                 <div className="mt-4 overflow-x-auto">
                   <table className="min-w-[760px] w-full border-collapse">
@@ -1317,72 +1279,19 @@ export function AgentDashboardOverview({
                 </div>
               ) : (
                 <div className="mt-5 rounded-2xl border border-dashed border-slate-200 bg-slate-50/90 px-5 py-8 text-center">
-                  {hasPendingReviewInventory ? (
+                  {canPublishListings && (
                     <>
-                      <Badge
-                        variant="outline"
-                        className="rounded-full border-amber-200 bg-amber-50 px-3 py-1 text-[10.5px] font-semibold text-amber-700"
-                      >
-                        {pendingReviewCount} in review
-                      </Badge>
-                      <p className="mt-3 text-sm font-medium text-slate-700">
-                        {pendingReviewCount === 1
-                          ? 'Your first listing is complete and in review.'
-                          : `${pendingReviewCount} completed listings are in review.`}
-                      </p>
-                      <p className="mt-1 text-sm text-slate-500">
-                        {latestPendingReviewListing
-                          ? `${latestPendingReviewListing.title} will appear here as active inventory once it is approved.`
-                          : 'Your completed listing will appear here as active inventory once it is approved.'}
-                      </p>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() => setLocation('/agent/listings?tab=pending')}
-                        className="mt-4 rounded-full border-amber-300 bg-white text-amber-800 hover:bg-amber-50 hover:text-amber-900"
-                      >
-                        View review status
-                        <ArrowRight className="ml-2 h-4 w-4" />
-                      </Button>
-                    </>
-                  ) : hasDraftInventory ? (
-                    <>
-                      <p className="text-sm font-medium text-slate-700">
-                        {draftCount === 1
-                          ? 'You have a listing draft in progress.'
-                          : `You have ${draftCount} listing drafts in progress.`}
-                      </p>
-                      <p className="mt-1 text-sm text-slate-500">
-                        {latestDraftListing
-                          ? `${latestDraftListing.title} is saved privately until you are ready to submit it for review.`
-                          : 'Your draft is saved privately until you are ready to submit it for review.'}
-                      </p>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() => setLocation('/agent/listings?tab=draft')}
-                        className="mt-4 rounded-full border-[color:color-mix(in_oklab,var(--primary)_24%,white)] bg-white text-[var(--primary)] hover:bg-[color:color-mix(in_oklab,var(--primary)_6%,white)] hover:text-[var(--primary)]"
-                      >
-                        Continue draft
-                        <ArrowRight className="ml-2 h-4 w-4" />
-                      </Button>
-                    </>
-                  ) : (
-                    <>
-                      <p className="text-sm font-medium text-slate-700">
-                        You do not have active listings yet.
-                      </p>
-                      <p className="mt-1 text-sm text-slate-500">
-                        Publish a property to start tracking leads, offers, and appointments here.
-                      </p>
-                      {canPublishListings ? (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          onClick={() => setLocation('/listings/create')}
-                          className="mt-4 rounded-full border-[color:color-mix(in_oklab,var(--primary)_24%,white)] bg-white text-[var(--primary)] hover:bg-[color:color-mix(in_oklab,var(--primary)_6%,white)] hover:text-[var(--primary)]"
-                        >
-                          Add your first listing
+                      <p className="text-sm font-medium text-slate-700">{inventory.title}</p>
+                      <p className="mt-1 break-words text-sm text-slate-600">{inventory.description}</p>
+                      {inventoryFailed ? (
+                        <Button type="button" variant="outline" className="mt-4" onClick={() => {
+                          if (listingsFailed) void retryListings();
+                          if (authoredFailed) void retryAuthored();
+                        }}>Retry listings</Button>
+                      ) : inventory.actionHref ? (
+                        <Button type="button" variant="outline" className="mt-4 rounded-full"
+                          onClick={() => setLocation(inventory.actionHref)}>
+                          {inventory.actionLabel}
                           <ArrowRight className="ml-2 h-4 w-4" />
                         </Button>
                       ) : null}
