@@ -414,7 +414,7 @@ export function DiscoverProperties({
   ];
 
   return (
-    <div className="home-section bg-gradient-to-b from-white to-muted/20">
+    <div className="home-section">
       <div className={withinContentRail ? 'home-section-content' : 'container'}>
         <div className="home-section-header">
           <h2 className="home-section-title text-[1.125rem] sm:text-xl md:text-[26px] font-bold text-slate-900">
@@ -439,7 +439,7 @@ export function DiscoverProperties({
                     type="button"
                     aria-pressed={active}
                     onClick={() => chooseCity(city)}
-                    className={`min-h-11 shrink-0 whitespace-nowrap rounded-lg border border-transparent px-3 py-2 text-[13px] font-semibold transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 md:px-4 md:text-sm ${
+                    className={`min-h-[44px] shrink-0 whitespace-nowrap rounded-lg border border-transparent px-3 py-2 text-[13px] font-semibold transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 md:px-4 md:text-sm ${
                       active
                         ? 'bg-[#2774AE] text-white shadow-sm'
                         : 'bg-transparent text-slate-600 hover:bg-white hover:text-[#2774AE]'
@@ -470,7 +470,7 @@ export function DiscoverProperties({
             </div>
             <Button
               variant="outline"
-              className="min-h-11 border-blue-200 bg-white text-[#2774AE]"
+              className="min-h-[44px] border-blue-200 bg-white text-[#2774AE]"
               onClick={() => setPicker({ type: listingType, id: Date.now(), edit: true })}
             >
               {areaLabel ? 'Choose or change area' : 'Choose an area'}
@@ -517,7 +517,7 @@ export function DiscoverProperties({
                     type="button"
                     aria-pressed={isActive}
                     onClick={() => selectJourney(tab.id)}
-                    className={`min-h-11 rounded-lg px-2 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 sm:text-sm ${
+                    className={`min-h-[44px] rounded-lg px-2 text-[13px] font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 sm:text-sm ${
                       isActive
                         ? 'bg-white text-[#1d5a8e] shadow-sm'
                         : 'text-slate-600 hover:text-slate-900'
@@ -539,7 +539,7 @@ export function DiscoverProperties({
                     ? () => chooseCategory(listingType)
                     : undefined
               }
-              className="group mt-2 inline-flex min-h-11 items-center gap-1 text-sm font-bold text-blue-700 transition-colors hover:text-blue-900"
+              className="group mt-2 inline-flex min-h-[44px] items-center gap-1 text-sm font-bold text-blue-700 transition-colors hover:text-blue-900"
             >
               {mobileActiveCopy.cta}
               <ChevronRightIcon className="h-4 w-4 transition-transform group-hover:translate-x-1" />

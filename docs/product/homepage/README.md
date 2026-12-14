@@ -10,13 +10,17 @@ Visual reference for the homepage as designed: the owner's screenshot of the int
 | ----- | -------------------------------------------- | -------------------------------------------------------- | -------------------------------------------------- |
 | 1     | Hero and journey tabs                        | `client/src/components/EnhancedHero.tsx`                 | [hero.md](hero.md)                                 |
 | 2     | Trending properties                          | `client/src/sections/home/HomeTrendingSection.tsx`       | [trending-properties.md](trending-properties.md)   |
-| 3     | Browse by city, category and journey         | `client/src/components/DiscoverProperties.tsx`           | [browse-by-category.md](browse-by-category.md)     |
-| 4     | Developers                                   | `client/src/components/TopDevelopers.tsx`                | [developers.md](developers.md)                     |
-| 5     | Explore South Africa by area (compact tiles) | `client/src/components/ExploreCities.tsx`                | [explore-by-area.md](explore-by-area.md)           |
-| 6     | Property market insights                     | `client/src/sections/home/HomeMarketInsightsSection.tsx` | [market-insights.md](market-insights.md)           |
-| 7     | Why Property Listify (value by audience)     | `client/src/sections/home/WhyPropertyListifySection.tsx` | [why-property-listify.md](why-property-listify.md) |
-| 8     | List with Property Listify                   | `client/src/sections/home/ListWithUsSection.tsx`         | [professionals.md](professionals.md)               |
-| 9     | Closing call to action                       | `client/src/sections/home/CTASection.tsx`                | [closing-cta.md](closing-cta.md)                   |
+| 3     | Property market insights                     | `client/src/sections/home/HomeMarketInsightsSection.tsx` | [market-insights.md](market-insights.md)           |
+| 4     | Newly launched developments (compact module) | `client/src/sections/home/NewDevelopmentsModule.tsx`     | [new-developments-module.md](new-developments-module.md) |
+| 5     | Browse by city, category and journey         | `client/src/components/DiscoverProperties.tsx`           | [browse-by-category.md](browse-by-category.md)     |
+| 6     | Developers                                   | `client/src/components/TopDevelopers.tsx`                | [developers.md](developers.md)                     |
+| 7     | Agencies                                     | `client/src/sections/home/ProfessionalsSection.tsx` (`AgenciesSection`) | [agencies.md](agencies.md) |
+| 8     | Estate agents                                | `client/src/sections/home/ProfessionalsSection.tsx` (`AgentsSection`) | [estate-agents.md](estate-agents.md) |
+| 9     | Explore South Africa by area (compact tiles) | `client/src/components/ExploreCities.tsx`                | [explore-by-area.md](explore-by-area.md)           |
+| 10    | Research & guides (editorial module)         | `client/src/sections/home/ResearchGuidesSection.tsx`     | [research-guides.md](research-guides.md)           |
+| 11    | Why Property Listify (value by audience, with shortcut tiles) | `client/src/sections/home/WhyPropertyListifySection.tsx` | [why-property-listify.md](why-property-listify.md) |
+| 12    | List with Property Listify                   | `client/src/sections/home/ListWithUsSection.tsx`         | [professionals.md](professionals.md)               |
+| 13    | Closing call to action                       | `client/src/sections/home/CTASection.tsx`                | [closing-cta.md](closing-cta.md)                   |
 
 Shared rules for every section:
 
@@ -26,3 +30,5 @@ Shared rules for every section:
 - **Plain language.** No internal terms (canonical, admitted, Place catalogue, commercial activation) in visible text.
 - **Works on phone, tablet and desktop.** No page-level sideways scroll at 360, 390, 768, 1024 or 1440 px; touch targets at least 44 px.
 - **Search engines can follow it.** Anything that leads to a page is a real link (`<a href>`), not only a button.
+- **One canvas, modular sections (Mandate C, 2026-12-13, founder-review candidate).** Below the hero, sections sit as white rounded containers on one neutral canvas (`#e9eff5`) with a single vertical rhythm (`.home-canvas` in `client/src/index.css`), inspired by Square Yards' consistent section composition. The mega-card sections (Why, List with Property Listify) keep their own card treatment on the same canvas. New compact modules (newly launched developments, research & guides, and the shortcut tiles inside Why Property Listify) vary background and card format between the large discovery sections — variety within one design language, never a licence to drop a section.
+- **Development preview states.** `?preview=populated|sparse|empty` (dev builds only, `client/src/pages/home/devHomepagePreview.tsx`) swaps inventory-backed sections for labelled sample content so populated compositions can be reviewed before live inventory exists. Live is the default everywhere; production builds cannot activate a preview state.

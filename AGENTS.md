@@ -36,6 +36,19 @@ not establish that repository-wide CI checks pass. Run the applicable CI
 static checks before pushing, report the exact commands and results, and name
 any checks that were skipped.
 
+## Founder preview approval (customer-facing frontend)
+
+Significant customer-facing frontend changes require an isolated local
+preview, technical verification, founder inspection, collaborative
+refinement and explicit founder approval before being pushed for
+integration.
+
+Local checkpoint commits may safeguard work, but no finalization, push,
+pull request or merge of significant frontend changes may occur without
+founder approval. Automated tests do not substitute for approval of the
+product experience. Pure backend corrections continue under the existing
+technical verification workflow (see "Validation before push" above).
+
 ## Agent capability governance
 
 For work that adds, changes, evaluates, or integrates agent skills, agent

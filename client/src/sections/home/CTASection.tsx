@@ -32,34 +32,34 @@ export function CTASection({ onBrowse }: CTASectionProps) {
     <section
       data-testid="home-closing-cta"
       aria-labelledby="home-closing-heading"
-      className="mb-6 mt-14 md:mb-10 md:mt-24"
+      className="mb-0 mt-0"
     >
-      <div className="mx-auto mb-7 max-w-2xl text-center">
+      <div className="mx-auto mb-6 max-w-2xl text-center">
         <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#1f5f94]">
           Start with Property Listify
         </p>
         <h2
           id="home-closing-heading"
-          className="mt-3 text-[1.75rem] font-bold leading-[1.1] tracking-tight text-slate-900 sm:text-4xl md:text-[2.75rem]"
+          className="mt-3 text-[1.65rem] font-bold leading-[1.1] tracking-tight text-slate-900 sm:text-[2rem] md:text-4xl"
         >
           Ready when you are.
         </h2>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 md:gap-5">
-        <div className="relative flex flex-col overflow-hidden rounded-[1.75rem] border border-blue-200 bg-gradient-to-br from-blue-50 via-white to-blue-100 p-6 text-slate-900 shadow-xl shadow-blue-900/10 sm:p-8 md:rounded-[2rem] md:p-12">
+        <div className="relative flex flex-col overflow-hidden rounded-[1.75rem] border border-blue-200 bg-gradient-to-br from-blue-50 via-white to-blue-100 p-6 text-slate-900 shadow-xl shadow-blue-900/10 sm:p-8 md:rounded-[2rem] md:p-10">
           <Rooftops className="pointer-events-none absolute -bottom-2 -right-4 w-56 text-[#2774AE]/15 md:w-72" />
           <div className="relative flex flex-1 flex-col">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#1f5f94] text-white shadow-lg shadow-blue-900/20">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#1f5f94] text-white shadow-lg shadow-blue-900/20">
               <Home className="h-7 w-7" aria-hidden="true" />
             </div>
             <h3 className="mt-6 text-[1.75rem] font-bold leading-tight tracking-tight md:text-4xl">
               Looking for a home?
             </h3>
-            <p className="mt-3 flex-1 text-base leading-7 text-slate-800 md:text-lg md:leading-8">
+            <p className="mt-3 text-base leading-7 text-slate-800 md:text-lg md:leading-8">
               Search homes for sale and to rent, then contact the agent directly.
             </p>
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
+            <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
               <a
                 href="/property-for-sale"
                 onClick={handleBrowse}
@@ -77,20 +77,20 @@ export function CTASection({ onBrowse }: CTASectionProps) {
           </div>
         </div>
 
-        <div className="relative flex flex-col overflow-hidden rounded-[1.75rem] border border-white/10 bg-gradient-to-br from-slate-950 via-[#0b2a4a] to-[#0f4c81] p-6 text-white shadow-xl shadow-slate-900/30 sm:p-8 md:rounded-[2rem] md:p-12">
+        <div className="relative flex flex-col overflow-hidden rounded-[1.75rem] border border-white/10 bg-gradient-to-br from-slate-950 via-[#0b2a4a] to-[#0f4c81] p-6 text-white shadow-xl shadow-slate-900/30 sm:p-8 md:rounded-[2rem] md:p-10">
           <Rooftops className="pointer-events-none absolute -bottom-2 -right-4 w-56 text-white/10 md:w-72" />
           <div className="relative flex flex-1 flex-col">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-300 text-amber-950 shadow-lg shadow-black/20">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-300 text-amber-950 shadow-lg shadow-black/20">
               <KeyRound className="h-7 w-7" aria-hidden="true" />
             </div>
             <h3 className="mt-6 text-[1.75rem] font-bold leading-tight tracking-tight md:text-4xl">
               Have a property to list?
             </h3>
-            <p className="mt-3 flex-1 text-base leading-7 text-white md:text-lg md:leading-8">
+            <p className="mt-3 text-base leading-7 text-white md:text-lg md:leading-8">
               Agents, agencies, developers and service businesses can see how to list. Owners can
               find an agent to list for them.
             </p>
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
+            <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
               <a
                 href="/advertise"
                 className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-white px-8 text-base font-bold text-slate-900 shadow-lg shadow-black/25 transition hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"

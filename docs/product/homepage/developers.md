@@ -61,3 +61,5 @@ Every card links to the developer page with real `<a href>` links; "Explore All 
 - **2026-11-12:** card 55a removed the search box and restored the card design; province following was blocked on the server.
 - **2026-11-12 (card 61):** card redesigned (owner-approved): larger logo or initials tile, one stat line, optional status chip, whole card one link, same size as the Trending cards; stat boxes, duplicate rows, "View local projects" and the black button removed. Future: project thumbnails strip.
 - **2026-11-12 (card 58):** province mode built against the new server support (cards 47/48/56), with the older-API national fallback.
+
+**Mandate C update (2026-12-13, founder-review candidate):** while the empty state shows, the bottom "Explore All Developers" button is suppressed — the empty state already carries the contact action and the "See developers across South Africa" directory link, so the same destination was being offered twice. Populated rendering is unchanged. In development-only preview states, labelled sample developer brand cards (photo, name, head office, active/selling/launching counts) link to the real `/new-developments` search.

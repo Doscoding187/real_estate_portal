@@ -79,6 +79,100 @@ export interface EnhancedHeroProps {
   activeTab?: string;
   onTabChange?: (tab: string) => void;
 }
+/**
+ * Rolling ecosystem word for the hero subtitle (founder direction, Mandate C
+ * refinement): people → properties → professionals → services revolve upward
+ * like a cylinder through a one-line window, preceded by a stationary brand
+ * dot with a subtle halo (Square Yards indicator pattern). Words stack in a
+ * duplicated first slot so the loop wraps seamlessly with no jump, and the
+ * line never shifts. Screen readers get the full list once; reduced-motion
+ * users get a static word.
+ */
+const HERO_ROTATING_WORDS = ['people', 'properties', 'professionals', 'services'] as const;
+const HERO_WORD_SLOT_EM = 1.35;
+
+function HeroRotatingWord() {
+  const [index, setIndex] = useState(0);
+  const [reducedMotion, setReducedMotion] = useState(false);
+  const [noTransition, setNoTransition] = useState(false);
+
+  useEffect(() => {
+    const query = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    setReducedMotion(Boolean(query?.matches));
+    if (query?.matches) return;
+    const timer = window.setInterval(() => setIndex(current => current + 1), 2400);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (index !== HERO_ROTATING_WORDS.length) return;
+    const resetTimer = window.setTimeout(() => {
+      setNoTransition(true);
+      setIndex(0);
+    }, 750);
+    return () => window.clearTimeout(resetTimer);
+  }, [index]);
+
+  useEffect(() => {
+    if (!noTransition) return;
+    const frame = window.requestAnimationFrame(() => setNoTransition(false));
+    return () => window.cancelAnimationFrame(frame);
+  }, [noTransition]);
+
+  const dot = (
+    <span
+      aria-hidden="true"
+      className="mb-[0.32em] inline-block h-2 w-2 shrink-0 rounded-full bg-[#2774AE] shadow-[0_0_0_4px_rgba(39,116,174,0.16)]"
+    />
+  );
+
+  if (reducedMotion) {
+    return (
+      <>
+        <span className="sr-only">people, properties, professionals or services</span>
+        <span className="ml-1 inline-flex items-baseline gap-2 whitespace-nowrap text-left">
+          {dot}
+          <span className="font-bold text-[#2774AE]">people</span>
+        </span>
+      </>
+    );
+  }
+
+  const loopWords = [...HERO_ROTATING_WORDS, HERO_ROTATING_WORDS[0]];
+  return (
+    <>
+      <span className="sr-only">people, properties, professionals or services</span>
+      <span aria-hidden="true" className="ml-1 inline-flex items-baseline gap-2 whitespace-nowrap text-left">
+        {dot}
+        <span
+          className="relative inline-block overflow-hidden align-bottom"
+          style={{ height: `${HERO_WORD_SLOT_EM}em` }}
+        >
+          <span
+            className="flex flex-col"
+            style={{
+              transform: `translateY(-${index * HERO_WORD_SLOT_EM}em)`,
+              transition: noTransition
+                ? 'none'
+                : 'transform 700ms cubic-bezier(0.22, 1, 0.36, 1)',
+            }}
+          >
+            {loopWords.map((word, wordIndex) => (
+              <span
+                key={`${word}-${wordIndex}`}
+                className="block text-left font-bold text-[#2774AE]"
+                style={{ height: `${HERO_WORD_SLOT_EM}em`, lineHeight: `${HERO_WORD_SLOT_EM}em` }}
+              >
+                {word}
+              </span>
+            ))}
+          </span>
+        </span>
+      </span>
+    </>
+  );
+}
+
 type HeroFilters = HomeSearchFilters;
 type FilterKey = keyof HeroFilters;
 type FilterDefinition = {
@@ -807,15 +901,18 @@ export function EnhancedHero({
             </h1>
           ) : (
             <h1 className="text-4xl font-bold leading-[1.05] tracking-tight text-slate-950 sm:text-5xl lg:text-6xl">
-              <span className="block">South Africa&apos;s smarter</span>
+              <span className="block">South Africa&apos;s smart</span>
               <span className="block bg-gradient-to-r from-blue-700 via-blue-600 to-cyan-600 bg-clip-text text-transparent">
                 property platform
               </span>
             </h1>
           )}
           <p className="mx-auto mt-5 max-w-3xl text-base font-medium leading-7 text-slate-600 sm:text-lg">
-            {subtitle ||
-              'Search homes for sale and to rent, explore areas, and connect with trusted property professionals.'}
+            {subtitle || (
+              <>
+                One ecosystem for every property journey connecting <HeroRotatingWord />
+              </>
+            )}
           </p>
         </header>
         <div
@@ -843,7 +940,7 @@ export function EnhancedHero({
                       aria-pressed={selected}
                       onClick={() => selectJourney(category.key)}
                       onFocus={() => setPriceRangeOpen(false)}
-                      className={`flex min-h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-semibold transition-all duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 active:translate-y-px lg:px-4 ${selected ? 'bg-blue-700 text-white shadow-md shadow-blue-700/25' : 'text-slate-700 hover:bg-blue-50 hover:text-blue-700'}`}
+                      className={`flex min-h-[44px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-semibold transition-all duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 active:translate-y-px lg:px-4 ${selected ? 'bg-blue-700 text-white shadow-md shadow-blue-700/25' : 'text-slate-700 hover:bg-blue-50 hover:text-blue-700'}`}
                     >
                       <Icon className="h-4 w-4" />
                       {category.label}
@@ -956,6 +1053,10 @@ export function EnhancedHero({
             {locationSelectionNotice ? (
               <p className="mt-3 text-sm text-slate-600" role="status">
                 {locationSelectionNotice}
+              </p>
+            ) : journey && journey !== 'developments' && selectedLocations.length === 0 ? (
+              <p className="mt-3 text-sm text-slate-500">
+                Start typing, then choose a suggestion to search.
               </p>
             ) : null}
             {showIntentResolver && !journey ? (

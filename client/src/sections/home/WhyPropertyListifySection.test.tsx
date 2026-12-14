@@ -40,7 +40,8 @@ describe('WhyPropertyListifySection', () => {
       render(<WhyPropertyListifySection />);
       fireEvent.click(screen.getByRole('tab', { name: tab }));
       const panel = screen.getByRole('tabpanel');
-      expect(within(panel).getAllByRole('listitem')).toHaveLength(3);
+      expect(within(panel).getAllByRole('heading', { level: 4 })).toHaveLength(3);
+      expect(within(panel).getByTestId('home-why-shortcuts')).toBeInTheDocument();
       expect(within(panel).getByRole('link', { name: new RegExp(cta, 'i') })).toHaveAttribute(
         'href',
         href,
@@ -123,15 +124,14 @@ describe('WhyPropertyListifySection', () => {
     ).toHaveAttribute('href', '/advertise/services');
   });
 
-  it('keeps benefit tiles in a three-column row under the text until the two-column desktop layout', () => {
+  it('lays benefits out as a stacked row beside the headline until the desktop split', () => {
     render(<WhyPropertyListifySection />);
     fireEvent.click(screen.getByRole('tab', { name: 'Service providers' }));
     const panel = screen.getByRole('tabpanel');
-    expect(panel.className).toContain('xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]');
-    expect(panel.className).not.toMatch(/(^|\s)lg:grid-cols-/);
-    const list = within(panel).getByRole('list');
-    expect(list.className).toContain('sm:grid-cols-3');
-    expect(list.className).not.toContain('lg:grid-cols-1');
+    // First list in the panel is the benefits column; the shortcuts list follows it.
+    const list = within(panel).getAllByRole('list')[0];
+    expect(list.className).toContain('flex-col');
+    expect(within(list).getAllByRole('listitem')).toHaveLength(3);
     // Secondary links stay together in one group.
     const contact = within(panel).getByRole('link', { name: 'Contact us' });
     const browse = within(panel).getByRole('link', { name: 'Browse the directory' });

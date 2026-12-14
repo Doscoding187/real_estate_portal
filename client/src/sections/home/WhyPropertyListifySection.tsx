@@ -18,6 +18,8 @@ import {
   MessageSquare,
   Network,
   Search,
+  TrendingUp,
+  UserRound,
   Users,
   UsersRound,
   Wrench,
@@ -199,6 +201,53 @@ const WHY_AUDIENCES: readonly Audience[] = [
   },
 ];
 
+
+type AudienceShortcut = { label: string; description: string; href: string; icon: LucideIcon };
+
+/**
+ * Shortcut tiles per audience (Mandate C): the former standalone tools module
+ * folded into this section so the ecosystem shortcuts live with the audience
+ * explanation they belong to, instead of duplicating it higher up the page.
+ */
+const SHORTCUTS_BY_AUDIENCE: Record<string, readonly AudienceShortcut[]> = {
+  'buy-rent': [
+    { label: 'Buy a home', description: 'Homes for sale across South Africa', href: '/property-for-sale', icon: Home },
+    { label: 'Rent a home', description: 'Rental homes and apartments', href: '/property-to-rent', icon: KeyRound },
+    { label: 'New developments', description: 'Projects straight from developers', href: '/new-developments', icon: Building2 },
+    { label: 'Explore areas', description: 'Cities, suburbs and neighbourhoods', href: '/south-africa', icon: MapPinned },
+  ],
+  'sell-let': [
+    { label: 'Browse agents', description: 'An agent lists your property for you', href: '/agents', icon: UserRound },
+    { label: 'Market insights', description: 'Asking-price signals by area', href: '/#home-insights-heading', icon: TrendingUp },
+    { label: 'Explore areas', description: 'See where demand is building', href: '/south-africa', icon: MapPinned },
+    { label: 'Property services', description: 'Trades and services for your home', href: '/services', icon: Wrench },
+  ],
+  agents: [
+    { label: 'Set up your profile', description: 'Your public presence on Property Listify', href: '/advertise/sell/agents', icon: BriefcaseBusiness },
+    { label: 'Agent directory', description: 'How consumers find practitioners', href: '/agents', icon: Users },
+    { label: 'Market insights', description: 'Asking-price signals by area', href: '/#home-insights-heading', icon: TrendingUp },
+    { label: 'Explore areas', description: 'Coverage areas consumers search', href: '/south-africa', icon: MapPinned },
+  ],
+  agencies: [
+    { label: 'Agency details', description: 'How agency accounts work', href: '/advertise/sell/agencies', icon: UsersRound },
+    { label: 'Browse agencies', description: 'Agency businesses', href: '/agencies', icon: Building2 },
+    { label: 'Explore areas', description: 'Where your team operates', href: '/south-africa', icon: MapPinned },
+    { label: 'Market insights', description: 'Asking-price signals by area', href: '/#home-insights-heading', icon: TrendingUp },
+  ],
+  developers: [
+    { label: 'Developer details', description: 'How developer accounts work', href: '/advertise/sell/developers', icon: Building2 },
+    { label: 'New developments', description: 'Live project discovery', href: '/new-developments', icon: Layers },
+    { label: 'Developer directory', description: 'Brands building across South Africa', href: '/developers', icon: Users },
+    { label: 'Market insights', description: 'Asking-price signals by area', href: '/#home-insights-heading', icon: TrendingUp },
+  ],
+  services: [
+    { label: 'See provider details', description: 'How service accounts work', href: '/advertise/services', icon: Wrench },
+    { label: 'Browse the directory', description: 'Approved service businesses', href: '/services', icon: Users },
+    { label: 'Guides library', description: 'Practical property guidance', href: '/services/guides', icon: ClipboardList },
+    { label: 'Explore areas', description: 'Coverage areas consumers search', href: '/south-africa', icon: MapPinned },
+  ],
+};
+
 function isServicesLink(link: PanelLink): boolean {
   return link.href === '/services' || link.href.startsWith('/services/');
 }
@@ -242,9 +291,9 @@ export function WhyPropertyListifySection() {
     <section
       data-testid="home-why-property-listify"
       aria-labelledby="home-why-heading"
-      className="mt-14 md:mt-24"
+      className=""
     >
-      <div className="relative overflow-hidden rounded-[1.75rem] border border-slate-200 bg-gradient-to-b from-slate-50 via-white to-blue-50/60 px-4 py-9 sm:px-6 md:rounded-[2rem] md:px-10 md:py-14">
+      <div className="relative overflow-hidden rounded-[1.75rem] border border-slate-200 bg-gradient-to-b from-slate-50 via-white to-blue-50/60 px-4 py-8 sm:px-6 md:rounded-[2rem] md:px-10 md:py-12">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-[#2774AE]/10 blur-3xl"
@@ -255,7 +304,7 @@ export function WhyPropertyListifySection() {
           </p>
           <h2
             id="home-why-heading"
-            className="mt-3 text-[1.75rem] font-bold leading-[1.1] tracking-tight text-slate-900 sm:text-4xl md:text-[2.75rem]"
+            className="mt-3 text-[1.65rem] font-bold leading-[1.1] tracking-tight text-slate-900 sm:text-[2rem] md:text-4xl"
           >
             One place for every property move.
           </h2>
@@ -288,7 +337,7 @@ export function WhyPropertyListifySection() {
                   tabIndex={selected ? 0 : -1}
                   onClick={() => select(item.id)}
                   onKeyDown={event => onKeyDown(event, index)}
-                  className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border px-4 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2774AE] focus-visible:ring-offset-2 ${
+                  className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-full border px-4 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2774AE] focus-visible:ring-offset-2 ${
                     selected
                       ? 'border-[#1f5f94] bg-[#1f5f94] text-white shadow-md shadow-blue-900/15'
                       : 'border-slate-300 bg-white text-slate-800 hover:border-[#2774AE]/50 hover:bg-blue-50'
@@ -314,6 +363,10 @@ export function WhyPropertyListifySection() {
             const secondaryLinks = (item.secondary ?? []).filter(
               link => !(servicesHeld && isServicesLink(link)),
             );
+            const shortcuts = (SHORTCUTS_BY_AUDIENCE[item.id] ?? []).filter(
+              shortcut => !(servicesHeld && isServicesLink(shortcut)),
+            );
+            const PanelIcon = item.tabIcon;
             return (
               <div
                 key={item.id}
@@ -322,64 +375,102 @@ export function WhyPropertyListifySection() {
                 aria-labelledby={`home-why-tab-${item.id}`}
                 aria-hidden={selected ? undefined : true}
                 tabIndex={selected ? 0 : -1}
-                className={`gap-8 rounded-3xl border border-slate-200 bg-white p-5 shadow-[0_20px_60px_-30px_rgba(15,61,145,0.35)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2774AE] sm:p-7 lg:col-start-1 lg:row-start-1 lg:gap-10 lg:p-10 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] ${
+                className={`relative overflow-hidden rounded-3xl border border-slate-200/80 bg-white/70 p-5 shadow-[0_20px_60px_-30px_rgba(15,61,145,0.35)] backdrop-blur-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2774AE] sm:p-6 lg:col-start-1 lg:row-start-1 lg:p-8 ${
                   selected
-                    ? 'grid motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-300'
-                    : 'hidden lg:grid lg:invisible'
+                    ? 'motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-300'
+                    : 'hidden lg:block lg:invisible'
                 }`}
               >
-                <div className="flex flex-col">
-                  <h3 className="text-2xl font-bold leading-tight tracking-tight text-slate-900 md:text-[1.9rem]">
-                    {item.headline}
-                  </h3>
-                  <p className="mt-3 text-sm leading-6 text-slate-700 md:text-base md:leading-7">
-                    {servicesHeld && item.heldSummary ? item.heldSummary : item.summary}
-                  </p>
-                  <div className="mt-5 rounded-2xl border-l-4 border-amber-400 bg-amber-50 px-4 py-3">
-                    <p className="text-xs font-bold uppercase tracking-[0.14em] text-amber-900">
-                      What you can do today
+                <PanelIcon
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -right-8 -top-8 h-44 w-44 text-[#2774AE]/[0.06]"
+                />
+                <div className="relative grid gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-8">
+                  <div className="flex flex-col">
+                    <h3 className="text-2xl font-bold leading-tight tracking-tight text-slate-900 md:text-[1.9rem]">
+                      {item.headline}
+                    </h3>
+                    <p className="mt-3 text-sm leading-6 text-slate-700 md:text-base md:leading-7">
+                      {servicesHeld && item.heldSummary ? item.heldSummary : item.summary}
                     </p>
-                    <p className="mt-1 text-sm leading-6 text-slate-800">
-                      {servicesHeld && item.heldToday ? item.heldToday : item.today}
-                    </p>
+                    <div className="mt-5 rounded-2xl border-l-4 border-amber-400 bg-amber-50 px-4 py-3">
+                      <p className="text-xs font-bold uppercase tracking-[0.14em] text-amber-900">
+                        What you can do today
+                      </p>
+                      <p className="mt-1 text-sm leading-6 text-slate-800">
+                        {servicesHeld && item.heldToday ? item.heldToday : item.today}
+                      </p>
+                    </div>
+                    <div className="mt-auto flex flex-wrap items-center gap-x-5 gap-y-2 pt-6">
+                      <a
+                        href={item.cta.href}
+                        className="inline-flex min-h-12 items-center gap-2 rounded-full bg-[#1f5f94] px-7 text-sm font-bold text-white shadow-md shadow-blue-900/20 transition hover:bg-[#174d7b] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2774AE] focus-visible:ring-offset-2"
+                      >
+                        {item.cta.label}
+                        <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                      </a>
+                      {secondaryLinks.length > 0 ? (
+                        <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+                          {secondaryLinks.map(link => (
+                            <a
+                              key={link.href}
+                              href={link.href}
+                              className="inline-flex min-h-[44px] items-center whitespace-nowrap text-sm font-bold text-[#1f5f94] underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2774AE]"
+                            >
+                              {link.label}
+                            </a>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
                   </div>
-                  <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-1 xl:mt-auto xl:pt-6">
-                    <a
-                      href={item.cta.href}
-                      className="inline-flex min-h-12 items-center gap-2 rounded-full bg-[#1f5f94] px-7 text-sm font-bold text-white shadow-md shadow-blue-900/20 transition hover:bg-[#174d7b] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2774AE] focus-visible:ring-offset-2"
-                    >
-                      {item.cta.label}
-                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                    </a>
-                    {secondaryLinks.length > 0 ? (
-                      <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-                        {secondaryLinks.map(link => (
-                          <a
-                            key={link.href}
-                            href={link.href}
-                            className="inline-flex min-h-11 items-center whitespace-nowrap text-sm font-bold text-[#1f5f94] underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2774AE]"
-                          >
-                            {link.label}
-                          </a>
-                        ))}
-                      </div>
-                    ) : null}
-                  </div>
+
+                  <ul className="flex flex-col gap-3" aria-label={`Benefits for ${item.tab}`}>
+                    {item.benefits.map(({ title, text, icon: Icon }) => (
+                      <li
+                        key={title}
+                        className="group flex items-start gap-3.5 rounded-2xl border border-slate-200 bg-white p-3.5 transition motion-safe:hover:-translate-y-0.5 hover:border-[#2774AE]/40 hover:shadow-md hover:shadow-blue-900/10"
+                      >
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-[#1f5f94] ring-1 ring-blue-200/70 transition group-hover:bg-[#1f5f94] group-hover:text-white">
+                          <Icon className="h-5 w-5" aria-hidden="true" />
+                        </span>
+                        <span className="min-w-0">
+                          <h4 className="text-[15px] font-bold leading-tight text-slate-900">{title}</h4>
+                          <p className="mt-1 text-sm leading-6 text-slate-700">{text}</p>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
 
-                <ul className="grid content-start gap-3 sm:grid-cols-3">
-                  {item.benefits.map(({ title, text, icon: Icon }) => (
-                    <li
-                      key={title}
-                      className="group rounded-2xl border border-slate-200 bg-gradient-to-b from-white to-slate-50 p-5 transition motion-safe:hover:-translate-y-0.5 hover:border-[#2774AE]/40 hover:shadow-lg hover:shadow-blue-900/10"
-                    >
-                      <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-100 text-[#1f5f94] ring-1 ring-blue-200/70 transition group-hover:bg-[#1f5f94] group-hover:text-white">
-                        <Icon className="h-7 w-7" aria-hidden="true" />
-                      </div>
-                      <h4 className="mt-4 text-base font-bold text-slate-900">{title}</h4>
-                      <p className="mt-1.5 text-sm leading-6 text-slate-700">{text}</p>
-                    </li>
-                  ))}
+                <ul
+                  className="relative mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4"
+                  data-testid="home-why-shortcuts"
+                  aria-label={`Shortcuts for ${item.tab}`}
+                >
+                  {shortcuts.map(shortcut => {
+                    const ShortcutIcon = shortcut.icon;
+                    return (
+                      <li key={shortcut.label} className="min-w-0">
+                        <a
+                          href={shortcut.href}
+                          className="group flex h-full items-center gap-3 rounded-2xl border border-slate-200 bg-white px-3.5 py-3 transition hover:-translate-y-0.5 hover:border-[#2774AE]/50 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2774AE] focus-visible:ring-offset-2"
+                        >
+                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-100 text-[#1f5f94] transition group-hover:bg-[#1f5f94] group-hover:text-white">
+                            <ShortcutIcon className="h-5 w-5" aria-hidden="true" />
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-bold text-slate-900">
+                              {shortcut.label}
+                            </span>
+                            <span className="mt-0.5 line-clamp-2 block text-xs leading-4 text-slate-500">
+                              {shortcut.description}
+                            </span>
+                          </span>
+                        </a>
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             );

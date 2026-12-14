@@ -42,3 +42,13 @@ Seven tabs on every build, in this order: **Buy · Rent · New Developments · S
 ## 6. History
 
 - **2026-11-12 (card 49):** owner decided all seven tabs show on hosted builds, New Developments becomes public, and the three other journeys get empty-state pages instead of "This section is not available yet".
+
+**Mandate C update (2026-12-13, founder-review candidate, not yet approved for integration):** headline is now "South Africa's smart property platform" with ecosystem supporting copy ("Discover homes, new developments and areas. Decide with trusted agents, developers and market insight — all in one connected property ecosystem."). Journey tabs are true 44px targets (`min-h-[44px]`; rem-based `min-h-11` renders ~39px under the clamped root font size). A helper line ("Start typing, then choose a suggestion to search.") appears when a journey is selected but no place is chosen yet, so the disabled Search button no longer reads as broken. Journey destinations, URL building and Place authority are unchanged.
+
+**Mandate C iteration 2 (2026-12-13, founder direction):** supporting copy is now "Empowering every property journey, connecting people/properties/professionals/services in one ecosystem" with the final word rolling between the four ecosystem nouns in brand colours (soft rise/fade loop, sr-only full list, static under reduced motion). This replaces the iteration-1 Discover/Decide sentence. Headline unchanged.
+
+**Mandate C iteration 3 (2026-12-13, founder direction):** supporting copy is now "Connecting people, properties, professionals and services in one ecosystem — empowering every property journey." The rolling word cycles people → properties → professionals → services inside that sentence (brand colours, grid-stacked so the line never jumps, sr-only full list, static under reduced motion). This broader ecosystem positioning (consumers, owners, agents, agencies, developers, service providers, financial institutions) matches the company philosophy Discover · Decide · Do and promise Connect · Operate · Grow, without narrowing the product to buying and renting or promising unsupported services.
+
+**Mandate C iteration 3 (2026-12-13, founder direction):** supporting copy reordered to "Connecting people, properties, professionals and services in one ecosystem — empowering every property journey." The rolls word now sits inside "Connecting ...", cycling the same four nouns.
+
+**Mandate C iteration 3 refinement (2026-12-13):** the slot reserves the longest word's width with every word left-aligned from a fixed start point (stationary halo dot, small gap after "connecting"), words revolving upward cylinder-style with no layout shift and no trailing full stop, so shorter words never appear centred in the slot.

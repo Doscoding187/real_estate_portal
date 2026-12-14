@@ -26,7 +26,7 @@ export function ProvincePills({
             type="button"
             aria-pressed={selectedProvince === province}
             onClick={() => onProvinceChange(province)}
-            className={`min-h-11 shrink-0 whitespace-nowrap rounded-lg border border-transparent px-3 py-2 text-[13px] font-semibold transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 md:px-4 md:text-sm ${
+            className={`min-h-[44px] shrink-0 whitespace-nowrap rounded-lg border border-transparent px-3 py-2 text-[13px] font-semibold transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 md:px-4 md:text-sm ${
               selectedProvince === province
                 ? 'bg-[#2774AE] text-white shadow-sm'
                 : 'bg-transparent text-slate-600 hover:bg-white hover:text-[#2774AE]'

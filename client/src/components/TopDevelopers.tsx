@@ -14,6 +14,11 @@ import {
 } from '@/components/ui/carousel';
 import { trpc } from '@/lib/trpc';
 import { isHomepageHeroJourneyEnabled } from '@/lib/publicNavigation';
+import {
+  PreviewDataBadge,
+  useDevHomepagePreviewState,
+} from '@/pages/home/devHomepagePreview';
+import { DEV_PREVIEW_DEVELOPERS } from '@/pages/home/devHomepagePreviewData';
 
 const projectCount = (value: unknown) => {
   if (value === null || value === undefined) return null;
@@ -40,6 +45,9 @@ function isBadRequestError(error: unknown): boolean {
 }
 
 function EmptyDevelopers({ province }: { province?: string }) {
+  // One honest line, the contact action, and a quiet national-directory link.
+  // The directory-wide button below the section is suppressed while this
+  // empty state shows, so the same destination is never offered twice.
   return (
     <>
       <SectionEmptyState
@@ -237,8 +245,68 @@ export function TopDevelopers({ selectedProvince }: { selectedProvince?: string 
   const isError = active.isError && !provinceRejected;
   const isLoading = active.isLoading || provinceRejected;
   const profiles = developers?.slice(0, 10) ?? [];
-  const showEmptyState = developmentsHeld || (!isLoading && !isError && !profiles.length);
+  const previewState = useDevHomepagePreviewState();
+  const isPreviewMock = previewState === 'populated' || previewState === 'sparse';
+  const showEmptyState =
+    previewState === 'empty' ||
+    developmentsHeld ||
+    (!isLoading && !isError && !profiles.length);
   const provinceName = provinceMode ? selectedProvince : undefined;
+
+  // Development-only preview: sample developer brand cards in the same frame
+  // as DeveloperCard, linking to the real developments search.
+  if (isPreviewMock) {
+    const mockDevelopers =
+      previewState === 'sparse' ? DEV_PREVIEW_DEVELOPERS.slice(0, 2) : DEV_PREVIEW_DEVELOPERS;
+    return (
+      <section className="home-section bg-white">
+        <div className="home-section-content">
+          <div className="home-section-header">
+            <div className="flex flex-wrap items-center gap-3">
+              <h2 className="home-section-title text-[1.125rem] font-bold text-slate-900 sm:text-xl md:text-[26px]">
+                {provinceName
+                  ? `Developers building in ${provinceName}`
+                  : 'Explore real estate developers'}
+              </h2>
+              <PreviewDataBadge />
+            </div>
+            <p className="max-w-3xl text-xs leading-relaxed text-slate-600 md:text-sm">
+              {provinceName
+                ? `Explore developers with approved, published projects in ${provinceName}.`
+                : 'Explore developer profiles and publicly listed projects across South Africa.'}
+            </p>
+          </div>
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" data-testid="developer-preview-grid">
+            {mockDevelopers.map(developer => (
+              <li key={developer.id} className="min-w-0">
+                <Link
+                  href="/new-developments"
+                  className="group flex h-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-white transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2774AE] focus-visible:ring-offset-2"
+                >
+                  <span className="block h-28 overflow-hidden bg-slate-100">
+                    <img src={developer.image} alt="" className="h-full w-full object-cover" />
+                  </span>
+                  <span className="flex flex-1 flex-col p-4">
+                    <span className="text-[15px] font-bold leading-tight text-slate-900 group-hover:text-[#2774AE]">
+                      {developer.brandName}
+                    </span>
+                    <span className="mt-0.5 text-xs text-slate-500">{developer.headOfficeLocation}</span>
+                    <span className="mt-3 text-xs leading-4 text-slate-600">
+                      {developer.activeDevelopments} active · {developer.sellingNow} selling now
+                      {developer.launchingSoon > 0 ? ` · ${developer.launchingSoon} launching soon` : ''}
+                    </span>
+                    <span className="mt-auto inline-flex min-h-[44px] items-center gap-1 pt-3 text-sm font-semibold text-[#2774AE] group-hover:underline">
+                      View developments <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className="home-section bg-white">
@@ -314,16 +382,18 @@ export function TopDevelopers({ selectedProvince }: { selectedProvince?: string 
             <CarouselNext className="-right-4 hidden h-11 w-11 border-slate-200 bg-white shadow-md disabled:hidden md:flex" />
           </Carousel>
         )}
-        <div className="mt-6">
-          <Button
-            asChild
-            className="min-h-[44px] bg-gradient-to-r from-[#2774AE] to-[#2D68C4] px-6 text-white"
-          >
-            <Link href={DIRECTORY_HREF}>
-              Explore All Developers <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
-          </Button>
-        </div>
+        {showEmptyState ? null : (
+          <div className="mt-6">
+            <Button
+              asChild
+              className="min-h-[44px] bg-gradient-to-r from-[#2774AE] to-[#2D68C4] px-6 text-white"
+            >
+              <Link href={DIRECTORY_HREF}>
+                Explore All Developers <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </Button>
+          </div>
+        )}
       </div>
     </section>
   );

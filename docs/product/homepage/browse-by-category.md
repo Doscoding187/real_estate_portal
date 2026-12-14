@@ -48,3 +48,5 @@ With no area chosen, cards open national results. Zero results show the normal "
 - Farms photo is small (598 px wide); a larger South African farm photo is wanted.
 - New Developments category photos not supplied yet.
 - Plots & Land and Commercial destination pages still show "not available" wording on the live site; to be replaced by the designed empty state.
+
+**Mandate C update (2026-12-13, founder-review candidate):** the section now sits in a white modular container on the neutral homepage canvas (see README). City pills and the area chooser are true 44px targets. Category links, city context and destinations are unchanged.
