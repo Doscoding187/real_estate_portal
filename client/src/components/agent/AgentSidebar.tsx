@@ -33,15 +33,6 @@ type NavItem = {
   badge?: number;
 };
 
-const OPERATE_LINKS = [
-  { label: 'Today', href: '/agent/dashboard', icon: Home },
-  { label: 'Listings', href: '/agent/listings', icon: Building2 },
-  { label: 'Shared Living', href: '/shared-living/list', icon: Home },
-  { label: 'Leads & CRM', href: '/agent/leads', icon: Users },
-  { label: 'Seller Growth', href: '/agent/canvassing', icon: MapPinned },
-  { label: 'Calendar', href: '/agent/productivity?tab=calendar', icon: CalendarDays },
-] as const;
-
 const GROW_LINKS = [
   { label: 'Analytics', href: '/agent/analytics', icon: BarChart3 },
   { label: 'Earnings', href: '/agent/earnings', icon: DollarSign },
@@ -62,12 +53,12 @@ export function AgentSidebar({ mode = 'desktop' }: SidebarProps) {
   const operationalDataEnabled =
     user?.role === 'agent' && !statusLoading && isAgentPlanEntitled(status);
 
-  const { data: stats } = trpc.agent.getDashboardStats.useQuery(undefined, {
+  const { data: stats, isError: statsFailed } = trpc.agent.getDashboardStats.useQuery(undefined, {
     enabled: operationalDataEnabled,
     retry: false,
   });
 
-  const { data: pipelineData } = trpc.agent.getLeadsPipeline.useQuery(
+  const { data: pipelineData, isError: leadsFailed } = trpc.agent.getLeadsPipeline.useQuery(
     { filters: {} },
     {
       enabled: operationalDataEnabled,
@@ -75,9 +66,10 @@ export function AgentSidebar({ mode = 'desktop' }: SidebarProps) {
     },
   );
 
-  const activeLeadCount = operationalDataEnabled
-    ? pipelineData?.new.filter(lead => lead.status === 'new').length
-    : undefined;
+  const activeLeadCount =
+    operationalDataEnabled && !leadsFailed
+      ? pipelineData?.new.filter(lead => lead.status === 'new').length
+      : undefined;
 
   const initials = user?.name
     ? user.name
@@ -95,27 +87,26 @@ export function AgentSidebar({ mode = 'desktop' }: SidebarProps) {
       : location.split('?')[0];
 
   const operateLinks: NavItem[] = [
+    { label: 'Today', href: '/agent/dashboard', icon: Home },
     {
-      ...OPERATE_LINKS[0],
-    },
-    {
-      ...OPERATE_LINKS[1],
-      badge: operationalDataEnabled ? stats?.activeListings || undefined : undefined,
-    },
-    {
-      ...OPERATE_LINKS[2],
-    },
-    {
-      ...OPERATE_LINKS[3],
+      label: 'Leads & CRM',
+      href: '/agent/leads',
+      icon: Users,
       badge: activeLeadCount || undefined,
     },
-    {
-      ...OPERATE_LINKS[4],
-    },
-    {
-      ...OPERATE_LINKS[5],
-    },
+    { label: 'Calendar', href: '/agent/productivity?tab=calendar', icon: CalendarDays },
     { label: 'Tasks & follow-ups', href: '/agent/productivity?tab=tasks', icon: ListChecks },
+  ];
+  const listings: NavItem[] = [
+    {
+      label: 'Listings',
+      href: '/agent/listings',
+      icon: Building2,
+      badge:
+        operationalDataEnabled && !statsFailed ? stats?.activeListings || undefined : undefined,
+    },
+    { label: 'Shared Living', href: '/shared-living/list', icon: Home },
+    { label: 'Seller Growth', href: '/agent/canvassing', icon: MapPinned },
   ];
 
   const handleLogout = async () => {
@@ -132,46 +123,15 @@ export function AgentSidebar({ mode = 'desktop' }: SidebarProps) {
           : 'flex h-full w-[232px] flex-col',
       )}
     >
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(0,92,168,0.07),transparent_34%)]" />
-
-      <div className="relative z-10 flex h-full min-h-0 flex-col">
+      <div className="flex h-full min-h-0 flex-col">
         <button
           type="button"
           onClick={() => setLocation('/agent/dashboard')}
-          className="flex items-center gap-2 px-5 py-4 text-left"
+          className="flex h-[76px] shrink-0 items-center px-6"
+          aria-label="Property Listify home"
         >
-          <span className="grid size-9 place-items-center rounded-xl bg-primary text-white">
-            <Home size={20} />
-          </span>
-          <span className="text-base font-bold tracking-tight text-slate-900">
-            Property Listify
-            <span className="block text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-              Agent OS
-            </span>
-          </span>
+          <img alt="Property Listify" className="w-[150px]" src="/brand/logo-full-blue.svg" />
         </button>
-        <div className="px-3">
-          <button
-            type="button"
-            onClick={() => setLocation('/agent/settings')}
-            className="w-full rounded-[10px] border border-[color:color-mix(in_oklab,var(--primary)_20%,white)] bg-[color:color-mix(in_oklab,var(--primary)_6%,white)] px-[14px] py-2 text-left transition hover:bg-[color:color-mix(in_oklab,var(--primary)_10%,white)]"
-          >
-            <div className="flex items-center gap-3">
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-[#5a9bd6] to-[var(--primary)] text-[13px] font-semibold text-white shadow-[0_10px_28px_rgba(0,92,168,0.24)]">
-                {initials}
-              </span>
-              <div className="min-w-0">
-                <p className="truncate text-[12.5px] font-semibold leading-[1.25] text-slate-900">
-                  {user?.name || 'Agent'}
-                </p>
-                <p className="truncate text-[10.5px] text-slate-500">
-                  {user?.email || 'No email on file'}
-                </p>
-              </div>
-            </div>
-          </button>
-        </div>
-
         <nav aria-label="Agent workspace" className="flex-1 overflow-y-auto px-3 py-[10px]">
           <SidebarSection
             title="Workspace"
@@ -180,37 +140,56 @@ export function AgentSidebar({ mode = 'desktop' }: SidebarProps) {
             onNavigate={setLocation}
           />
           <SidebarSection
+            title="Property"
+            items={listings}
+            currentPath={currentPath}
+            onNavigate={setLocation}
+            className="mt-5"
+          />
+          <SidebarSection
             title="Business"
             items={GROW_LINKS}
             currentPath={currentPath}
             onNavigate={setLocation}
-            className="mt-3"
+            className="mt-5"
           />
         </nav>
 
-        <div className="relative z-10 border-t border-slate-200 px-4 py-2">
-          <p className="px-2 pb-[6px] text-[9px] font-semibold uppercase tracking-[0.18em] text-slate-400">
-            Manage
-          </p>
-          <div className="space-y-1">
-            {MANAGE_LINKS.map(item => (
-              <button
-                key={item.label}
-                type="button"
-                onClick={() => setLocation(item.href)}
-                className="flex w-full items-center gap-3 rounded-[10px] px-[10px] py-2 text-[12.5px] text-slate-500 transition hover:bg-[color:color-mix(in_oklab,var(--primary)_6%,white)] hover:text-slate-900"
-              >
-                <item.icon className="h-[15px] w-[15px]" />
-                <span>{item.label}</span>
-              </button>
-            ))}
+        <div className="shrink-0 border-t border-slate-100 p-3">
+          {MANAGE_LINKS.map(item => (
+            <button
+              key={item.href}
+              type="button"
+              onClick={() => setLocation(item.href)}
+              className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium text-slate-600 hover:bg-slate-50"
+            >
+              <item.icon size={17} />
+              {item.label}
+            </button>
+          ))}
+          <div className="mt-3 flex items-center gap-2 rounded-xl bg-slate-50 px-2 py-2">
             <button
               type="button"
-              onClick={() => void handleLogout()}
-              className="flex w-full items-center gap-3 rounded-[10px] px-[10px] py-2 text-[12.5px] text-slate-500 transition hover:bg-rose-50 hover:text-rose-700"
+              className="flex min-w-0 flex-1 items-center gap-2 text-left"
+              onClick={() => setLocation('/agent/settings')}
             >
-              <LogOut className="h-[15px] w-[15px]" />
-              <span>Logout</span>
+              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#d8eafd] text-sm font-semibold text-primary">
+                {initials}
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate text-[13px] font-semibold text-slate-900">
+                  {user?.name || 'Agent'}
+                </span>
+                <span className="block text-xs text-slate-500">Agent workspace</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              aria-label="Logout"
+              className="rounded-lg p-2 text-slate-500 hover:bg-rose-50 hover:text-rose-700"
+              onClick={() => void handleLogout()}
+            >
+              <LogOut size={16} />
             </button>
           </div>
         </div>
@@ -234,7 +213,7 @@ function SidebarSection({
 }) {
   return (
     <div className={className}>
-      <p className="px-3 pb-[6px] text-[9px] font-semibold uppercase tracking-[0.18em] text-slate-400">
+      <p className="px-3 pb-[6px] text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
         {title}
       </p>
       <div className="space-y-1">
@@ -250,14 +229,14 @@ function SidebarSection({
               aria-current={isActive ? 'page' : undefined}
               onClick={() => onNavigate(item.href)}
               className={cn(
-                'flex w-full items-center gap-[11px] rounded-[10px] border px-[10px] py-2 text-left text-[13px] transition',
+                'flex w-full items-center gap-[11px] rounded-[10px] border px-[10px] py-2 text-left text-[13px] font-medium transition',
                 isActive
-                  ? 'border-[color:color-mix(in_oklab,var(--primary)_20%,white)] bg-[color:color-mix(in_oklab,var(--primary)_6%,white)] font-semibold text-[var(--primary)]'
+                  ? 'border-primary bg-primary font-semibold text-white shadow-sm'
                   : 'border-transparent text-slate-600 hover:bg-[color:color-mix(in_oklab,var(--primary)_6%,white)] hover:text-slate-900',
               )}
             >
               <item.icon
-                className={cn('h-4 w-4', isActive ? 'text-[var(--primary)]' : 'text-slate-400')}
+                className={cn('h-[17px] w-[17px]', isActive ? 'text-white' : 'text-slate-500')}
               />
               <span className="min-w-0 flex-1 truncate">{item.label}</span>
               {item.badge ? (

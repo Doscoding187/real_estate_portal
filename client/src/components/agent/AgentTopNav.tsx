@@ -13,6 +13,8 @@ import {
 } from '@/lib/agentJourney';
 import { openPlanGate } from '@/lib/agentPlanGate';
 import { Building2, CalendarDays, CalendarPlus, Loader2, Plus, Search, Users } from 'lucide-react';
+import { calendarDayHref, calendarTimestamp } from '@/lib/agentCalendar';
+import { stages, conversationHref } from './today/workspace';
 import { NotificationCenter } from './NotificationCenter';
 
 type SearchListing = {
@@ -39,6 +41,9 @@ type SearchLead = {
 type SearchShowing = {
   id: number;
   scheduledAt?: string | Date | null;
+  propertyId?: number | null;
+  leadId?: number | null;
+  status?: string;
   property?: {
     title?: string | null;
     address?: string | null;
@@ -65,8 +70,8 @@ function includesSearchTerm(value: string | null | undefined, term: string) {
 
 function formatShowingDate(value: string | Date | null | undefined) {
   if (!value) return 'Appointment date pending';
-  const date = value instanceof Date ? value : new Date(value);
-  if (Number.isNaN(date.getTime())) return 'Appointment date pending';
+  const date = calendarTimestamp(value);
+  if (!date) return 'Appointment date pending';
   return date.toLocaleDateString('en-ZA', {
     day: 'numeric',
     month: 'short',
@@ -76,7 +81,7 @@ function formatShowingDate(value: string | Date | null | undefined) {
 }
 
 export function AgentTopNav() {
-  const [, setLocation] = useLocation();
+  const [location, setLocation] = useLocation();
   const { user } = useAuth();
   const {
     status: onboardingStatus,
@@ -111,7 +116,6 @@ export function AgentTopNav() {
         day: '2-digit',
         month: 'short',
       }),
-      year: now.getFullYear(),
     };
   }, []);
 
@@ -119,17 +123,19 @@ export function AgentTopNav() {
     const now = new Date();
     const start = new Date(now);
     start.setDate(start.getDate() - 30);
+    start.setHours(0, 0, 0, 0);
     const end = new Date(now);
     end.setDate(end.getDate() + 180);
+    end.setHours(23, 59, 59, 999);
 
     return {
-      startDate: start.toISOString().slice(0, 10),
-      endDate: end.toISOString().slice(0, 10),
+      startDate: start.toISOString(),
+      endDate: end.toISOString(),
     };
   }, []);
 
   const listingsQuery = trpc.agent.getMyListings.useQuery(
-    { status: 'all', limit: 50 },
+    { status: 'active', limit: 50 },
     {
       enabled: canSearch,
       retry: false,
@@ -160,18 +166,10 @@ export function AgentTopNav() {
   const searchResults = useMemo<WorkspaceSearchResult[]>(() => {
     if (!canSearch) return [];
 
-    const listings: SearchListing[] = listingsQuery.data || [];
-    const pipeline = leadsQuery.data;
-    const leads: SearchLead[] = pipeline
-      ? [
-          ...pipeline.new,
-          ...pipeline.contacted,
-          ...pipeline.viewing,
-          ...pipeline.offer,
-          ...pipeline.closed,
-        ]
-      : [];
-    const showings: SearchShowing[] = showingsQuery.data || [];
+    const listings: SearchListing[] = listingsQuery.isError ? [] : (listingsQuery.data ?? []);
+    const pipeline = leadsQuery.isError ? undefined : leadsQuery.data;
+    const leads: SearchLead[] = stages.flatMap(stage => pipeline?.[stage] ?? []);
+    const showings: SearchShowing[] = showingsQuery.isError ? [] : (showingsQuery.data ?? []);
 
     const listingResults = listings
       .filter(
@@ -209,28 +207,51 @@ export function AgentTopNav() {
           lead.commercial?.listingTitle ||
           lead.commercial?.assetName ||
           'Open lead record',
-        href: `/agent/leads?leadId=${lead.id}`,
+        href: conversationHref(lead.id),
       }));
 
+    // getMyShowings currently returns IDs with nullable nested projections.
+    // Resolve names only against records the agent can already read.
+    const contactById = new Map(leads.map(lead => [lead.id, lead]));
+    const propertyById = new Map(listings.map(listing => [listing.id, listing]));
     const showingResults = showings
-      .filter(
-        showing =>
-          includesSearchTerm(showing.property?.title, normalizedSearch) ||
-          includesSearchTerm(showing.property?.address, normalizedSearch) ||
-          includesSearchTerm(showing.client?.name, normalizedSearch) ||
-          includesSearchTerm(showing.client?.email, normalizedSearch),
-      )
-      .slice(0, 3)
-      .map(showing => ({
-        id: `showing-${showing.id}`,
-        kind: 'showing' as const,
-        title: showing.property?.title || showing.client?.name || 'Scheduled showing',
-        detail: formatShowingDate(showing.scheduledAt),
-        href: `/agent/productivity?tab=showings&showingId=${showing.id}`,
-      }));
+      .flatMap(showing => {
+        const date = calendarTimestamp(showing.scheduledAt);
+        if (!date || showing.status === 'cancelled') return [];
+        const property =
+          showing.property ??
+          (showing.propertyId ? propertyById.get(showing.propertyId) : undefined);
+        const client =
+          showing.client ?? (showing.leadId ? contactById.get(showing.leadId) : undefined);
+        if (
+          ![property?.title, property?.address, client?.name, client?.email].some(value =>
+            includesSearchTerm(value, normalizedSearch),
+          )
+        )
+          return [];
+        return [
+          {
+            id: 'showing-' + showing.id,
+            kind: 'showing' as const,
+            title: property?.title || client?.name || 'Scheduled showing',
+            detail: formatShowingDate(date),
+            href: calendarDayHref(date),
+          },
+        ];
+      })
+      .slice(0, 3);
 
     return [...listingResults, ...leadResults, ...showingResults].slice(0, 7);
-  }, [canSearch, leadsQuery.data, listingsQuery.data, normalizedSearch, showingsQuery.data]);
+  }, [
+    canSearch,
+    leadsQuery.data,
+    listingsQuery.data,
+    normalizedSearch,
+    showingsQuery.data,
+    leadsQuery.isError,
+    listingsQuery.isError,
+    showingsQuery.isError,
+  ]);
 
   const searchesLoading =
     canSearch && (listingsQuery.isLoading || leadsQuery.isLoading || showingsQuery.isLoading);
@@ -267,8 +288,11 @@ export function AgentTopNav() {
       <div className="flex min-h-[58px] flex-wrap items-center gap-3 pr-4 pl-14 py-2 lg:px-7 xl:h-[58px] xl:flex-nowrap xl:gap-3 xl:py-0">
         <div className="hidden items-center gap-3 xl:flex">
           <div className="text-[13px] text-slate-500">
-            <strong className="font-semibold text-slate-700">{dateParts.dayLabel}</strong>
-            <span className="ml-2">{dateParts.year}</span>
+            <span className="font-medium">Agent OS</span>
+            <span className="mx-2 text-slate-300">/</span>
+            <strong className="font-semibold text-slate-800">
+              {location === '/agent/dashboard' ? 'Today' : dateParts.dayLabel}
+            </strong>
           </div>
           <div className="h-6 w-px bg-slate-200" />
         </div>
@@ -303,16 +327,16 @@ export function AgentTopNav() {
                     ? journeyAction.waiting
                       ? 'Workspace search unlocks after verification'
                       : `${journeyAction.label} to search your workspace`
-                    : 'Search listings, leads, appointments...'
+                    : 'Search workspace'
             }
-            className="h-9 rounded-full border-slate-200 bg-[#f7f6f3] pl-10 pr-4 text-[13px] shadow-none focus-visible:border-[var(--primary)] focus-visible:ring-[3px] focus-visible:ring-[color:color-mix(in_oklab,var(--primary)_12%,white)]"
+            className="h-9 rounded-xl border-slate-200 bg-slate-50 pl-10 pr-4 text-[13px] shadow-none focus-visible:border-[var(--primary)] focus-visible:ring-[3px] focus-visible:ring-[color:color-mix(in_oklab,var(--primary)_12%,white)]"
           />
 
           {showSearchMenu ? (
             <div
               id="agent-workspace-search-results"
               role="listbox"
-              className="absolute left-0 right-0 top-[calc(100%+8px)] z-50 overflow-hidden rounded-2xl border border-slate-200 bg-white p-1.5 shadow-[0_18px_48px_rgba(15,23,42,0.16)]"
+              className="absolute left-0 w-[calc(100vw-5rem)] sm:w-full top-[calc(100%+8px)] z-50 overflow-hidden rounded-2xl border border-slate-200 bg-white p-1.5 shadow-[0_18px_48px_rgba(15,23,42,0.16)]"
             >
               {searchQuery.trim().length < 2 ? (
                 <p className="px-3 py-3 text-sm text-slate-500">
@@ -371,7 +395,9 @@ export function AgentTopNav() {
                 </div>
               ) : (
                 <p className="px-3 py-3 text-sm text-slate-500">
-                  No listings, leads, or appointments match “{searchQuery.trim()}”.
+                  {listingsQuery.isError || leadsQuery.isError || showingsQuery.isError
+                    ? 'Some workspace results could not load.'
+                    : 'No matching listings, leads or viewings.'}
                 </p>
               )}
             </div>
@@ -401,11 +427,11 @@ export function AgentTopNav() {
             <Button
               type="button"
               variant="outline"
-              onClick={() => setLocation('/agent/productivity')}
+              onClick={() => setLocation('/agent/productivity?tab=calendar&book=1')}
               className="hidden h-9 rounded-lg border-slate-200 bg-white px-[14px] text-[12.5px] text-slate-600 hover:border-[color:color-mix(in_oklab,var(--primary)_24%,white)] hover:bg-[color:color-mix(in_oklab,var(--primary)_6%,white)] hover:text-[var(--primary)] xl:inline-flex"
             >
               <CalendarPlus className="h-3.5 w-3.5" />
-              <span>Book Showing</span>
+              <span>Book viewing</span>
             </Button>
           ) : null}
 

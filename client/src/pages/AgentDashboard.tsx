@@ -72,7 +72,9 @@ export default function AgentDashboard() {
           onboardingStatus={status}
           agentLaunchAccessAvailable={agentLaunchAccessAvailable}
         />
-        <AgentServicesReferralPanel />
+        <div className="mx-auto w-full max-w-[1500px] px-4 pb-6 md:px-7">
+          <AgentServicesReferralPanel />
+        </div>
       </div>
     </AgentAppShell>
   );

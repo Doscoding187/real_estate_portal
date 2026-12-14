@@ -9,6 +9,8 @@ const mock = vi.hoisted(() => ({
   publicRows: vi.fn(),
   pipeline: vi.fn(),
   retry: vi.fn(),
+  showings: vi.fn(),
+  stats: vi.fn(),
 }));
 vi.mock('wouter', async importOriginal => ({
   ...(await importOriginal<typeof import('wouter')>()),
@@ -20,10 +22,10 @@ vi.mock('@/_core/hooks/useAuth', () => ({
 vi.mock('@/lib/trpc', () => ({
   trpc: {
     agent: {
-      getDashboardStats: { useQuery: () => ({ data: {} }) },
+      getDashboardStats: { useQuery: mock.stats },
       getLeadsPipeline: { useQuery: mock.pipeline },
       getMyListings: { useQuery: mock.publicRows },
-      getMyShowings: { useQuery: () => ({ data: [] }) },
+      getMyShowings: { useQuery: mock.showings },
       getNotifications: { useQuery: () => ({ data: [] }) },
       getPresenceSummary: { useQuery: () => ({}) },
       recordSurfaceView: { useMutation: () => ({ mutate: vi.fn() }) },
@@ -49,6 +51,8 @@ function clickFirst(name: string) {
   fireEvent.click(screen.getAllByRole('button', { name })[0]);
 }
 beforeEach(() => {
+  mock.stats.mockReturnValue({ data: {} });
+  mock.showings.mockReturnValue({ data: [] });
   mock.authored.mockReturnValue({ data: [] });
   mock.publicRows.mockReturnValue({ data: [] });
   mock.pipeline.mockReturnValue({
@@ -213,4 +217,95 @@ it('hides cached follow-up priorities after access ends', () => {
   });
   dashboard(false);
   expect(screen.queryByText(/Follow up with Example/)).toBeNull();
+});
+
+it('keeps every enquiry actionable and resolves the specific land and property contexts', () => {
+  mock.pipeline.mockReturnValue({
+    data: {
+      new: [
+        { ...enquiry, land: { title: 'Klein plot' } },
+        { ...enquiry, id: 72, name: 'Sam', property: { title: 'Linden house' } },
+      ],
+    },
+  });
+  dashboard();
+  clickFirst('Enquiries');
+  const buttons = screen.getAllByRole('button', { name: 'Open enquiry' });
+  expect(buttons).toHaveLength(2);
+  fireEvent.click(buttons[1]);
+  expect(mock.navigate).toHaveBeenCalledWith('/agent/leads?leadId=72');
+});
+it('keeps closed outcomes visible in the CRM without scheduling them as open work', () => {
+  mock.pipeline.mockReturnValue({
+    data: {
+      won: [{ ...enquiry, name: 'Won client', status: 'converted', nextFollowUp: new Date(0) }],
+      lost: [{ ...enquiry, name: 'Lost client', status: 'lost', nextFollowUp: new Date(0) }],
+    },
+  });
+  dashboard();
+  expect(screen.getByText('Active leads · 0')).toBeTruthy();
+  expect(screen.queryByText(/Follow up with/)).toBeNull();
+  clickFirst('Won leads, 1');
+  expect(screen.getByRole('link', { name: 'Open lead for Won client' })).toHaveAttribute(
+    'href',
+    '/agent/leads?leadId=37',
+  );
+  clickFirst('Lost leads, 1');
+  expect(screen.getByRole('link', { name: 'Open lead for Lost client' })).toBeTruthy();
+});
+it('uses the public property id for the filtered inbox and separate authoring ids for viewings', () => {
+  mock.authored.mockReturnValue({ data: [{ ...draft, title: 'Private title' }] });
+  mock.publicRows.mockReturnValue({
+    data: [{ ...draft, status: 'available', id: 25, title: 'Public title' }],
+  });
+  mock.showings.mockReturnValue({
+    data: [{ id: 4, scheduledAt: new Date(), status: 'completed', propertyId: 25, listingId: 24 }],
+  });
+  dashboard();
+  expect(screen.getByRole('link', { name: 'Open leads for Public title' })).toHaveAttribute(
+    'href',
+    '/agent/leads?propertyId=25',
+  );
+  const viewing = screen.getByRole('link', { name: /Public title Completed/ });
+  expect(viewing.getAttribute('href')).toMatch(/^\/agent\/productivity\?tab=calendar&date=/);
+});
+it('keeps today correct during week navigation, ignores cancelled visits and passes the selected date to booking', () => {
+  const today = new Date();
+  const next = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 7);
+  const day = (date: Date) =>
+    [
+      date.getFullYear(),
+      String(date.getMonth() + 1).padStart(2, '0'),
+      String(date.getDate()).padStart(2, '0'),
+    ].join('-');
+  mock.showings.mockImplementation(({ startDate }: { startDate: string }) => ({
+    data:
+      new Date(startDate) > today
+        ? []
+        : [
+            { id: 4, scheduledAt: today, status: 'completed' },
+            { id: 7, scheduledAt: today, status: 'cancelled' },
+          ],
+  }));
+  dashboard();
+  clickFirst('Next week');
+  expect(screen.getByRole('link', { name: 'Open viewings today' })).toHaveAccessibleDescription(
+    '1 Open calendar',
+  );
+  expect(screen.getByRole('link', { name: 'Book a viewing' })).toHaveAttribute(
+    'href',
+    '/agent/productivity?tab=calendar&date=' + day(next) + '&book=1',
+  );
+  clickFirst('Today');
+  expect(screen.getByRole('link', { name: 'Calendar' })).toHaveAttribute(
+    'href',
+    '/agent/productivity?tab=calendar&date=' + day(today),
+  );
+});
+it('does not treat a failed stats count as an empty inventory', () => {
+  mock.stats.mockReturnValue({ isError: true, refetch: mock.retry });
+  dashboard();
+  expect(screen.queryByText('Add your first listing')).toBeNull();
+  clickFirst('Retry listings');
+  expect(mock.retry).toHaveBeenCalledTimes(1);
 });

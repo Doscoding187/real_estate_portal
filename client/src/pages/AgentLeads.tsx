@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { useLocation } from 'wouter';
+import { useEffect, useMemo, useState } from 'react';
+import { useLocation, useSearch } from 'wouter';
 import { AgentAppShell } from '@/components/agent/AgentAppShell';
 import { agentPageStyles } from '@/components/agent/agentPageStyles';
 import { LeadPipeline } from '@/components/agent/LeadPipeline';
@@ -170,9 +170,7 @@ function LeadResponseSummaryPanel({ summary }: { summary?: LeadResponseSummary }
     );
   }
 
-  const outreachShare = Math.round(
-    (summary.outreachAttemptedLeads / summary.totalLeads) * 100,
-  );
+  const outreachShare = Math.round((summary.outreachAttemptedLeads / summary.totalLeads) * 100);
   const connectionShare = Math.round((summary.connectedLeads / summary.totalLeads) * 100);
   const formatHours = (hours: number | null) =>
     hours === null ? '—' : hours < 24 ? `${hours} h` : `${Math.round(hours / 24)} d`;
@@ -234,7 +232,8 @@ function LeadResponseSummaryPanel({ summary }: { summary?: LeadResponseSummary }
 }
 
 export default function AgentLeads() {
-  const [location, setLocation] = useLocation();
+  const [, setLocation] = useLocation();
+  const search = useSearch();
   const [activeTab, setActiveTab] = useState('pipeline');
   const {
     status,
@@ -247,22 +246,19 @@ export default function AgentLeads() {
   });
 
   const { propertyId, selectedLeadId } = useMemo(() => {
-    const search =
-      typeof window !== 'undefined'
-        ? window.location.search
-        : location.includes('?')
-          ? location.slice(location.indexOf('?'))
-          : '';
-    const searchParams = new URLSearchParams(search);
-    const propertyValue = searchParams.get('propertyId');
-    const leadValue = searchParams.get('leadId');
-    const parsedPropertyId = propertyValue ? Number(propertyValue) : NaN;
-    const parsedLeadId = leadValue ? Number(leadValue) : NaN;
-    return {
-      propertyId: Number.isFinite(parsedPropertyId) ? parsedPropertyId : undefined,
-      selectedLeadId: Number.isFinite(parsedLeadId) ? parsedLeadId : undefined,
+    const params = new URLSearchParams(search);
+    const readId = (key: string) => {
+      const raw = params.get(key);
+      if (!raw || !/^[1-9]\d*$/.test(raw) || !Number.isSafeInteger(Number(raw))) return undefined;
+      return Number(raw);
     };
-  }, [location]);
+    return { propertyId: readId('propertyId'), selectedLeadId: readId('leadId') };
+  }, [search]);
+
+  // A workspace search can change the target without leaving the CRM route.
+  useEffect(() => {
+    if (selectedLeadId || propertyId) setActiveTab('pipeline');
+  }, [selectedLeadId, propertyId]);
 
   const leadsLocked = !statusLoading && !isAgentPlanEntitled(status);
   // Leads are paid: no lead, showing or notification query runs for an unpaid agent.
@@ -519,7 +515,11 @@ export default function AgentLeads() {
               </TabsList>
 
               <TabsContent value="pipeline">
-                <LeadPipeline propertyId={propertyId} selectedLeadId={selectedLeadId} />
+                <LeadPipeline
+                  key={propertyId ?? 'all'}
+                  propertyId={propertyId}
+                  selectedLeadId={selectedLeadId}
+                />
               </TabsContent>
 
               <TabsContent value="insights" className="space-y-6">
