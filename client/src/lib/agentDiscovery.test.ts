@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  agentContactHref,
+  collectAreaFacets,
   collectSpecializationFacets,
-  earlyCareerCollection,
-  experiencedCollection,
   matchesAgentSearch,
   matchesPlace,
   matchesServiceIntent,
   matchesSpecialization,
+  resolveJourneyFilter,
   rotateAgentsFairly,
   type AgentDiscoveryLike,
 } from './agentDiscovery';
@@ -110,28 +111,100 @@ describe('collectSpecializationFacets', () => {
   });
 });
 
-describe('discovery collections', () => {
-  it('selects experienced practitioners by declared years, most first', () => {
-    const result = experiencedCollection([
-      agent({ id: 1, yearsExperience: 9 }),
-      agent({ id: 2, yearsExperience: 12 }),
-      agent({ id: 3, yearsExperience: 20 }),
-      agent({ id: 4, yearsExperience: null }),
-    ]);
+describe('resolveJourneyFilter', () => {
+  const facets = [
+    { label: 'New Developments', count: 2 },
+    { label: 'Investment Properties', count: 1 },
+  ];
 
-    expect(result.map(candidate => candidate.id)).toEqual([3, 2]);
+  it('maps buy and sell to the same sales-capable population', () => {
+    expect(resolveJourneyFilter('buy', facets)).toEqual({
+      serviceIntent: 'buy_or_sell',
+      specialization: null,
+      searchTerm: null,
+    });
+    expect(resolveJourneyFilter('sell', facets)).toEqual({
+      serviceIntent: 'buy_or_sell',
+      specialization: null,
+      searchTerm: null,
+    });
   });
 
-  it('selects earlier-career practitioners only from declared 1–3 years', () => {
-    const result = earlyCareerCollection([
-      agent({ id: 1, yearsExperience: 0 }),
-      agent({ id: 2, yearsExperience: 2 }),
-      agent({ id: 3, yearsExperience: 3 }),
-      agent({ id: 4, yearsExperience: 4 }),
-      agent({ id: 5, yearsExperience: null }),
+  it('maps rent and let to the rentals-capable population', () => {
+    expect(resolveJourneyFilter('rent', facets).serviceIntent).toBe('rent_or_let');
+    expect(resolveJourneyFilter('let', facets).serviceIntent).toBe('rent_or_let');
+  });
+
+  it('uses an exact declared facet for developments and investment when present', () => {
+    expect(resolveJourneyFilter('developments', facets)).toEqual({
+      serviceIntent: 'buy_or_sell',
+      specialization: 'New Developments',
+      searchTerm: null,
+    });
+    expect(resolveJourneyFilter('investment', facets)).toEqual({
+      serviceIntent: 'all',
+      specialization: 'Investment Properties',
+      searchTerm: null,
+    });
+  });
+
+  it('falls back to a search term when no declared facet exists', () => {
+    expect(resolveJourneyFilter('developments', [])).toEqual({
+      serviceIntent: 'buy_or_sell',
+      specialization: null,
+      searchTerm: 'development',
+    });
+    expect(resolveJourneyFilter('investment', [])).toEqual({
+      serviceIntent: 'all',
+      specialization: null,
+      searchTerm: 'invest',
+    });
+  });
+});
+
+describe('collectAreaFacets', () => {
+  it('counts exact canonical coverage once per agent and sorts by count', () => {
+    const facets = collectAreaFacets([
+      agent({
+        id: 1,
+        areasServed: [
+          { canonicalPlaceId: PLACE, label: 'Centurion, Pretoria, Gauteng' },
+          { canonicalPlaceId: PLACE, label: 'Centurion, Pretoria, Gauteng' },
+        ],
+      }),
+      agent({
+        id: 2,
+        areasServed: [{ canonicalPlaceId: PLACE, label: 'Centurion, Pretoria, Gauteng' }],
+      }),
+      agent({
+        id: 3,
+        areasServed: [
+          { canonicalPlaceId: 'pl-place-01-000000000000000000000099', label: 'Umhlanga, Durban' },
+        ],
+      }),
     ]);
 
-    expect(result.map(candidate => candidate.id)).toEqual([2, 3]);
+    expect(facets).toEqual([
+      {
+        canonicalPlaceId: PLACE,
+        label: 'Centurion',
+        fullLabel: 'Centurion, Pretoria, Gauteng',
+        count: 2,
+      },
+      {
+        canonicalPlaceId: 'pl-place-01-000000000000000000000099',
+        label: 'Umhlanga',
+        fullLabel: 'Umhlanga, Durban',
+        count: 1,
+      },
+    ]);
+  });
+});
+
+describe('agentContactHref', () => {
+  it('deep-links to the microsite enquiry with journey intent', () => {
+    expect(agentContactHref('jane-agent', 'sell')).toBe('/agents/jane-agent?contact=1&intent=sell');
+    expect(agentContactHref('jane-agent', null)).toBe('/agents/jane-agent?contact=1');
   });
 });
 

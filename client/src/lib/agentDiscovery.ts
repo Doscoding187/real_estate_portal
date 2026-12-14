@@ -26,10 +26,65 @@ export type AgentDiscoveryLike = {
 
 export type AgentServiceIntent = 'all' | 'buy_or_sell' | 'rent_or_let';
 
-/** Declared experience at or above this many years counts as established. */
-export const EXPERIENCED_YEARS_THRESHOLD = 10;
-/** Declared 1–3 years is presented as earlier-career; 0/null means unspecified. */
-export const EARLY_CAREER_MAX_YEARS = 3;
+/**
+ * Customer journey intents. These describe what the visitor wants to do;
+ * they map onto the agent's declared focus for filtering, and are carried
+ * into the enquiry as message intent. Buy and Sell legitimately map to the
+ * same sales-capable population — the intent differs, the capability
+ * filter does not, and neither is presented as proof of representation.
+ */
+export type AgentJourneyIntent = 'buy' | 'sell' | 'rent' | 'let' | 'developments' | 'investment';
+
+export type JourneyFilter = {
+  serviceIntent: AgentServiceIntent;
+  /** Exact declared-specialisation facet to apply, when the data has one. */
+  specialization: string | null;
+  /** Free-text term to apply when no exact facet exists. */
+  searchTerm: string | null;
+};
+
+export function resolveJourneyFilter(
+  journey: AgentJourneyIntent,
+  facets: readonly SpecializationFacet[],
+): JourneyFilter {
+  const facetMatching = (pattern: RegExp) =>
+    facets.find(facet => pattern.test(facet.label))?.label ?? null;
+  switch (journey) {
+    case 'buy':
+    case 'sell':
+      return { serviceIntent: 'buy_or_sell', specialization: null, searchTerm: null };
+    case 'rent':
+    case 'let':
+      return { serviceIntent: 'rent_or_let', specialization: null, searchTerm: null };
+    case 'developments': {
+      const specialization = facetMatching(/development/i);
+      return {
+        serviceIntent: 'buy_or_sell',
+        specialization,
+        searchTerm: specialization ? null : 'development',
+      };
+    }
+    case 'investment': {
+      const specialization = facetMatching(/invest/i);
+      return {
+        serviceIntent: 'all',
+        specialization,
+        searchTerm: specialization ? null : 'invest',
+      };
+    }
+  }
+}
+
+/**
+ * Contact deep link into the agent microsite. `contact=1` opens the
+ * existing consent-based enquiry dialog there; `intent` prefills the
+ * visitor's message with their journey (editable, never sent silently).
+ */
+export function agentContactHref(slug: string, intent: AgentJourneyIntent | null): string {
+  const params = new URLSearchParams({ contact: '1' });
+  if (intent) params.set('intent', intent);
+  return `/agents/${slug}?${params.toString()}`;
+}
 
 export function agentDisplayName(agent: {
   displayName?: string | null;
@@ -114,42 +169,43 @@ export function collectSpecializationFacets(
   return [...byKey.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
 }
 
-function compareNames(a: AgentDiscoveryLike, b: AgentDiscoveryLike): number {
-  return agentDisplayName(a).localeCompare(agentDisplayName(b));
-}
-
-/** Established practitioners by declared experience; a presentation order, not a score. */
-export function experiencedCollection<T extends AgentDiscoveryLike>(
-  agents: readonly T[],
-  limit = 4,
-): T[] {
-  return agents
-    .filter(
-      agent =>
-        typeof agent.yearsExperience === 'number' &&
-        agent.yearsExperience >= EXPERIENCED_YEARS_THRESHOLD,
-    )
-    .sort((a, b) => (b.yearsExperience ?? 0) - (a.yearsExperience ?? 0) || compareNames(a, b))
-    .slice(0, limit);
-}
+export type AreaFacet = {
+  canonicalPlaceId: string;
+  /** Short display label (first segment of the server-generated label). */
+  label: string;
+  /** Full server-generated coverage label, for accessible naming. */
+  fullLabel: string;
+  count: number;
+};
 
 /**
- * Earlier-career practitioners (declared 1–3 years). 0/null is treated as
- * unspecified rather than as a beginner claim, so it never qualifies.
+ * Geographic exploration facets counted from declared canonical coverage.
+ * Exact place identities only; labels are display text derived from the
+ * server-generated coverage label, never used for matching.
  */
-export function earlyCareerCollection<T extends AgentDiscoveryLike>(
-  agents: readonly T[],
-  limit = 4,
-): T[] {
-  return agents
-    .filter(
-      agent =>
-        typeof agent.yearsExperience === 'number' &&
-        agent.yearsExperience >= 1 &&
-        agent.yearsExperience <= EARLY_CAREER_MAX_YEARS,
-    )
-    .sort((a, b) => (a.yearsExperience ?? 0) - (b.yearsExperience ?? 0) || compareNames(a, b))
-    .slice(0, limit);
+export function collectAreaFacets(agents: readonly AgentDiscoveryLike[]): AreaFacet[] {
+  const byPlaceId = new Map<string, AreaFacet>();
+  for (const agent of agents) {
+    const seen = new Set<string>();
+    for (const area of agent.areasServed ?? []) {
+      if (seen.has(area.canonicalPlaceId)) continue;
+      seen.add(area.canonicalPlaceId);
+      const facet = byPlaceId.get(area.canonicalPlaceId);
+      if (facet) {
+        facet.count += 1;
+      } else {
+        byPlaceId.set(area.canonicalPlaceId, {
+          canonicalPlaceId: area.canonicalPlaceId,
+          label: area.label.split(',')[0]?.trim() || area.label,
+          fullLabel: area.label,
+          count: 1,
+        });
+      }
+    }
+  }
+  return [...byPlaceId.values()].sort(
+    (a, b) => b.count - a.count || a.label.localeCompare(b.label),
+  );
 }
 
 function fairHash(seed: string, id: number): number {

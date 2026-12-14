@@ -1,6 +1,6 @@
 # Agent Discovery Engine — `/agents` (living report)
 
-_Last updated: 2026-12-14 · Status: **LOCAL CHECKPOINT — implemented and verified locally; NOT pushed, no PR. Founder preview inspection and explicit approval required before push/PR/merge (Founder Preview Approval rule, `AGENTS.md`). Not deployed to production (D-007).**_
+_Last updated: 2026-12-14 · Status: **V2 LOCAL CHECKPOINT — founder approval was withheld on V1 (`898f55fa`) and the bounded redesign cycle below is implemented and verified locally; still NOT pushed, no PR. Founder preview inspection and explicit approval required before push/PR/merge (Founder Preview Approval rule, `AGENTS.md`). Not deployed to production (D-007).**_
 
 ## Objective
 
@@ -147,3 +147,92 @@ schema or API was needed.
 Founder inspection of the local preview, refinement direction, then — only
 on explicit approval — final regression verification and the normal PR
 workflow. Production remains unavailable (D-007) regardless.
+
+---
+
+## Iteration 2 — V2 product-experience redesign (2026-12-14, local checkpoint)
+
+Founder review withheld approval on V1: technically sound, but a filtering
+exercise rather than a people-first marketplace. Benchmarks inspected:
+Zillow Agent Finder (2024 redesign: headshot-first cards, location-aware
+search, personal branding), Airbnb search help (explicit new-participant
+visibility + result variety), local portals via founder research (Zocdoc
+returned 403; its needs-based model was taken from the founder brief).
+One bounded correction cycle, same worktree/branch; no backend rewrite.
+
+### What changed
+
+- **Two experience modes on one route.** Landing (no search): light hero,
+  prominent finder (canonical place + "I need help with" journey select +
+  Find agents), journey tiles (Buy/Sell/Rent/Let/Developments/Invest),
+  one mixed portrait-led discovery set (daily-rotated, no agent shown
+  twice, no experienced/earlier-career sections — both removed), visually
+  presented specialisation tiles and exact-area geography tiles derived
+  from live data, trust guidance, agent-acquisition CTA. Focused results
+  (any filter/search/journey/place): compact retained finder (stays
+  mounted so typing never loses focus), context title + count, service and
+  specialisation refinement, removable applied-filter chips, horizontal
+  comparison cards, honest empty states; discovery sections disappear.
+- **People-first cards.** Landing: 4:3 portrait area (real approved photo
+  when present, synthetic flat illustration for dev-preview profiles,
+  elegant monogram fallback otherwise), name, role · area, specialisation,
+  Verified badge where earned, experience, bio, coverage — with prominent
+  **Contact agent** (primary) and **View profile** actions. Results cards
+  are horizontal equivalents. Whole-card-as-link removed.
+- **Conversion wiring (existing engines only).** Contact agent links to
+  `/agents/:slug?contact=1&intent=<journey>`; the microsite opens the
+  existing consent-based enquiry dialog with an editable intent-prefilled
+  message (`surface: 'directory'` analytics). No second lead authority.
+  Journey→filter mapping is pure and tested (`resolveJourneyFilter`);
+  Buy and Sell map to the same sales-capable population with intent
+  carried only into the enquiry message — no invented capability claims.
+- **Geography** tiles/quick-links come from `collectAreaFacets` (exact
+  canonical coverage counts from live data). Dev preview fixtures now
+  include synthetic illustrated portraits (clearly fictional, no real
+  people's photos), a no-photo fallback profile, varied focus/areas and
+  verified/unverified states — still dev-only, still no seeding.
+- Removed: `experiencedCollection`/`earlyCareerCollection` and their
+  thresholds from `agentDiscovery.ts` (founder direction: no second-class
+  framing). Daily rotation, canonical place semantics, serving rail,
+  public-data allowlists and preview-state boundaries preserved.
+
+### Independent decisions in V2 (for founder acceptance)
+
+1. Landing shows a maximum of six rotated professionals with an
+   "Explore all" transition into results mode (all agents, server order).
+2. Journey tiles for developments/investment resolve to an exact declared
+   specialisation facet when the live data has one, else a search term —
+   results may honestly be empty.
+3. Contact intent prefill is editable message text, never auto-sent;
+   analytics surface `directory` distinguishes directory-originated enquiries.
+4. Synthetic SVG portraits exist only in dev preview; live agents without
+   a photograph keep the monogram fallback (never a stock face).
+
+### Verification evidence (V2, 2026-12-14)
+
+- Focused + governance suites: **96/96 passed** (`Agents.test.tsx` 16,
+  `agentDiscovery.test.ts` 17, `AgentMicrosite.test.tsx` 26 incl. the new
+  contact deep-link test, `AgentProfileEnquiryDialog.test.tsx` 7,
+  `ProfessionalsSection.test.tsx` 3, `App.agentRoutes.test.ts` 5,
+  `server/__tests__/contract.agent-public-profile.test.ts` 22).
+- CI static gates: `lint:tsnocheck-baseline` ✓, `lint:check` ✓ 0 errors,
+  `type-check` ✓. Production build ✓.
+- Browser (Playwright, `http://localhost:5173/agents`, canonical local
+  backend read-only): desktop + mobile landing, desktop + mobile
+  rent-journey results, area-tile results, sparse and empty preview
+  states — **0 console errors, 0 failed requests, 0px overflow** in all
+  seven captures; journey and area clicks exercised in-browser.
+  Screenshots: `/tmp/opencode/agent-discovery-v2-shots/`.
+- Limitation: no browser capture of the live enquiry dialog against a
+  real agent — the local directory has zero approved agents and seeding
+  is unauthorized. The deep link is covered by microsite/dialog unit
+  tests instead. Preview-profile contact links land on the microsite's
+  graceful unavailable state, as intended for fictional slugs.
+
+### Next objective (V2)
+
+Founder inspection of `http://localhost:5173/agents?preview=populated`
+(landing + journey/area tiles for results). Only on explicit approval:
+push/PR. Further substantive findings return to founder/ChatGPT for a
+materiality decision (one correction cycle rule). Production remains
+unavailable (D-007).

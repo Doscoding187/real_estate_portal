@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { listResult, refetch } = vi.hoisted(() => ({
@@ -117,6 +117,23 @@ const discoveryAgent = {
   isVerified: 1,
 };
 
+const rentalsAgent = {
+  ...discoveryAgent,
+  id: 43,
+  slug: 'sam-renter-43',
+  firstName: 'Sam',
+  lastName: 'Renter',
+  focus: 'rentals',
+  specialization: 'Luxury Rentals',
+  yearsExperience: 2,
+  areasServed: [
+    {
+      canonicalPlaceId: 'pl-place-01-000000000000000000000099',
+      label: 'Umhlanga, Durban, KwaZulu-Natal',
+    },
+  ],
+};
+
 describe('Agents public discovery page', () => {
   beforeEach(() => {
     listResult.current = { data: undefined, isLoading: false, isError: false, refetch };
@@ -152,19 +169,23 @@ describe('Agents public discovery page', () => {
     expect(screen.getByText('No agents found')).toBeDefined();
   });
 
-  it('renders tolerant specialization badges and canonical profile links', () => {
+  it('presents the agent as a person with profile and contact actions', () => {
     listResult.current = { ...listResult.current, data: [discoveryAgent] };
 
     render(<Agents />);
 
-    const badges = screen.getByTestId('agent-specializations');
-    expect(badges.textContent).toContain('Residential Sales');
-    expect(badges.textContent).toContain('Sectional Title');
-
-    const card = screen.getByTestId('agent-card') as HTMLAnchorElement;
-    expect(card.getAttribute('href')).toBe('/agents/jane-agent-42');
-    // Jane also appears in the experienced-professionals collection.
-    expect(screen.getAllByText('Jane Agent').length).toBeGreaterThan(0);
+    const card = screen.getByTestId('agent-card');
+    expect(card.textContent).toContain('Jane Agent');
+    expect(card.textContent).toContain('Residential Sales');
+    expect(card.textContent).toContain('Bryanston');
+    expect(within(card).getByTestId('agent-profile-link')).toHaveAttribute(
+      'href',
+      '/agents/jane-agent-42',
+    );
+    expect(within(card).getByTestId('agent-contact-link')).toHaveAttribute(
+      'href',
+      '/agents/jane-agent-42?contact=1',
+    );
   });
 
   it('fails closed on noncanonical legacy JSON-encoded list fields', () => {
@@ -187,10 +208,12 @@ describe('Agents public discovery page', () => {
     // The legacy JSON array is never silently reinterpreted into canonical
     // entries; no clean specialization items may appear from it.
     expect(screen.queryByText('Residential Sales')).toBeNull();
-    expect(screen.getAllByText('Legacy Agent').length).toBeGreaterThan(0);
+    expect(screen.getByText('Legacy Agent')).toBeDefined();
+    // …and it never becomes a specialisation discovery tile either.
+    expect(screen.queryByRole('button', { name: /Residential Sales/ })).toBeNull();
   });
 
-  it('filters client-side across name, specialization and served areas', () => {
+  it('moves from the landing search into focused results, then back on clear', () => {
     listResult.current = {
       ...listResult.current,
       data: [discoveryAgent],
@@ -201,36 +224,18 @@ describe('Agents public discovery page', () => {
     const input = screen.getByLabelText('Search agents') as HTMLInputElement;
 
     fireEvent.change(input, { target: { value: 'Bryanston' } });
-    expect(screen.getAllByTestId('agent-card')).toHaveLength(1);
+    expect(screen.getAllByTestId('agent-result-card')).toHaveLength(1);
 
     fireEvent.change(input, { target: { value: 'Cape Town' } });
-    expect(screen.queryByTestId('agent-card')).toBeNull();
+    expect(screen.queryByTestId('agent-result-card')).toBeNull();
     expect(screen.getByText('No agents match your search')).toBeDefined();
 
     fireEvent.change(input, { target: { value: '' } });
-    expect(screen.getAllByTestId('agent-card')).toHaveLength(1);
+    expect(screen.getByTestId('agent-card')).toBeInTheDocument();
   });
 });
 
-describe('Agents discovery finder', () => {
-  const rentalsAgent = {
-    ...discoveryAgent,
-    id: 43,
-    slug: 'sam-renter-43',
-    firstName: 'Sam',
-    lastName: 'Renter',
-    displayName: null as string | null,
-    focus: 'rentals',
-    specialization: 'Luxury Rentals',
-    yearsExperience: 2,
-    areasServed: [
-      {
-        canonicalPlaceId: 'pl-place-01-000000000000000000000099',
-        label: 'Umhlanga, Durban, KwaZulu-Natal',
-      },
-    ],
-  };
-
+describe('Agents discovery landing and focused results', () => {
   beforeEach(() => {
     listResult.current = {
       data: [discoveryAgent, rentalsAgent],
@@ -244,50 +249,87 @@ describe('Agents discovery finder', () => {
 
   afterEach(() => cleanup());
 
-  it('shows discovery collections in the default view', () => {
+  it('opens as a discovery landing: journeys and one mixed set of people', () => {
     render(<Agents />);
 
-    expect(screen.getByRole('heading', { name: 'Experienced professionals' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'What is your next move?' })).toBeInTheDocument();
     expect(
-      screen.getByRole('heading', { name: 'Earlier-career practitioners' }),
+      screen.getByRole('heading', { name: 'Discover property professionals' }),
     ).toBeInTheDocument();
     expect(screen.getAllByTestId('agent-card')).toHaveLength(2);
-    expect(screen.getAllByTestId('agent-collection-card').length).toBeGreaterThan(0);
-  });
-
-  it('filters by declared service intent and hides collections while filtering', () => {
-    render(<Agents />);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Rent or let out' }));
-
-    expect(screen.getAllByTestId('agent-card')).toHaveLength(1);
-    expect(screen.getByText('Sam Renter')).toBeInTheDocument();
-    expect(screen.queryByText('Jane Agent')).toBeNull();
+    // No career-tier hierarchy sections, and nobody is shown twice.
     expect(screen.queryByRole('heading', { name: 'Experienced professionals' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Earlier-career practitioners' })).toBeNull();
+    expect(screen.getAllByText('Jane Agent')).toHaveLength(1);
+    expect(screen.queryByTestId('agent-result-card')).toBeNull();
   });
 
-  it('filters by a specialization facet derived from live directory data', () => {
+  it('a journey tile enters focused results for that need', () => {
     render(<Agents />);
 
-    const facet = screen.getByRole('button', { name: /Luxury Rentals/ });
-    expect(facet.textContent).toContain('1');
+    fireEvent.click(screen.getByRole('button', { name: /Find a rental/ }));
 
-    fireEvent.click(facet);
-
-    expect(screen.getAllByTestId('agent-card')).toHaveLength(1);
+    expect(
+      screen.getByRole('heading', { name: 'Agents who can help you rent or let' }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByTestId('agent-result-card')).toHaveLength(1);
     expect(screen.getByText('Sam Renter')).toBeInTheDocument();
     expect(screen.queryByText('Jane Agent')).toBeNull();
+    expect(screen.getByTestId('agent-contact-link')).toHaveAttribute(
+      'href',
+      '/agents/sam-renter-43?contact=1&intent=rent',
+    );
+    // Discovery sections are gone in focused results.
+    expect(screen.queryByRole('heading', { name: 'What is your next move?' })).toBeNull();
   });
 
-  it('filters the directory to the exact canonical place selected in the finder', () => {
+  it('a specialisation tile enters focused results for that specialisation', () => {
+    render(<Agents />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Luxury Rentals/ }));
+
+    expect(
+      screen.getByRole('heading', { name: 'Agents specialising in Luxury Rentals' }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByTestId('agent-result-card')).toHaveLength(1);
+    expect(screen.getByText('Sam Renter')).toBeInTheDocument();
+  });
+
+  it('a geography tile filters results to that exact canonical area', () => {
+    render(<Agents />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Find agents in Bryanston/ }));
+
+    expect(
+      screen.getByRole('heading', { name: 'Property agents in Bryanston' }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByTestId('agent-result-card')).toHaveLength(1);
+    expect(screen.getByText('Jane Agent')).toBeInTheDocument();
+    expect(screen.queryByText('Sam Renter')).toBeNull();
+  });
+
+  it('picking a place in the finder enters focused results for that exact area', () => {
     render(<Agents />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Select Bryanston' }));
 
     expect(screen.getByTestId('selected-place').textContent).toBe('Bryanston');
-    expect(screen.getAllByTestId('agent-card')).toHaveLength(1);
+    expect(screen.getAllByTestId('agent-result-card')).toHaveLength(1);
     expect(screen.getByText('Jane Agent')).toBeInTheDocument();
-    expect(screen.queryByText('Sam Renter')).toBeNull();
+  });
+
+  it('clearing filters returns to the discovery landing', () => {
+    render(<Agents />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Find a rental/ }));
+    expect(screen.getAllByTestId('agent-result-card')).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear all filters' }));
+
+    expect(
+      screen.getByRole('heading', { name: 'Discover property professionals' }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByTestId('agent-card')).toHaveLength(2);
   });
 
   it('renders labelled sample profiles only in the dev populated preview', () => {
@@ -296,21 +338,8 @@ describe('Agents discovery finder', () => {
     render(<Agents />);
 
     expect(screen.getByText(/Development preview — sample agent profiles/)).toBeInTheDocument();
-    expect(screen.getAllByText('Thandi Mokoena').length).toBeGreaterThan(0);
-    // Live directory rows are replaced by preview data in this state.
+    expect(screen.getByText('Thandi Mokoena')).toBeInTheDocument();
     expect(screen.queryByText('Sam Renter')).toBeNull();
-  });
-
-  it('clears every active filter back to the default directory', () => {
-    render(<Agents />);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Rent or let out' }));
-    expect(screen.getAllByTestId('agent-card')).toHaveLength(1);
-
-    fireEvent.click(screen.getByText('Clear all filters'));
-
-    expect(screen.getAllByTestId('agent-card')).toHaveLength(2);
-    expect(screen.getByRole('heading', { name: 'Experienced professionals' })).toBeInTheDocument();
   });
 });
 
@@ -363,7 +392,7 @@ describe('Agents area context', () => {
         'No approved agent currently lists this exact area. Browse the directory below.',
       ),
     ).toBeInTheDocument();
-    // The national directory remains available.
+    // The discovery landing remains available below the serving rail.
     expect(screen.getByTestId('agent-card')).toBeInTheDocument();
   });
 

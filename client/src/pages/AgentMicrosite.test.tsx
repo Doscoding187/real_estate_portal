@@ -165,7 +165,10 @@ describe('AgentMicrosite public web presence', () => {
     createLeadMutate.mockReset();
   });
 
-  afterEach(() => cleanup());
+  afterEach(() => {
+    cleanup();
+    window.history.pushState({}, '', '/');
+  });
 
   it('renders the loading state while the public projection resolves', () => {
     profileResult.current = { data: null, isLoading: true, isError: false };
@@ -256,15 +259,31 @@ describe('AgentMicrosite public web presence', () => {
     );
   });
 
+  it('opens the enquiry dialog from the directory contact deep link with intent prefill', async () => {
+    profileResult.current = { data: baseProfile as never, isLoading: false, isError: false };
+    window.history.pushState({}, '', '/agents/jane-agent?contact=1&intent=sell');
+
+    render(<AgentMicrosite />);
+
+    const dialog = await screen.findByTestId('agent-profile-enquiry-dialog');
+    const message = within(dialog).getByLabelText(
+      /How can Jane Agent help/i,
+    ) as HTMLTextAreaElement;
+    expect(message.value).toContain('sell my property');
+    expect(trackMutate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        properties: expect.objectContaining({ surface: 'directory' }),
+      }),
+    );
+  });
+
   it('uses neutral local-market copy instead of an awkward possessive heading', () => {
     profileResult.current = { data: baseProfile as never, isLoading: false, isError: false };
 
     render(<AgentMicrosite />);
 
     expect(screen.getByRole('heading', { name: 'Areas I work in' })).toBeDefined();
-    expect(
-      screen.getByRole('article', { name: 'Bryanston, Johannesburg, Gauteng' }),
-    ).toBeDefined();
+    expect(screen.getByRole('article', { name: 'Bryanston, Johannesburg, Gauteng' })).toBeDefined();
     expect(screen.queryByText("Jane's Bryanston")).toBeNull();
   });
 

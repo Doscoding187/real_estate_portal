@@ -29,6 +29,8 @@ type AgentProfileEnquiryDialogProps = {
   onOpenChange: (open: boolean) => void;
   onSubmitted?: () => void;
   presentation?: 'dialog' | 'inline';
+  /** Editable starting message, e.g. carried from a directory journey intent. */
+  initialMessage?: string;
 };
 
 type AgentProfileEnquiryForm = {
@@ -60,6 +62,7 @@ export function AgentProfileEnquiryDialog({
   onOpenChange,
   onSubmitted,
   presentation = 'dialog',
+  initialMessage,
 }: AgentProfileEnquiryDialogProps) {
   const inline = presentation === 'inline';
   const fieldPrefix = useId();
@@ -73,10 +76,13 @@ export function AgentProfileEnquiryDialog({
 
   useEffect(() => {
     if (!open) return;
-    setForm(emptyForm());
+    setForm({ ...emptyForm(), message: initialMessage ?? '' });
     setCaptureRequestId(createLeadCaptureRequestId());
     setAcknowledgement(null);
     setSubmissionError(null);
+    // initialMessage is read at open time only; changing it while the
+    // dialog is open must not discard what the visitor typed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, agentId]);
 
   const createLeadMutation = trpc.leads.create.useMutation({

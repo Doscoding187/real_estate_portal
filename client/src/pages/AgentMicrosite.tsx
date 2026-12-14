@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useRoute } from 'wouter';
+import { Link, useRoute, useSearch } from 'wouter';
 import { trpc } from '@/lib/trpc';
 import {
   SimpleHomeListingCard,
@@ -183,6 +183,33 @@ export default function AgentMicrosite() {
     `Hello ${displayName}, I found your profile on Property Listify.`,
   );
   const trackedAgentIdRef = useRef<number | null>(null);
+  const rawSearch = useSearch();
+  // Directory "Contact agent" deep link: ?contact=1 opens the enquiry
+  // dialog once the profile is known to accept enquiries; ?intent=
+  // prefills an editable starting message from the visitor's journey.
+  const contactIntent = useMemo(() => {
+    const params = new URLSearchParams(rawSearch);
+    if (params.get('contact') !== '1') return null;
+    const firstNameForMessage =
+      profileQuery.data?.firstName?.trim() || profileQuery.data?.displayName?.trim() || 'there';
+    switch (params.get('intent')) {
+      case 'buy':
+        return `Hi ${firstNameForMessage}, I'm looking to buy a home and would appreciate your help.`;
+      case 'sell':
+        return `Hi ${firstNameForMessage}, I'd like to sell my property and would appreciate your advice.`;
+      case 'rent':
+        return `Hi ${firstNameForMessage}, I'm looking for a rental and would appreciate your help.`;
+      case 'let':
+        return `Hi ${firstNameForMessage}, I'd like to let out my property and would appreciate your help.`;
+      case 'developments':
+        return `Hi ${firstNameForMessage}, I'm interested in new developments and would appreciate your help.`;
+      case 'investment':
+        return `Hi ${firstNameForMessage}, I'm looking at property investment opportunities and would appreciate your advice.`;
+      default:
+        return undefined;
+    }
+  }, [rawSearch, profileQuery.data]);
+  const contactAutoOpenedRef = useRef(false);
   const profileHref = `/agents/${slug}`;
   const propertiesHref = `/agents/${slug}/properties`;
 
@@ -202,6 +229,22 @@ export default function AgentMicrosite() {
     trackedAgentIdRef.current = profile.id;
     track(AGENT_PROFILE_EVENTS.profileView, { slug: profile.slug, agentId: profile.id });
   }, [profile, track]);
+
+  // Declared after the slug-reset effect above on purpose: on mount the
+  // reset runs first, then a directory contact deep link may open.
+  useEffect(() => {
+    if (contactAutoOpenedRef.current) return;
+    if (!profile || profile.acceptingEnquiries === false) return;
+    if (new URLSearchParams(rawSearch).get('contact') !== '1') return;
+    contactAutoOpenedRef.current = true;
+    track(AGENT_PROFILE_EVENTS.contactCta, {
+      slug: profile.slug,
+      agentId: profile.id,
+      action: 'send_enquiry',
+      surface: 'directory',
+    });
+    setIsEnquiryDialogOpen(true);
+  }, [profile, rawSearch, track]);
 
   useEffect(() => {
     if (!profile) return;
@@ -340,7 +383,9 @@ export default function AgentMicrosite() {
               className="as-button as-primary as-header-enquiry"
               onClick={() => openEnquiryDialog('header')}
               disabled={!enquiryAvailable}
-              title={enquiryAvailable ? undefined : 'This agent is not currently accepting enquiries'}
+              title={
+                enquiryAvailable ? undefined : 'This agent is not currently accepting enquiries'
+              }
             >
               Contact agent
             </button>
@@ -433,7 +478,11 @@ export default function AgentMicrosite() {
                       data-testid="send-profile-enquiry"
                       onClick={() => openEnquiryDialog('hero')}
                       disabled={!enquiryAvailable}
-                      title={enquiryAvailable ? undefined : 'This agent is not currently accepting enquiries'}
+                      title={
+                        enquiryAvailable
+                          ? undefined
+                          : 'This agent is not currently accepting enquiries'
+                      }
                     >
                       <Send size={17} />
                       Send enquiry
@@ -674,9 +723,7 @@ export default function AgentMicrosite() {
               <div className="as-area-intro" data-testid="area-guides-intro">
                 <p className="as-eyebrow">Local expertise</p>
                 <h2>Areas I work in</h2>
-                <p>
-                  {firstName} works across these service areas.
-                </p>
+                <p>{firstName} works across these service areas.</p>
                 <a className="as-button as-primary as-all-area-guides" href="/south-africa">
                   Browse canonical places <ArrowRight size={16} />
                 </a>
@@ -806,6 +853,7 @@ export default function AgentMicrosite() {
             onOpenChange={() => {}}
             agentId={profile.id}
             agentName={displayName}
+            initialMessage={contactIntent ?? undefined}
           />
         </section>
       </main>
@@ -846,6 +894,7 @@ export default function AgentMicrosite() {
         onOpenChange={setIsEnquiryDialogOpen}
         agentId={profile.id}
         agentName={displayName}
+        initialMessage={contactIntent ?? undefined}
       />
     </div>
   );
