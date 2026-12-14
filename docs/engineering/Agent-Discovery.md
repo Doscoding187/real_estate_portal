@@ -328,3 +328,67 @@ Founder inspection of `http://localhost:5173/agents?preview=populated`,
 a shared results link, and the profile via the preview harness notes in
 the handover. Approval → push/PR; otherwise refinement direction.
 Production remains unavailable (D-007).
+
+---
+
+## Iteration 4 — hero section to precise founder specification (2026-12-14, local checkpoint)
+
+Scope strictly hero + finder integration (rest of page unchanged). Founder
+supplied `agent-hero-photo.webp` (777×875, 61KB, synthetic marketing subject,
+curved transition baked in) and a precise composition/typography/spacing/
+colour/alignment specification benchmarked by the reference hero image.
+
+- Asset copied to `client/public/assets/agent-discovery-hero.webp`
+  (existing public-assets convention; shipped verbatim in the build).
+  Eager-loaded with reserved dimensions (777×875), `object-cover` at
+  60% centre; decorative alt (illustrative imagery, implies no real agent).
+- Layout: full-width `#EDF5FC` band, 1280px container (32px desktop /
+  20px mobile padding), CSS grid 1.2fr/1fr (≈55/45). Photo panel extends
+  to the section's right/bottom edges on desktop; compact cropped panel
+  below the content on mobile/tablet. No competing mask added.
+- Typography: existing Inter stack kept. Eyebrow 13px/600/1.8px tracking,
+  H1 `clamp(1.875rem, 3.1vw, 2.75rem)` weight 700 line-height 1.12
+  (#10223E, no forced breaks), supporting copy 16px/1.6 (#475569),
+  labels 14px/600, inputs 14px desktop / 16px mobile, CTA 15px/600.
+- Finder card: max-width 640px, 24px padding, 16px radius, #DCE6F0 border.
+  Label column 180px with 20px outline icons shared by all rows; controls
+  share one column. Location reuses CanonicalPlaceSelector (labelled by
+  the row label via its sr-only label + explicit input id). Intent is a
+  segmented pill group (Buy/Sell/Rent/Let/Invest, aria-pressed; maps to
+  journeyIntent → existing resolveJourneyFilter, neutral = unselected).
+  Specialisation select from live facets with "Any specialisation".
+  Full-width 48px Find agents button (#005CA8 → #004780 hover) with search
+  icon submits into the existing focused-results mode/URL state.
+  Name search remains a secondary toggle row inside the card.
+- Below card, one shared left alignment grid: "Explore areas:" chips from
+  live canonical area facets (functional, exact coverage), search-by-name
+  link, and the low-emphasis agent CTA
+  ("Are you an agent? Build your professional presence →") to the existing
+  `/advertise/sell/agents` route.
+- Results mode keeps the same finder card on the light band (breadcrumb +
+  context title above it), preserving focus behaviour across modes.
+
+### Verification (Iteration 4)
+
+- Agents + discovery-lib tests: **49/49**. `lint:check` 0 errors,
+  `type-check` ✓, production `build` ✓ (photo present in `dist`).
+- Browser (Playwright, populated dev preview): viewport screenshots at
+  **1920 / 1440 / 1280 / 1024 / 768 / 390 / 320** inspected personally —
+  two-column desktop blend, aligned left grid, stacked mobile form, pills
+  wrap at 320px, **0px horizontal overflow at every width**. Interactions
+  verified in-browser: Buy pill + Find agents → focused results with
+  `intent=buy&mode=results` URL; area chip → "Property agents serving
+  Centurion" with canonicalPlaceId URL. Screenshots:
+  `/tmp/opencode/agent-hero-shots/`.
+- Limitation: live canonical place *typing* could not be re-verified
+  against the backend in this pass — the machine rebooted mid-workstream
+  and the local Database Authority MySQL service refuses to start with a
+  stale PID file preserved for review (not forced). Selector integration
+  is covered by component tests; backend `:5000` console errors in the
+  width captures are that same outage, unrelated to the hero change.
+
+### Next objective (Iteration 4)
+
+Founder visual approval of the hero at the preview URL, then — per the
+section-by-section plan — professional discovery/agent cards next.
+No push/PR without explicit approval. Production unavailable (D-007).

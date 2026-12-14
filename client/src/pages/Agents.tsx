@@ -1,23 +1,19 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import { trpc } from '@/lib/trpc';
 import {
-  ArrowLeft,
   ArrowRight,
   ArrowUpRight,
-  Briefcase,
   Building2,
   CircleDollarSign,
   Home,
   KeyRound,
   MapPin,
   MessageCircle,
-  PiggyBank,
   Search,
   ShieldCheck,
-  Sparkles,
   Tag,
-  TrendingUp,
   Users,
+  UserRound,
 } from 'lucide-react';
 import { Link, useLocation, useSearch } from 'wouter';
 import { Card, CardContent } from '@/components/ui/card';
@@ -37,7 +33,6 @@ import {
   collectAreaFacets,
   collectLanguageFacets,
   collectSpecializationFacets,
-  isEarlyExperience,
   landingDiscoverySet,
   matchesAgentSearch,
   matchesLandingTab,
@@ -152,10 +147,6 @@ function previewAgents(): DirectoryAgent[] {
   const bryanston = {
     canonicalPlaceId: 'pl-place-01-dee61758ef3bda7cd1a258ad',
     label: 'Bryanston, Johannesburg, Gauteng',
-  };
-  const umhlanga = {
-    canonicalPlaceId: 'pl-place-01-000000000000000000000099',
-    label: 'Umhlanga, Durban, KwaZulu-Natal',
   };
   return [
     {
@@ -409,23 +400,17 @@ function AgentPortrait({ agent, name }: { agent: DirectoryAgent; name: string })
   );
 }
 
-function HeroIllustration() {
+function HeroPhotoPanel({ className = '' }: { className?: string }) {
   return (
-    <div aria-hidden="true" className="relative hidden min-h-[280px] lg:block">
-      <div className="absolute left-2 top-10 w-60 -rotate-2 overflow-hidden rounded-2xl border-4 border-white shadow-lg">
-        <div className="aspect-[4/3]">
-          <SyntheticPortrait kind={0} />
-        </div>
-      </div>
-      <div className="absolute bottom-0 right-2 w-60 rotate-2 overflow-hidden rounded-2xl border-4 border-white shadow-lg">
-        <div className="aspect-[4/3]">
-          <SyntheticPortrait kind={3} />
-        </div>
-      </div>
-      <span className="absolute right-6 top-2 inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-bold text-slate-800 shadow">
-        <ShieldCheck className="h-3.5 w-3.5 text-[#2774AE]" />
-        Local knowledge
-      </span>
+    <div className={`relative overflow-hidden ${className}`} aria-hidden="true">
+      <img
+        src="/assets/agent-discovery-hero.webp"
+        alt=""
+        width={777}
+        height={875}
+        fetchPriority="high"
+        className="absolute inset-0 h-full w-full object-cover object-[60%_center]"
+      />
     </div>
   );
 }
@@ -699,17 +684,6 @@ function SpecScene({ label, index }: { label: string; index: number }) {
       <rect x="0" y="114" width="320" height="6" fill="#00000018" />
     </svg>
   );
-}
-
-function specializationIcon(label: string): typeof Home {
-  const text = label.toLowerCase();
-  if (/development|new home|off-plan/.test(text)) return Sparkles;
-  if (/luxury|upmarket|premium/.test(text)) return TrendingUp;
-  if (/rent|let|student/.test(text)) return KeyRound;
-  if (/commercial|office|retail|industrial/.test(text)) return Briefcase;
-  if (/residential|house|townhouse|sectional|apartment/.test(text)) return Home;
-  if (/first|invest/.test(text)) return PiggyBank;
-  return Tag;
 }
 
 export default function Agents() {
@@ -1068,7 +1042,7 @@ export default function Agents() {
 
   const finderForm = (directoryLoading || agents.length > 0 || hasActiveFilters || resultsMode) && (
     <form
-      className="rounded-2xl bg-white p-4 shadow-md sm:p-5"
+      className="w-full max-w-[640px] rounded-2xl border border-[#DCE6F0] bg-white p-5 shadow-[0_2px_16px_rgba(16,34,62,0.08)] sm:p-6"
       onSubmit={event => {
         event.preventDefault();
         if (journeyIntent) applyJourney(journeyIntent);
@@ -1078,38 +1052,70 @@ export default function Agents() {
         }
       }}
     >
-      <div className="grid items-start gap-3 lg:grid-cols-[1.25fr_1fr_1fr_auto]">
-        <CanonicalPlaceSelector
-          value={effectivePlace}
-          onChange={handlePlaceChange}
-          purpose="search"
-          clearable
-          label="1. Where are you looking?"
-          placeholder="Choose city or suburb"
-        />
-        <div>
-          <label htmlFor="agents-journey" className="mb-2 block text-sm font-medium">
-            2. What do you need help with?
-          </label>
-          <select
-            id="agents-journey"
-            value={journeyIntent ?? ''}
-            onChange={event => {
-              const value = event.target.value as AgentJourneyIntent | '';
-              handleJourneySelect(value === '' ? null : value);
-            }}
-            className="flex min-h-[44px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
+      <div className="space-y-4">
+        <div className="grid items-center gap-2 sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-4">
+          <label
+            htmlFor="agents-place-input"
+            className="flex items-center gap-2.5 text-sm font-semibold text-[#10223E]"
           >
-            {JOURNEY_SELECT_OPTIONS.map(option => (
-              <option key={option.value || 'any'} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+            <MapPin className="h-5 w-5 shrink-0 text-[#005CA8]" aria-hidden="true" />
+            Where are you looking?
+          </label>
+          <CanonicalPlaceSelector
+            value={effectivePlace}
+            onChange={handlePlaceChange}
+            purpose="search"
+            clearable
+            inputId="agents-place-input"
+            labelClassName="sr-only"
+            label="Where are you looking?"
+            placeholder="City, suburb or area"
+            inputClassName="min-h-[44px] text-base md:text-sm"
+          />
         </div>
-        <div>
-          <label htmlFor="agents-specialisation" className="mb-2 block text-sm font-medium">
-            3. Any specialisation?
+        <div className="grid items-center gap-2 sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-4">
+          <span
+            id="agents-intent-label"
+            className="flex items-center gap-2.5 text-sm font-semibold text-[#10223E]"
+          >
+            <Home className="h-5 w-5 shrink-0 text-[#005CA8]" aria-hidden="true" />I need help with
+          </span>
+          <div role="group" aria-labelledby="agents-intent-label" className="flex flex-wrap gap-2">
+            {(
+              [
+                ['buy', 'Buy'],
+                ['sell', 'Sell'],
+                ['rent', 'Rent'],
+                ['let', 'Let'],
+                ['investment', 'Invest'],
+              ] as Array<[AgentJourneyIntent, string]>
+            ).map(([value, label]) => {
+              const selected = journeyIntent === value;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => handleJourneySelect(selected ? null : value)}
+                  className={`inline-flex min-h-[44px] flex-1 items-center justify-center rounded-full border px-3 text-sm font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#005CA8] focus-visible:outline-offset-2 ${
+                    selected
+                      ? 'border-[#005CA8] bg-[#005CA8] text-white'
+                      : 'border-[#DCE6F0] bg-white text-[#10223E] hover:border-[#005CA8]'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div className="grid items-center gap-2 sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-4">
+          <label
+            htmlFor="agents-specialisation"
+            className="flex items-center gap-2.5 text-sm font-semibold text-[#10223E]"
+          >
+            <Tag className="h-5 w-5 shrink-0 text-[#005CA8]" aria-hidden="true" />
+            Specialisation
           </label>
           <select
             id="agents-specialisation"
@@ -1117,9 +1123,9 @@ export default function Agents() {
             onChange={event =>
               setSelectedSpecialization(event.target.value === '' ? null : event.target.value)
             }
-            className="flex min-h-[44px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
+            className="flex min-h-[44px] w-full rounded-lg border border-[#DCE6F0] bg-white px-3 py-2 text-base text-[#10223E] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#005CA8] md:text-sm"
           >
-            <option value="">All specialisations</option>
+            <option value="">Any specialisation</option>
             {facets.map(facet => (
               <option key={facet.label} value={facet.label}>
                 {facet.label}
@@ -1127,26 +1133,15 @@ export default function Agents() {
             ))}
           </select>
         </div>
-        <div className="flex items-end lg:pb-0.5 lg:pt-6">
-          <Button
-            type="submit"
-            className="min-h-[44px] w-full bg-[#0B5FA5] px-6 font-semibold hover:bg-[#0F4C75] lg:w-auto"
-          >
-            Find agents
-            <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" />
-          </Button>
-        </div>
-      </div>
-      {(showNameSearch || resultsMode) && (
-        <div className="mt-4">
-          <label htmlFor="agents-search" className="mb-2 block text-sm font-medium">
-            Search by agent name, specialisation or keyword
-          </label>
-          <div className="relative">
-            <Search
-              className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-              aria-hidden="true"
-            />
+        {(showNameSearch || resultsMode) && (
+          <div className="grid items-center gap-2 sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-4">
+            <label
+              htmlFor="agents-search"
+              className="flex items-center gap-2.5 text-sm font-semibold text-[#10223E]"
+            >
+              <Search className="h-5 w-5 shrink-0 text-[#005CA8]" aria-hidden="true" />
+              Agent name
+            </label>
             <Input
               id="agents-search"
               type="search"
@@ -1154,39 +1149,17 @@ export default function Agents() {
               onChange={event => setSearchQuery(event.target.value)}
               placeholder="e.g. Bryanston, sectional title…"
               aria-label="Search agents"
-              className="min-h-[44px] pl-9"
+              className="min-h-[44px] rounded-lg border-[#DCE6F0] text-base md:text-sm"
             />
           </div>
-        </div>
-      )}
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-        {!resultsMode && areaFacets.length > 0 ? (
-          <p className="flex flex-wrap items-center gap-2 text-sm text-slate-600">
-            <span>Explore popular areas:</span>
-            {areaFacets.slice(0, 4).map(facet => (
-              <button
-                key={facet.canonicalPlaceId}
-                type="button"
-                onClick={() => selectAreaFacet(facet.canonicalPlaceId, facet.label)}
-                className="inline-flex min-h-[36px] items-center gap-0.5 rounded-full bg-blue-50 px-3 text-xs font-semibold text-[#0F4C75] transition hover:bg-blue-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
-              >
-                {facet.label}
-                <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
-              </button>
-            ))}
-          </p>
-        ) : (
-          <span />
         )}
-        {!resultsMode && !showNameSearch && (
-          <button
-            type="button"
-            onClick={() => setShowNameSearch(true)}
-            className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-[#0F4C75] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
-          >
-            Search by agent name <ArrowRight className="h-4 w-4" aria-hidden="true" />
-          </button>
-        )}
+        <Button
+          type="submit"
+          className="min-h-[48px] w-full rounded-lg bg-[#005CA8] text-[15px] font-semibold hover:bg-[#004780]"
+        >
+          <Search className="mr-2 h-5 w-5" aria-hidden="true" />
+          Find agents
+        </Button>
       </div>
     </form>
   );
@@ -1196,60 +1169,98 @@ export default function Agents() {
       <main className="flex-1 bg-white">
         {/* Hero + finder (finder stays mounted across modes so typing
             never loses focus when results mode activates) */}
-        <section className={resultsMode ? 'bg-[#EEF5FB] py-6' : 'bg-white pb-4 pt-6 md:pt-8'}>
-          <div className="container">
-            <div
-              className={resultsMode ? '' : 'rounded-[2rem] bg-[#EAF3FA] px-5 py-8 sm:px-8 md:p-10'}
-            >
-              <div
-                className={
-                  resultsMode ? '' : 'grid items-center gap-8 lg:grid-cols-[1.15fr_0.85fr]'
-                }
-              >
-                <div>
-                  {resultsMode ? (
-                    <>
-                      <nav aria-label="Breadcrumb" className="mb-3 text-sm">
-                        <button
-                          type="button"
-                          onClick={clearFilters}
-                          className="inline-flex min-h-[44px] items-center font-semibold text-[#0F4C75] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
-                        >
-                          Find your agent
-                        </button>
-                        <span aria-hidden="true" className="text-slate-400">
-                          {' '}
-                          /{' '}
-                        </span>
-                        <span aria-current="page" className="text-slate-500">
-                          Search results
-                        </span>
-                      </nav>
-                      <h1 className="text-3xl font-bold leading-tight text-slate-900 md:text-4xl">
-                        {resultsTitle}
-                      </h1>
-                      <p className="mb-5 mt-2 text-slate-600">{resultsSubtitle}</p>
-                    </>
-                  ) : (
-                    <>
-                      <p className="mb-3 text-xs font-bold uppercase tracking-[0.18em] text-[#2774AE]">
-                        Find your agent
-                      </p>
-                      <h1 className="text-4xl font-bold leading-tight text-slate-900 md:text-[2.75rem]">
-                        Great property journeys start with{' '}
-                        <span className="text-[#2774AE]">the right people.</span>
-                      </h1>
-                      <p className="mb-6 mt-4 max-w-xl text-lg leading-7 text-slate-600">
-                        Find property professionals who understand your area, your needs and the
-                        next move you want to make.
-                      </p>
-                    </>
-                  )}
-                  {finderForm}
-                </div>
-                {!resultsMode && <HeroIllustration />}
+        <section className={resultsMode ? 'bg-[#EDF5FC] py-6' : 'bg-[#EDF5FC]'}>
+          <div className="mx-auto max-w-[1280px] px-5 md:px-8">
+            {resultsMode ? (
+              <div>
+                <nav aria-label="Breadcrumb" className="mb-3 text-sm">
+                  <button
+                    type="button"
+                    onClick={clearFilters}
+                    className="inline-flex min-h-[44px] items-center font-semibold text-[#005CA8] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#005CA8]"
+                  >
+                    Find your agent
+                  </button>
+                  <span aria-hidden="true" className="text-slate-400">
+                    {' '}
+                    /{' '}
+                  </span>
+                  <span aria-current="page" className="text-[#64748B]">
+                    Search results
+                  </span>
+                </nav>
+                <h1 className="text-[28px] font-bold leading-[1.12] tracking-[-0.025em] text-[#10223E] md:text-4xl">
+                  {resultsTitle}
+                </h1>
+                <p className="mb-5 mt-2 text-sm leading-6 text-[#475569] md:text-base">
+                  {resultsSubtitle}
+                </p>
+                {finderForm}
               </div>
-            </div>
+            ) : (
+              <div className="grid items-stretch gap-10 py-10 md:py-12 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:gap-6 lg:py-0">
+                <div className="flex flex-col justify-center py-0 lg:py-14">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#005CA8] md:text-[13px]">
+                    Find your agent
+                  </p>
+                  <h1 className="mt-3 text-[28px] font-bold leading-[1.12] tracking-[-0.025em] text-[#10223E] sm:text-[32px] md:text-[36px] lg:text-[clamp(1.875rem,3.1vw,2.75rem)]">
+                    Great property journeys start with the right people.
+                  </h1>
+                  <p className="mt-3 max-w-[540px] text-sm leading-[1.6] text-[#475569] md:text-base">
+                    Find local property professionals by area and specialisation — experts to help
+                    you buy, sell, rent, let or invest.
+                  </p>
+                  <div className="mt-6">{finderForm}</div>
+                  {!resultsMode && (
+                    <div className="mt-5 space-y-4">
+                      {areaFacets.length > 0 && (
+                        <p className="flex flex-wrap items-center gap-2 text-sm text-[#475569]">
+                          <span className="font-medium">Explore areas:</span>
+                          {areaFacets.slice(0, 4).map(facet => (
+                            <button
+                              key={facet.canonicalPlaceId}
+                              type="button"
+                              onClick={() => selectAreaFacet(facet.canonicalPlaceId, facet.label)}
+                              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-[#DCE6F0] bg-white px-3.5 text-[13px] font-medium text-[#10223E] transition hover:border-[#005CA8] hover:text-[#005CA8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#005CA8]"
+                            >
+                              <MapPin className="h-3.5 w-3.5 text-[#005CA8]" aria-hidden="true" />
+                              {facet.label}
+                            </button>
+                          ))}
+                          {!showNameSearch && (
+                            <button
+                              type="button"
+                              onClick={() => setShowNameSearch(true)}
+                              className="inline-flex min-h-[44px] items-center gap-1.5 px-2 text-sm font-semibold text-[#005CA8] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#005CA8]"
+                            >
+                              Search by agent name
+                              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                          )}
+                        </p>
+                      )}
+                      <p>
+                        <a
+                          href="/advertise/sell/agents"
+                          className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#DCE6F0] bg-white/70 px-4 text-sm font-semibold text-[#10223E] transition hover:border-[#005CA8] hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#005CA8] focus-visible:outline-offset-2"
+                        >
+                          <UserRound
+                            className="h-[18px] w-[18px] text-[#005CA8]"
+                            aria-hidden="true"
+                          />
+                          Are you an agent? Build your professional presence
+                          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                        </a>
+                      </p>
+                    </div>
+                  )}
+                </div>
+                <HeroPhotoPanel className="hidden min-h-[560px] lg:-mr-8 lg:block" />
+              </div>
+            )}
+            {!resultsMode && (
+              <HeroPhotoPanel className="-mx-5 mt-8 h-64 overflow-hidden rounded-t-2xl min-[400px]:h-72 sm:mx-0 sm:rounded-2xl lg:hidden" />
+            )}
           </div>
         </section>
 
