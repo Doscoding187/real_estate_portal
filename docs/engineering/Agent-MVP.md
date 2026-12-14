@@ -215,3 +215,9 @@ Edward accepted the payment interface and isolated verification. [PR #825](https
 Local dashboard candidate af25849b on feat/agent-first-opportunity-20261214 prioritizes new enquiries even before first publication, surfaces rejection feedback, resumes drafts, distinguishes pending and live inventory, and offers retry on failure. Lapsed access hides cached workspace records. See AgentDashboardOverview.tsx and agentListingProgress.ts.
 
 45 focused tests passed. Seven synthetic states at two widths passed navigation or retry checks. The standalone preview demonstrates destinations only. Authenticated publication through enquiry and follow-up remains unverified. Inventory guidance uses a bounded 24-record query. Obtain founder interface acceptance and complete final candidate checks before push and PR.
+
+### 2026-12-14 — Today workspace, local 9ff01553
+
+Edward rejected the standalone overview without navigation. The full shell now includes the sidebar, tasks and mobile shortcuts. Today replaces the large banner with filterable priorities. Open pipeline records supply follow-up dates. Terminal leads and invalid dates are excluded. A new enquiry and rejected property can appear together. Referral tools follow core work.
+
+Type-check, changed-file ESLint and 56 focused tests passed. Chromium checked eight synthetic states at 390 and 1280 px and busy accounts at 320, 768, 1024 and 1440 px without horizontal page overflow. Offline HTML switched scenarios. These previews show destinations, not authenticated operations. Confirm founder acceptance before push. Then verify CRM persistence, listing recovery and enquiry delivery on an authorized target.
