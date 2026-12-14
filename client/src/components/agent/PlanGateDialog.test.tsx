@@ -123,7 +123,13 @@ describe('PlanGateDialog', () => {
   ])('opens directly at the right step for an existing %s invoice', (status, step, heading) => {
     workspaceMock.mockReturnValue({
       data: {
-        activeInvoice: { id: 9, status, paymentReference: 'PLI-REF-9', amountDue: 99900 },
+        activeInvoice: {
+          id: 9,
+          status,
+          paymentReference: 'PLI-REF-9',
+          amountDue: 99900,
+          amountPaid: 0,
+        },
         bankDetails: {
           bankName: 'Test Bank',
           accountName: 'Property Listify',
@@ -167,7 +173,13 @@ describe('PlanGateDialog', () => {
     submitMock.mockResolvedValue({});
     workspaceMock.mockReturnValue({
       data: {
-        activeInvoice: { id: 9, status: 'issued', paymentReference: 'PLI-REF-9', amountDue: 99900 },
+        activeInvoice: {
+          id: 9,
+          status: 'issued',
+          paymentReference: 'PLI-REF-9',
+          amountDue: 99900,
+          amountPaid: 0,
+        },
         bankDetails: {},
         payments: [],
       },
@@ -208,10 +220,63 @@ describe('PlanGateDialog', () => {
     expect(submitMock).not.toHaveBeenCalled();
   });
 
+  it.each(['partially_paid', 'issued', 'overdue'])(
+    'copies only the unpaid balance for %s',
+    status => {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+      workspaceMock.mockReturnValue({
+        data: {
+          activeInvoice: {
+            id: 9,
+            status,
+            paymentReference: 'PLI-9',
+            amountDue: 49900,
+            amountPaid: 10000,
+          },
+          payments: [],
+        },
+        refetch: vi.fn(),
+      });
+      render(<PlanGateDialog open onOpenChange={vi.fn()} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Copy balance due' }));
+      expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/^R\s*399[.,]00$/));
+      expect(screen.getByText(/already credited/)).toHaveTextContent(/100[.,]00/);
+    },
+  );
+
+  it.each([undefined, null, -1, 0, 49900, 50000, 1.5])(
+    'withholds EFT details on inconsistent partial credit %s',
+    amountPaid => {
+      workspaceMock.mockReturnValue({
+        data: {
+          activeInvoice: {
+            id: 9,
+            status: 'partially_paid',
+            paymentReference: 'PLI-9',
+            amountDue: 49900,
+            amountPaid,
+          },
+          payments: [],
+        },
+        refetch: vi.fn(),
+      });
+      render(<PlanGateDialog open onOpenChange={vi.fn()} />);
+      expect(screen.getByText(/Do not pay again/)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Copy payment reference|I’ve paid/ })).toBeNull();
+    },
+  );
+
   it('shows a rejected payment reason at step 2', () => {
     workspaceMock.mockReturnValue({
       data: {
-        activeInvoice: { id: 9, status: 'issued', paymentReference: 'PLI-REF-9', amountDue: 99900 },
+        activeInvoice: {
+          id: 9,
+          status: 'issued',
+          paymentReference: 'PLI-REF-9',
+          amountDue: 99900,
+          amountPaid: 0,
+        },
         bankDetails: {},
         payments: [{ invoiceId: 9, state: 'rejected', reviewNote: 'Amount did not match.' }],
       },
@@ -258,7 +323,13 @@ describe('plan gate details', () => {
     submitMock.mockImplementation(() => new Promise(r => (release = r)));
     workspaceMock.mockReturnValue({
       data: {
-        activeInvoice: { id: 9, status: 'issued', paymentReference: 'R', amountDue: 1 },
+        activeInvoice: {
+          id: 9,
+          status: 'issued',
+          paymentReference: 'R',
+          amountDue: 1,
+          amountPaid: 0,
+        },
         bankDetails: {},
         payments: [],
       },
@@ -279,7 +350,13 @@ describe('plan gate details', () => {
     });
     workspaceMock.mockReturnValue({
       data: {
-        activeInvoice: { id: 9, status: 'issued', paymentReference: 'R', amountDue: 1 },
+        activeInvoice: {
+          id: 9,
+          status: 'issued',
+          paymentReference: 'R',
+          amountDue: 1,
+          amountPaid: 0,
+        },
         bankDetails: {},
         payments: [],
       },
@@ -306,7 +383,13 @@ describe('plan gate details', () => {
   it('goes back to step 1 for a void invoice and shows active for a paid one', () => {
     workspaceMock.mockReturnValue({
       data: {
-        activeInvoice: { id: 9, status: 'void', paymentReference: 'R', amountDue: 1 },
+        activeInvoice: {
+          id: 9,
+          status: 'void',
+          paymentReference: 'R',
+          amountDue: 1,
+          amountPaid: 0,
+        },
         bankDetails: {},
         payments: [],
       },
@@ -317,7 +400,13 @@ describe('plan gate details', () => {
     unmount();
     workspaceMock.mockReturnValue({
       data: {
-        activeInvoice: { id: 9, status: 'paid', paymentReference: 'R', amountDue: 1 },
+        activeInvoice: {
+          id: 9,
+          status: 'paid',
+          paymentReference: 'R',
+          amountDue: 1,
+          amountPaid: 0,
+        },
         bankDetails: {},
         payments: [],
       },
@@ -339,7 +428,13 @@ describe('existing payment reference when sales are paused or blocked', () => {
   const withInvoice = () =>
     workspaceMock.mockReturnValue({
       data: {
-        activeInvoice: { id: 9, status: 'issued', paymentReference: 'PLI-REF-9', amountDue: 99900 },
+        activeInvoice: {
+          id: 9,
+          status: 'issued',
+          paymentReference: 'PLI-REF-9',
+          amountDue: 99900,
+          amountPaid: 0,
+        },
         bankDetails: { bankName: 'Test Bank' },
         payments: [],
       },

@@ -37,6 +37,8 @@ import {
   requestAgencyCancellationAtPeriodEnd,
   restoreAgencySubscription,
   reviewManualPayment,
+  recordLaunchPaymentByReference,
+  submitPaidLaunchAccessPaymentNotice,
   startAgencyManualCheckout as startAgencyCheckoutRuntime,
   submitAgencyPaymentProof,
   submitPaidLaunchAccessPaymentProof,
@@ -607,7 +609,7 @@ describeWithDb('S4 paid Launch Access disposable runtime', () => {
   beforeAll(async () => {
     const fixtureDb = await getDb();
     if (!fixtureDb) throw new Error('Missing isolated test database');
-    legalFixture = await installSyntheticLegalRelease();
+    legalFixture = await installSyntheticLegalRelease({ reuseLocalBillingFixture: true });
     rememberEnvironment('NODE_ENV', 'production');
     rememberEnvironment('APP_ENV', 'production');
     rememberEnvironment(
@@ -1224,6 +1226,163 @@ describeWithDb('S4 paid Launch Access disposable runtime', () => {
     });
     expect(await loadContainmentSnapshot(agencyOwner)).toEqual(beforeRestore);
   }, 60_000);
+
+  it('agent EFT reconciliation rolls back receipts and serializes competing finance reviewers', async () => {
+    const db = await getDb();
+    if (!db) throw new Error('Missing isolated test database');
+    const user = { id: await insertUser({ label: 'eft-owner', role: 'agent' }), role: 'agent' };
+    const reviewers = [];
+    for (const label of ['eft-finance-a', 'eft-finance-b']) {
+      reviewers.push({ id: await insertUser({ label, role: 'super_admin' }), role: 'super_admin' });
+    }
+    const { invoice } = await requestPaidLaunchAccessInvoice({ user });
+    expect(invoice.amountDue).toBe(49900);
+    const noticeInput = {
+      user,
+      invoiceId: invoice.id,
+      requestId: randomUUID(),
+      payerName: 'Test owner',
+      paymentDate: '2026-11-08',
+    };
+    const notice = await submitPaidLaunchAccessPaymentNotice(noticeInput);
+    await expect(submitPaidLaunchAccessPaymentNotice(noticeInput)).resolves.toMatchObject({
+      paymentId: notice.paymentId,
+      idempotent: true,
+    });
+    await expect(
+      reviewManualPayment({
+        actorUser: reviewers[0],
+        paymentId: notice.paymentId,
+        decision: 'partial_payment',
+        verifiedAmount: 49900,
+        note: 'Synthetic full balance cannot be treated as partial',
+        bankPaymentReference: invoice.paymentReference,
+      }),
+    ).rejects.toThrow(/remaining balance/);
+
+    const input = {
+      actorUser: reviewers[0],
+      paymentReference: invoice.paymentReference,
+      amountReceivedMinor: 49900,
+      paidOn: '2026-11-09',
+    };
+    const readInvoice = async () =>
+      (await db.select().from(billingInvoices).where(eq(billingInvoices.id, invoice.id)))[0];
+    const payments = () =>
+      db.select().from(billingPayments).where(eq(billingPayments.invoiceId, invoice.id));
+    const events = () =>
+      db.select().from(billingAuditEvents).where(eq(billingAuditEvents.invoiceId, invoice.id));
+    const entitled = async () =>
+      isSubscriptionEntitled(
+        (await getPlanAccessProjectionForUserId(user.id))?.subscription?.status,
+      );
+    await expect(
+      recordLaunchPaymentByReference({ ...input, bankReference: 'WRONG' }),
+    ).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
+    const before = await readInvoice();
+    const originalPayments = await payments();
+    const originalEvents = await events();
+
+    // Fail after all real SQL writes but before MySQL commits the review.
+    const transaction = db.transaction.bind(db);
+    const failBeforeCommit: typeof reviewManualPayment = async reviewInput => {
+      const spy = vi.spyOn(db, 'transaction').mockImplementationOnce(callback =>
+        transaction(async tx => {
+          await callback(tx);
+          const receipts = await tx
+            .select()
+            .from(billingAuditEvents)
+            .where(
+              and(
+                eq(billingAuditEvents.invoiceId, invoice.id),
+                eq(billingAuditEvents.eventType, 'payment_recorded_by_finance'),
+              ),
+            );
+          expect(receipts).toHaveLength(1);
+          throw new Error('intentional EFT rollback');
+        }),
+      );
+      try {
+        return await reviewManualPayment(reviewInput);
+      } finally {
+        spy.mockRestore();
+      }
+    };
+    await expect(
+      recordLaunchPaymentByReference(input, { review: failBeforeCommit }),
+    ).rejects.toThrow('intentional EFT rollback');
+    expect(await readInvoice()).toEqual(before);
+    expect(await payments()).toEqual(originalPayments);
+    expect(await events()).toEqual(originalEvents);
+    expect(await entitled()).toBe(false);
+
+    const partial = await recordLaunchPaymentByReference({ ...input, amountReceivedMinor: 10000 });
+    expect(partial.paymentId).toBe(notice.paymentId);
+    expect(await readInvoice()).toMatchObject({ status: 'partially_paid', amountPaid: 10000 });
+    expect(await entitled()).toBe(false);
+
+    // Both operators prepare the same outstanding balance before either can settle.
+    let release!: () => void;
+    const ready = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    const prepared: number[] = [];
+    const race: typeof reviewManualPayment = async reviewInput => {
+      prepared.push(reviewInput.paymentId);
+      if (prepared.length === 2) release();
+      await ready;
+      return reviewManualPayment(reviewInput);
+    };
+    const results = await Promise.allSettled(
+      reviewers.map(actorUser =>
+        recordLaunchPaymentByReference(
+          { ...input, actorUser, amountReceivedMinor: 39900 },
+          { review: race },
+        ).catch(error => {
+          release();
+          throw error;
+        }),
+      ),
+    );
+    expect(prepared).toHaveLength(2);
+    expect(prepared[0]).toBe(prepared[1]);
+    expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+    expect(results.find(result => result.status === 'rejected')).toMatchObject({
+      reason: { code: 'CONFLICT' },
+    });
+    const winner = reviewers[results.findIndex(result => result.status === 'fulfilled')].id;
+    expect(await readInvoice()).toMatchObject({ status: 'paid', amountPaid: 49900 });
+    const rows = await payments();
+    expect(rows).toHaveLength(2);
+    expect(rows.find(row => row.id === prepared[0])).toMatchObject({
+      state: 'verified',
+      amount: 39900,
+      reviewedBy: winner,
+    });
+    const audit = await events();
+    const receipts = audit.filter(row => row.eventType === 'payment_recorded_by_finance');
+    expect(receipts).toHaveLength(2);
+    expect(receipts.find(row => row.paymentId === notice.paymentId)).toMatchObject({
+      actorUserId: reviewers[0].id,
+      afterData: { paidOn: input.paidOn, amountReceivedMinor: 10000 },
+    });
+    expect(receipts.find(row => row.paymentId === prepared[0])).toMatchObject({
+      actorUserId: winner,
+      afterData: { amountReceivedMinor: 39900 },
+    });
+    expect(
+      audit.filter(row => row.eventType === 'payment_approved_subscription_activated'),
+    ).toHaveLength(1);
+    expect(await entitled()).toBe(true);
+    const term = await loadSubscription('agent', user.id);
+    expect(
+      parseCanonicalCommercialTimestamp(term!.currentPeriodEnd)! -
+        parseCanonicalCommercialTimestamp(term!.currentPeriodStart)!,
+    ).toBe(90 * 86400000);
+    await expect(recordLaunchPaymentByReference(input)).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect(await events()).toEqual(audit);
+    expect(await loadSubscription('agent', user.id)).toEqual(term);
+  }, 30000);
 
   it('runs Agent and Agency request-proof-finance-activation-expiry with owner isolation', async () => {
     const agentId = await insertUser({ label: 's4-agent-primary', role: 'agent' });

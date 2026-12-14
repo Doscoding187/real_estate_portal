@@ -100,3 +100,110 @@ Ozow primary once approved), publish listings, and receive/manage enquiries.
 - Deferred P2/P3: invoice PDF, file-proof UI (notice-only today),
   browser-recovery media-token expiry, lead-email retry, historical
   router retirement, SEO depth.
+
+## 2026-12-14 — EFT review integrity (local candidate only)
+
+**Unmerged, no PR or deployment.** Branch `fix/agent-eft-20261214`, source
+`9f88e6f4` on fetched origin/main `b53f8e99`. Preserve R499 / 90 days
+and the existing finance gate. Prevent a payment review from leaving an
+agent with no balance to pay and no active term.
+
+- P1 reproduced in mocked service review. A partial decision could accept
+  the entire balance. Reject it before verification so finance can approve
+  the correct amount explicitly. Genuine short payments stay partial.
+- P1 reused non-notice payment references could change before failed review.
+  Write the explicit reference with verification under the existing lock.
+  An idempotent review result now signals conflict to the recording caller
+  without logging another receipt. Invalid calendar dates fail validation.
+- Verified 53 tests across recordLaunchPaymentByReference, locationBillboardBilling
+  and billing.provider-independent.contract on the updated base. Mocked
+  storage and simulated replay only. No live mail, settlement, SQL changes,
+  migration or seed. Database Authority status reported disposable-worktree,
+  application not-ready. Authority review was performed after initial edits.
+- Next prove two reviewers, partial then exact remainder, notice/reference
+  races, rollback and one entitlement against authorized isolated data.
+  The recording audit still follows the review transaction. Do not infer
+  exactly-once processing for separate deposits. No pricing decision needed.
+  D-007 and operator approvals still apply.
+- Static checks passed: pnpm run lint:tsnocheck-baseline, pnpm run lint:check
+  (warnings, initiated before origin advanced), final changed-file ESLint,
+  pnpm run type-check and git diff --check. Repeat full lint on a stable
+  candidate before push. No browser or database integration suite run.
+
+## 2026-12-14 — Payment to productive workspace, verification candidate
+
+Branch `fix/agent-eft-20261214`, origin/main 818f94b8 incorporated by
+9509e0b8. Local only, no push, PR, integration or deploy. This supersedes
+the earlier post-transaction receipt limitation. Database Authority consumer
+review, status, service check and identity plan preceded edits. Exact owned
+disposable target listify_wt_agent_eft_20261214_7e129db35edf on 3307,
+service available, application not ready. No provisioning or data change.
+
+- 032df1ed writes the by-reference recording audit inside locked settlement,
+  using the reviewer and confirmed date. Keeps preparation separate. Mocked
+  receipt failure propagates. Separate deposits still need reconciliation.
+- 2267677d corrects the shared package and dialog payment panel. A R100
+  credit leaves R399 payable even after reissue. Withhold transfer instructions
+  on inconsistent amounts. Ten new client cases failed before correction.
+- Candidate 2267677d passed pnpm run lint:tsnocheck-baseline, pnpm run
+  type-check, pnpm run lint:check (warnings), git diff --check origin/main HEAD.
+  Sequential rerun after interrupted checks. Vitest client PlanGateDialog and
+  AgentPackageSelection 57 passed. Server recordLaunchPaymentByReference,
+  locationBillboardBilling, billing.provider-independent.contract and S4
+  55 passed, 22 DB cases skipped. Chromium isolated sample panel at 390 and
+  1280 px showed the balance or blocked state without horizontal overflow.
+  No complete browser journey, real bank or provider verification.
+- Pending Edward via Chief of Staff: worktree creation, both local identity
+  phases and grants, reviewed fresh migrations through 0218, synthetic legal,
+  account and billing fixtures with scoped cleanup. No shared target.
+  After authority verification run pnpm test:authority -- --config
+  vitest.server.config.ts server/__tests__/commercial-launch-access-s4.integration.test.ts
+  -t "agent EFT reconciliation" and require execution, not skip. Prove late
+  rollback, one receipt per deposit, winning reviewer and a single 90-day
+  term under competing approvals. Founder payment UI review before push.
+  Recheck integrated B04 after clearance. D-007 still blocks live release.
+
+## 2026-12-14 — Isolated MySQL verification passed
+
+Supersedes the pending database approval and S4 skip above. Local branch
+`fix/agent-eft-20261214`, candidate `4dfaf95e` includes origin/main
+`818f94b8`. No push, PR, merge or deployment. Founder acceptance of the
+payment UI is still needed before push. Production remains blocked by D-007.
+
+Edward authorized the exact local worktree target above on port 3307.
+Target fingerprint prefix 90000ee8cb0df036. Verified identity digest
+`99b557b14fec34f34b97c8cf827408bf37a43181e83c5a9013d3c6ea6fd5fe6c`
+before both phases. Fresh plan and applied digest
+`b2289fb439ce5650b8efd890a90b767d9b87ff0028dd24096973690b1e989510`.
+All 219 ordered names and checksums matched through 0218. Congruency
+reported zero differences. Scoped runtime grants and billing foundation
+verified. No geography or general scenario seed. No disposal.
+
+The first run passed the money assertions but failed teardown on denied
+DELETE of user_legal_acceptances. S4 now opts into verified synthetic
+release reuse on disposable worktrees only. A different active release
+fails closed. CI cleanup is unchanged. Test billing and account cleanup
+passed. The synthetic release, pointer and immutable acceptance history
+remain on this database. No grant expansion or production contact.
+
+Two successful 14-case runs on the final source, one repeated at committed
+HEAD. Nine unrelated S4 tests excluded by name. A forced exception after SQL
+writes and before commit rolled back the receipt, payment, invoice and
+entitlement change. R100 remained unentitled. Two operators prepared the
+same R399 remainder and one won. R499 settled, one attributed receipt per
+deposit, one 90-day activation, no replay extension. Covered notice retry,
+wrong reference, foreign ownership, correction, excess and notifications.
+This does not establish live bank settlement, email delivery or a race
+between first notice arrival and manual entry.
+
+Reproduce on the authorized target only:
+
+```sh
+pnpm test:authority -- --config vitest.server.config.ts server/__tests__/commercial-launch-access-s4.integration.test.ts -t "agent EFT reconciliation|accepts a no-attachment agent notice|keeps new access inactive|accepts a second EFT|rejects foreign-owner|returns a rejected Launch|keeps an unreconciled|notifies an agent"
+```
+
+Final checks passed on 4dfaf95e. pnpm run lint:tsnocheck-baseline, pnpm run
+lint:check (0 errors, 18235 warnings), pnpm run type-check, git diff --check
+origin/main HEAD, 57 focused client and 54 server unit/contract tests. No
+full CI or B04 rerun. After founder approval, push for review and CI, then
+follow the newly activated agent through first publication and enquiry.
