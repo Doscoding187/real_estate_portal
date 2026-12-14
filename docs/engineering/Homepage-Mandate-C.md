@@ -1,6 +1,6 @@
 # Homepage Product Experience — Mandate C (living report)
 
-_Last updated: 2026-12-13 · Status: **founder-approved candidate integrating to main via PR (following Founder Preview Approval rule); canonical preview refresh pending merge**_
+_Last updated: 2026-12-14 · Status: **MERGED to main (#823, `b53f8e99`); canonical preview verified on integrated main. Not deployed to production (D-007).**_
 
 This file is the authoritative engineering record for Mandate C of Principal
 Architect Assignment 01 (`docs/engineering/Homepage-Search-and-Discovery.md`
@@ -8,6 +8,20 @@ in the assessment worktree; Mandate C scope at its §C). It is synchronized to
 the founder's Obsidian vault
 (`03 - Build and Technical/Engineering Reports/Homepage-Mandate-C.md`) by
 `scripts/sync-engineering-report.sh`.
+
+## Merge and release state (2026-12-14)
+
+- **Merged:** PR #823, merge commit `b53f8e99`, verified head `e5934cc8`,
+  through the normal PR workflow after explicit founder approval of the local
+  preview candidate (a direct push to main was declined by the branch
+  ruleset; the PR path is the enforced route). All required checks green on
+  the verified head.
+- **Canonical preview refresh:** preview worktree fast-forwarded to
+  `b53f8e99`; `localhost:3009` serves the Mandate C homepage (new hero copy
+  and insights section confirmed in-browser) and `/api/readiness` reports
+  `applicationReady: true` on the unchanged fingerprint `36415e92…`.
+  No migrations, grants, fixtures or data were changed. Production untouched
+  (D-007 still applies).
 
 ## Objective
 
