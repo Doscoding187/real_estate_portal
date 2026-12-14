@@ -145,6 +145,38 @@ export function AgentAccessPanel({
   const step = getAccessStep(invoice.status, Boolean(rejectionMessage));
   if (step === 1) return null;
 
+  // Corrections can reissue an invoice without reversing earlier credits.
+  const { amountDue, amountPaid } = invoice;
+  const balance = amountDue - amountPaid;
+  if (
+    step === 2 &&
+    (!Number.isSafeInteger(amountDue) ||
+      !Number.isSafeInteger(amountPaid) ||
+      amountPaid < 0 ||
+      balance <= 0 ||
+      (invoice.status === 'partially_paid' && amountPaid === 0))
+  ) {
+    return (
+      <div role="alert" className="space-y-3 rounded-lg bg-amber-50 p-4 text-sm text-amber-950">
+        <h3 tabIndex={-1} data-step-heading className="font-semibold">
+          We can’t confirm your balance
+        </h3>
+        <p>
+          Do not pay again. Refresh this page or contact{' '}
+          <a className="underline" href={`mailto:${SUPPORT_EMAIL}`}>
+            {SUPPORT_EMAIL}
+          </a>{' '}
+          with reference {invoice.paymentReference}.
+        </p>
+        {onBack ? (
+          <Button type="button" variant="outline" onClick={onBack}>
+            Back
+          </Button>
+        ) : null}
+      </div>
+    );
+  }
+
   const sheet = layout === 'sheet';
   const actions =
     step === 2 ? (
@@ -186,8 +218,11 @@ export function AgentAccessPanel({
               Make payment
             </h3>
             <p className="text-sm text-slate-600">
-              Pay from your banking app. Your access starts when we confirm your payment, normally
-              within 1 business day (Monday to Friday).
+              {amountPaid > 0
+                ? `${formatAccessAmount(amountPaid)} already credited. Pay only the remaining balance.`
+                : 'Pay from your banking app.'}{' '}
+              Your access starts when we confirm your payment, normally within 1 business day
+              (Monday to Friday).
             </p>
             <div className="rounded-lg border-2 border-slate-900 bg-white p-4 text-center">
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -218,7 +253,10 @@ export function AgentAccessPanel({
               </p>
             </div>
             <div className="grid gap-2 sm:grid-cols-2">
-              <CopyRow label="Amount" value={formatAccessAmount(invoice.amountDue)} />
+              <CopyRow
+                label={amountPaid > 0 ? 'Balance due' : 'Amount'}
+                value={formatAccessAmount(balance)}
+              />
               <CopyRow label="Bank name" value={bankDetails?.bankName} />
               <CopyRow label="Account holder" value={bankDetails?.accountName} />
               <CopyRow label="Account number" value={bankDetails?.accountNumber} />

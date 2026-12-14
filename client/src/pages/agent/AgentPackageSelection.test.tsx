@@ -98,6 +98,7 @@ const invoice = {
   invoiceNumber: 'PLI-AGENT-77',
   paymentReference: 'PLAG77-TEST',
   amountDue: 49900,
+  amountPaid: 0,
   status: 'issued',
   commercialTermKind: 'paid_launch_access',
 };
