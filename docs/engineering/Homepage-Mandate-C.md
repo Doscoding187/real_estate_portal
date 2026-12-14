@@ -217,3 +217,11 @@ verification and the normal PR workflow.
   width below; double-card framing and left-column void removed). List cards
   pin CTAs to a common baseline with de-emphasized "today" copy. Verified at
   desktop/mobile with tab-switch interaction; zero console/network errors.
+
+- **Footer optimization (founder direction):** ModernFooter rebuilt within
+  the same verified destination boundary — brand logo + stacked support
+  contacts, Marketplace/Discover split columns, professionals, areas as a
+  chip strip (all genuine guide/search links preserved), dynamic copyright
+  year and a Back-to-top control. Footer height: desktop 843px → 675px,
+  mobile 1,789px → 1,269px. The other public `Footer` component (non-home
+  layouts) was left unchanged and remains a consistency follow-up.
