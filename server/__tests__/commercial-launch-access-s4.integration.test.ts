@@ -609,7 +609,7 @@ describeWithDb('S4 paid Launch Access disposable runtime', () => {
   beforeAll(async () => {
     const fixtureDb = await getDb();
     if (!fixtureDb) throw new Error('Missing isolated test database');
-    legalFixture = await installSyntheticLegalRelease();
+    legalFixture = await installSyntheticLegalRelease({ reuseLocalBillingFixture: true });
     rememberEnvironment('NODE_ENV', 'production');
     rememberEnvironment('APP_ENV', 'production');
     rememberEnvironment(
@@ -1237,13 +1237,29 @@ describeWithDb('S4 paid Launch Access disposable runtime', () => {
     }
     const { invoice } = await requestPaidLaunchAccessInvoice({ user });
     expect(invoice.amountDue).toBe(49900);
-    const notice = await submitPaidLaunchAccessPaymentNotice({
+    const noticeInput = {
       user,
       invoiceId: invoice.id,
       requestId: randomUUID(),
       payerName: 'Test owner',
       paymentDate: '2026-11-08',
+    };
+    const notice = await submitPaidLaunchAccessPaymentNotice(noticeInput);
+    await expect(submitPaidLaunchAccessPaymentNotice(noticeInput)).resolves.toMatchObject({
+      paymentId: notice.paymentId,
+      idempotent: true,
     });
+    await expect(
+      reviewManualPayment({
+        actorUser: reviewers[0],
+        paymentId: notice.paymentId,
+        decision: 'partial_payment',
+        verifiedAmount: 49900,
+        note: 'Synthetic full balance cannot be treated as partial',
+        bankPaymentReference: invoice.paymentReference,
+      }),
+    ).rejects.toThrow(/remaining balance/);
+
     const input = {
       actorUser: reviewers[0],
       paymentReference: invoice.paymentReference,
