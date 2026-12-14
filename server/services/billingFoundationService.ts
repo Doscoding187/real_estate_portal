@@ -3215,6 +3215,8 @@ export async function reviewManualPayment(input: {
   note?: string;
   verifiedAmount?: number;
   bankPaymentReference?: string;
+  // Only the explicit bank evidence from finance, never the invoice fallback.
+  financeBankReference?: string;
   overpaymentReconciled?: boolean;
 }) {
   // Launch Access must be released, or the location billboard product must be
@@ -3610,6 +3612,18 @@ export async function reviewManualPayment(input: {
       });
     }
     const priorVerifiedAmount = await getLatestInvoicePaymentTotal(tx, invoice.id);
+    // A partial decision deliberately cannot activate access. Accepting the
+    // entire balance here would leave no payable amount for a later approval.
+    if (
+      input.decision === 'partial_payment' &&
+      priorVerifiedAmount + verifiedAmount >= invoice.amountDue
+    ) {
+      throw new TRPCError({
+        code: 'PRECONDITION_FAILED',
+        message:
+          'Partial payments must be below the remaining balance. Refresh and review the payment for approval.',
+      });
+    }
     if (isPaymentNotice && priorVerifiedAmount + verifiedAmount > invoice.amountDue) {
       throw new TRPCError({
         code: 'PRECONDITION_FAILED',
@@ -3628,12 +3642,16 @@ export async function reviewManualPayment(input: {
       });
     }
 
+    // Commit evidence and verification together under the payment lock.
+    const matchedReference = isPaymentNotice
+      ? input.bankPaymentReference?.trim()
+      : input.financeBankReference?.trim();
     await tx
       .update(billingPayments)
       .set({
         state: 'verified',
         amount: verifiedAmount,
-        ...(isPaymentNotice ? { bankReference: input.bankPaymentReference?.trim() || null } : {}),
+        ...(matchedReference ? { bankReference: matchedReference } : {}),
         reviewedBy: input.actorUser.id,
         reviewedAt,
         reviewNote: input.note || null,
@@ -3943,7 +3961,11 @@ export async function recordLaunchPaymentByReference(
       message: 'Amount received must be a positive integer minor-unit value.',
     });
   }
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.paidOn) || Number.isNaN(Date.parse(input.paidOn))) {
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(input.paidOn) ||
+    Number.isNaN(Date.parse(input.paidOn)) ||
+    new Date(input.paidOn).toISOString().slice(0, 10) !== input.paidOn
+  ) {
     throw new TRPCError({ code: 'BAD_REQUEST', message: 'Paid-on date must be YYYY-MM-DD.' });
   }
   const reference = input.paymentReference.trim();
@@ -3990,18 +4012,6 @@ export async function recordLaunchPaymentByReference(
     let paymentId: number;
     if (reusable) {
       paymentId = reusable.id;
-      const suppliedBankReference = input.bankReference?.trim();
-      // A customer payment notice keeps its own bank-reference rule in review;
-      // for every other row, persist the reference finance matched to the bank.
-      if (
-        suppliedBankReference &&
-        parseJsonRecord(reusable.metadata).submission_kind !== 'payment_notice'
-      ) {
-        await tx
-          .update(billingPayments)
-          .set({ bankReference: suppliedBankReference })
-          .where(eq(billingPayments.id, reusable.id));
-      }
     } else {
       const ownerName = await resolveInvoiceOwnerDisplay(tx, invoice.ownerType, invoice.ownerId);
       const [insert] = await tx
@@ -4054,6 +4064,7 @@ export async function recordLaunchPaymentByReference(
       note: `Recorded by finance ${actorLabel} by reference; received ${input.paidOn}.`,
       verifiedAmount: input.amountReceivedMinor,
       bankPaymentReference: input.bankReference?.trim() || prepared.bankPaymentReference,
+      financeBankReference: input.bankReference?.trim(),
     });
   } catch (error) {
     if (prepared.created) {
@@ -4074,6 +4085,14 @@ export async function recordLaunchPaymentByReference(
       }
     }
     throw error;
+  }
+  // Another reviewer settled the same row between preparation and review.
+  // Their receipt is authoritative. Never audit this request as a new deposit.
+  if (result.idempotent) {
+    throw new TRPCError({
+      code: 'CONFLICT',
+      message: 'Payment already verified. Refresh the invoice before recording any further funds.',
+    });
   }
   const invoice = prepared.invoice;
   await logBillingEvent(db, {

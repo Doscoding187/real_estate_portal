@@ -5,6 +5,7 @@ vi.mock('../../db', () => ({ getDb: mockGetDb }));
 
 import { MySqlDialect } from 'drizzle-orm/mysql-core';
 import {
+  reviewManualPayment,
   lookupLaunchInvoiceByReference,
   recordLaunchPaymentByReference,
 } from '../billingFoundationService';
@@ -27,6 +28,9 @@ function fakeDb(fixture: Fixture) {
   const deletes: Array<{ table: string; params: unknown[]; sql: string }> = [];
   const updates: Array<{ table: string; values: any; params: unknown[] }> = [];
   const rowsFor = (name: string, joined: boolean) => {
+    if (joined && name === 'billing_payments' && fixture.invoice) {
+      return [{ ...fixture.invoice, payment: fixture.payments?.[0], invoice: fixture.invoice }];
+    }
     if (joined) return [];
     if (name === 'billing_invoices') return fixture.invoice ? [fixture.invoice] : [];
     if (name === 'billing_payments') return fixture.payments ?? [];
@@ -267,7 +271,7 @@ describe('billing.recordLaunchPaymentByReference', () => {
     expect(deletes).toEqual([]);
   });
 
-  it('persists a supplied bank reference on a reused non-notice row', async () => {
+  it('delegates a supplied reference to locked review without a preliminary write', async () => {
     const { db, updates } = fakeDb({
       invoice: issuedInvoice,
       payments: [{ id: 41, invoiceId: 5, state: 'under_review', amount: 49900, metadata: {} }],
@@ -278,10 +282,50 @@ describe('billing.recordLaunchPaymentByReference', () => {
       { ...input, bankReference: ' BANK-9 ' },
       { review: review as any },
     );
-    expect(updates).toHaveLength(1);
-    expect(updates[0].table).toBe('billing_payments');
-    expect(updates[0].values).toEqual({ bankReference: 'BANK-9' });
-    expect(updates[0].params).toEqual([41]);
+    expect(updates).toEqual([]);
+    expect(review).toHaveBeenCalledWith(expect.objectContaining({ financeBankReference: 'BANK-9' }));
+  });
+
+  it('preserves existing evidence when review refuses the new reference', async () => {
+    const { db, updates, inserts, deletes } = fakeDb({
+      invoice: issuedInvoice,
+      payments: [{ id: 41, invoiceId: 5, state: 'under_review', bankReference: 'ORIGINAL' }],
+    });
+    mockGetDb.mockResolvedValue(db);
+    const review = vi.fn(async () => {
+      throw new Error('refused');
+    });
+    await expect(
+      recordLaunchPaymentByReference({ ...input, bankReference: 'NEW' }, { review }),
+    ).rejects.toThrow('refused');
+    expect([...updates, ...inserts, ...deletes]).toEqual([]);
+  });
+
+  it('does not attribute a second receipt to a concurrent reviewer', async () => {
+    const { db, inserts } = fakeDb({
+      invoice: issuedInvoice,
+      payments: [{ id: 41, invoiceId: 5, state: 'under_review' }],
+    });
+    mockGetDb.mockResolvedValue(db);
+    const review = vi.fn(async () => ({
+      ...approveOk,
+      idempotent: true,
+      activationOccurred: false,
+    }));
+    await expect(
+      recordLaunchPaymentByReference(input, { review: review as typeof reviewManualPayment }),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect(inserts).toEqual([]);
+  });
+
+  it.each(['2026-02-29', '2026-04-31'])('refuses impossible settlement date %s', async paidOn => {
+    const { db, inserts } = fakeDb({ invoice: issuedInvoice });
+    mockGetDb.mockResolvedValue(db);
+    const review = vi.fn(async () => approveOk);
+    await expect(
+      recordLaunchPaymentByReference({ ...input, paidOn }, { review: review as typeof reviewManualPayment }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    expect(inserts).toEqual([]);
   });
 
   it('leaves a reused customer payment notice untouched (review keeps its own rule)', async () => {
@@ -304,5 +348,49 @@ describe('billing.recordLaunchPaymentByReference', () => {
       { review: review as any },
     );
     expect(updates).toEqual([]);
+  });
+});
+
+describe('agent EFT review under the owner lock', () => {
+  function pendingPayment() {
+    const fixture = fakeDb({
+      invoice: issuedInvoice,
+      payments: [{ id: 41, invoiceId: 5, state: 'under_review', amount: 49900, metadata: {} }],
+    });
+    mockGetDb.mockResolvedValue(fixture.db);
+    return fixture;
+  }
+
+  const partial = {
+    actorUser: finance,
+    paymentId: 41,
+    decision: 'partial_payment' as const,
+    financeBankReference: ' BANK-9 ',
+  };
+
+  it('refuses to strand a fully funded invoice in partially_paid', async () => {
+    const { updates } = pendingPayment();
+    await expect(reviewManualPayment({ ...partial, verifiedAmount: 49900 })).rejects.toThrow(
+      /remaining balance/,
+    );
+    expect(updates).toEqual([]);
+  });
+
+  it('writes matched evidence and verification in the same update for a short payment', async () => {
+    const { updates } = pendingPayment();
+    await expect(reviewManualPayment({ ...partial, verifiedAmount: 10000 })).resolves.toMatchObject(
+      { invoiceStatus: 'partially_paid', activationOccurred: false },
+    );
+    expect(updates.filter(row => row.table === 'billing_payments')).toEqual([
+      {
+        table: 'billing_payments',
+        values: expect.objectContaining({
+          state: 'verified',
+          bankReference: 'BANK-9',
+          amount: 10000,
+        }),
+        params: [41],
+      },
+    ]);
   });
 });
