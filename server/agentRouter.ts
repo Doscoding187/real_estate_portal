@@ -241,6 +241,12 @@ async function requireAgentCustodiedLead(
   return { workspace, lead };
 }
 
+// The activity holds the full note. The next-action field is VARCHAR(255).
+function followUpSummary(note: string) {
+  const characters = Array.from(note);
+  return characters.length <= 255 ? note : characters.slice(0, 254).join('') + '…';
+}
+
 function rejectGenericCommercialPropertyWorkflow(propertyType: unknown): void {
   if (!isCommercialMarketingPropertyType(propertyType)) return;
   throw new TRPCError({
@@ -384,6 +390,7 @@ type RawAgentShowingRow = {
   leadId?: number | string | null;
   agentId?: number | string | null;
   scheduledAt?: string | Date | null;
+  visitorName?: string | null;
   status?: string | null;
   notes?: string | null;
   feedback?: string | null;
@@ -462,7 +469,8 @@ function normalizeAgentShowingRow(row: RawAgentShowingRow): AgentShowingRecord {
     createdAt: row.createdAt ?? null,
     updatedAt: row.updatedAt ?? null,
     property: null,
-    client: null,
+    // Linked clients are resolved only through the current agent's CRM custody.
+    client: row.leadId == null && row.visitorName ? { name: row.visitorName } : null,
   };
 }
 
@@ -476,8 +484,8 @@ async function countAgentShowingsInRange(params: {
     SELECT COUNT(*) AS count_value
     FROM showings
     WHERE agentId = ${params.agentId}
-      AND scheduledAt >= ${params.startIso}
-      AND scheduledAt <= ${params.endIso}
+      AND scheduledAt >= ${toDbTimestampRequired(new Date(params.startIso))}
+      AND scheduledAt < ${toDbTimestampRequired(new Date(params.endIso))}
   `);
 
   return readCountValue(result);
@@ -491,10 +499,10 @@ async function listAgentShowings(params: {
   status?: 'all' | AgentShowingStatus;
 }): Promise<AgentShowingRecord[]> {
   const startCondition = params.startDate
-    ? sql` AND scheduledAt >= ${new Date(params.startDate).toISOString()}`
+    ? sql` AND scheduledAt >= ${toDbTimestampRequired(new Date(params.startDate))}`
     : sql``;
   const endCondition = params.endDate
-    ? sql` AND scheduledAt <= ${new Date(params.endDate).toISOString()}`
+    ? sql` AND scheduledAt <= ${toDbTimestampRequired(new Date(params.endDate))}`
     : sql``;
   const statusValue =
     params.status && params.status !== 'all'
@@ -509,6 +517,7 @@ async function listAgentShowings(params: {
       propertyId,
       leadId,
       agentId,
+      visitorName,
       scheduledAt,
       status,
       notes,
@@ -1072,6 +1081,7 @@ export const agentRouter = router({
         };
         notes: string | null;
         nextFollowUp: string | Date | null;
+        nextAction: string | null;
         createdAt: string | Date;
         property: {
           id: number;
@@ -1151,6 +1161,7 @@ export const agentRouter = router({
           },
           notes: lead.notes,
           nextFollowUp: lead.nextFollowUp,
+          nextAction: lead.nextAction,
           createdAt: lead.createdAt || new Date(),
           property: property
             ? {
@@ -1839,7 +1850,9 @@ export const agentRouter = router({
           .update(leads)
           .set({
             nextFollowUp,
-            nextAction: input.note?.trim() || lead.nextAction || 'Follow up with buyer',
+            nextAction: input.note
+              ? followUpSummary(input.note)
+              : (lead.nextFollowUp && lead.nextAction) || 'Follow up with client',
             updatedAt: now,
           })
           .where(
@@ -1886,6 +1899,7 @@ export const agentRouter = router({
     .input(
       z.object({
         leadId: z.number().int().positive(),
+        expectedNextFollowUp: z.string().datetime(),
         note: z.string().trim().min(1).max(1000),
       }),
     )
@@ -1901,18 +1915,22 @@ export const agentRouter = router({
         });
       }
 
+      // Compare inside the write. A stale CRM tab must not clear a rescheduled
+      // callback or append another completion to its history.
+      const expected = toDbTimestampRequired(new Date(input.expectedNextFollowUp));
       const now = nowAsDbTimestamp();
       await db.transaction(async tx => {
         const result = await tx
           .update(leads)
           .set({
             nextFollowUp: null,
-            nextAction: input.note,
+            nextAction: followUpSummary(input.note),
             updatedAt: now,
           })
           .where(
             and(
               eq(leads.id, lead.id),
+              eq(leads.nextFollowUp, expected),
               ...buildAgentLeadCustodyConditions(workspace),
               notInArray(leads.status, TERMINAL_FOLLOW_UP_STATUSES as any),
             ),
@@ -1921,7 +1939,10 @@ export const agentRouter = router({
           (result as any)?.affectedRows ?? (result as any)?.[0]?.affectedRows ?? 0,
         );
         if (affectedRows === 0) {
-          throw new TRPCError({ code: 'NOT_FOUND', message: 'Lead is no longer available' });
+          throw new TRPCError({
+            code: 'CONFLICT',
+            message: 'This follow-up has changed or is no longer available. Reopen the lead to check its latest details.',
+          });
         }
 
         await tx.insert(leadActivities).values({
@@ -2000,7 +2021,8 @@ export const agentRouter = router({
         await tx
           .update(leads)
           .set({
-            nextFollowUp,
+            // An unrelated contact log must not restore a completed callback.
+            ...(input.nextFollowUp === undefined ? {} : { nextFollowUp }),
             nextAction: input.nextAction,
             ...(connected
               ? {

@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useSearch } from 'wouter';
 import { AgentAppShell } from '@/components/agent/AgentAppShell';
 import { agentPageStyles } from '@/components/agent/agentPageStyles';
+import { WorkspaceHeader, WorkspaceRetry } from '@/components/agent/WorkspaceHeader';
+import { panel } from '@/components/agent/today/styles';
 import { LeadPipeline } from '@/components/agent/LeadPipeline';
 import { AgentFeatureLockedState } from '@/components/agent/AgentFeatureLockedState';
 import { AgentJourneyStatusErrorState } from '@/components/agent/AgentJourneyStatusErrorState';
@@ -22,10 +24,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   ArrowRight,
   BarChart3,
-  Bell,
   CalendarDays,
   MessageSquare,
-  TrendingUp,
+  ListChecks,
   Users,
 } from 'lucide-react';
 
@@ -55,6 +56,7 @@ type LeadPipelineItem = {
     city: string;
     price: number;
   } | null;
+  land?: { title: string } | null;
   commercial?: {
     listingTitle: string;
     assetName: string;
@@ -266,17 +268,25 @@ export default function AgentLeads() {
   const newEnquiriesPaused = leadsEnabled && !status?.entitlements?.canReceiveLeads;
   const journeyAction = getAgentJourneyAction(status, { agentLaunchAccessAvailable });
 
-  const { data: responseSummary, isLoading: responseSummaryLoading } =
-    trpc.agent.getLeadResponseSummary.useQuery(undefined, {
-      enabled: leadsEnabled,
-      refetchOnWindowFocus: false,
-    });
+  const {
+    data: responseSummary,
+    isLoading: responseSummaryLoading,
+    error: responseError,
+    refetch: reloadSummary,
+  } = trpc.agent.getLeadResponseSummary.useQuery(undefined, {
+    enabled: leadsEnabled,
+    refetchOnWindowFocus: false,
+  });
   const { data: stats } = trpc.agent.getDashboardStats.useQuery(undefined, {
     enabled: leadsEnabled,
     retry: false,
   });
 
-  const { data: pipelineData } = trpc.agent.getLeadsPipeline.useQuery(
+  const {
+    data: pipelineData,
+    error: pipelineError,
+    refetch: reloadPipeline,
+  } = trpc.agent.getLeadsPipeline.useQuery(
     {
       filters: {
         propertyId,
@@ -288,7 +298,11 @@ export default function AgentLeads() {
     },
   );
 
-  const { data: notificationsData = [] } = trpc.agent.getNotifications.useQuery(
+  const {
+    data: notificationsData = [],
+    error: activityError,
+    refetch: reloadActivity,
+  } = trpc.agent.getNotifications.useQuery(
     {
       limit: 8,
       unreadOnly: false,
@@ -332,7 +346,7 @@ export default function AgentLeads() {
     lead => !['converted', 'closed', 'lost'].includes(lead.status),
   ).length;
   const propertyLinkedCount = allLeads.filter(lead =>
-    Boolean(lead.property || lead.commercial),
+    Boolean(lead.property || lead.commercial || lead.land),
   ).length;
   const sourceRollup = useMemo(() => {
     const counts = new Map<string, number>();
@@ -405,97 +419,50 @@ export default function AgentLeads() {
                 </CardContent>
               </Card>
             ) : null}
-            <div className={agentPageStyles.header}>
-              <div className={agentPageStyles.headingBlock}>
-                <h1 className={agentPageStyles.title}>Leads & CRM</h1>
-                <p className={agentPageStyles.subtitle}>
-                  {propertyId
-                    ? `Managing real enquiries linked to property #${propertyId}`
-                    : 'Live pipeline, source mix, and CRM activity for your agent account.'}
-                </p>
-              </div>
-              <div className="flex gap-3">
-                <Button
-                  variant="outline"
-                  className={agentPageStyles.ghostButton}
-                  onClick={() => setLocation('/agent/productivity')}
-                >
-                  <CalendarDays className="mr-2 h-4 w-4" />
-                  Open calendar
+            <WorkspaceHeader
+              title="Leads &amp; CRM"
+              description={
+                propertyId
+                  ? 'Showing conversations for property #' + propertyId
+                  : 'Open an enquiry, record a conversation or plan your next step.'
+              }
+            >
+              {propertyId && (
+                <Button variant="outline" onClick={() => setLocation('/agent/leads')}>
+                  All leads
                 </Button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-4">
-              <Card className={agentPageStyles.statCard}>
-                <CardContent className="p-6">
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <p className={agentPageStyles.statLabel}>Active Leads</p>
-                      <p className={agentPageStyles.statValue}>{activeLeadCount}</p>
-                      <p className={cn(agentPageStyles.statSub, 'text-blue-600')}>
-                        {pipeline.new.length} new and {pipeline.offer.length} in offer stage
-                      </p>
-                    </div>
-                    <div className="rounded-xl bg-blue-50 p-3">
-                      <Users className="h-6 w-6 text-blue-600" />
-                    </div>
+              )}
+              <Button
+                variant="outline"
+                onClick={() => setLocation('/agent/productivity?tab=calendar')}
+              >
+                <CalendarDays size={16} />
+                Calendar
+              </Button>
+              <Button onClick={() => setLocation('/agent/productivity?tab=tasks')}>
+                <ListChecks size={16} />
+                Follow-ups
+              </Button>
+            </WorkspaceHeader>
+            {pipelineError ? (
+              <WorkspaceRetry label="lead totals" retry={() => void reloadPipeline()} />
+            ) : (
+              <dl className={cn(panel, 'grid grid-cols-2 gap-y-4 py-4 sm:grid-cols-4')}>
+                {[
+                  { label: 'Active Leads', count: pipelineData && activeLeadCount },
+                  { label: 'New enquiries', count: pipelineData?.new.length },
+                  { label: 'Property linked', count: pipelineData && propertyLinkedCount },
+                  { label: 'New this week · all', count: stats?.newLeadsThisWeek },
+                ].map(({ label, count }) => (
+                  <div key={label} className="px-4 even:border-l sm:border-l sm:first:border-0">
+                    <dt className="text-xs font-medium text-slate-600">{label}</dt>
+                    <dd className="mt-1 text-2xl font-semibold tracking-tight text-slate-950">
+                      {count ?? '—'}
+                    </dd>
                   </div>
-                </CardContent>
-              </Card>
-
-              <Card className={agentPageStyles.statCard}>
-                <CardContent className="p-6">
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <p className={agentPageStyles.statLabel}>New This Week</p>
-                      <p className={agentPageStyles.statValue}>{stats?.newLeadsThisWeek || 0}</p>
-                      <p className={cn(agentPageStyles.statSub, 'text-violet-600')}>
-                        Fresh enquiries routed into your live pipeline
-                      </p>
-                    </div>
-                    <div className="rounded-xl bg-violet-50 p-3">
-                      <TrendingUp className="h-6 w-6 text-violet-600" />
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card className={agentPageStyles.statCard}>
-                <CardContent className="p-6">
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <p className={agentPageStyles.statLabel}>Property Linked</p>
-                      <p className={agentPageStyles.statValue}>{propertyLinkedCount}</p>
-                      <p className={cn(agentPageStyles.statSub, 'text-emerald-600')}>
-                        Leads already tied to a listing or property record
-                      </p>
-                    </div>
-                    <div className="rounded-xl bg-emerald-50 p-3">
-                      <BarChart3 className="h-6 w-6 text-emerald-600" />
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card className={agentPageStyles.statCard}>
-                <CardContent className="p-6">
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <p className={agentPageStyles.statLabel}>CRM Activity</p>
-                      <p className={agentPageStyles.statValue}>{recentActivity.length}</p>
-                      <p className={cn(agentPageStyles.statSub, 'text-amber-600')}>
-                        Recent alerts from lead, offer, and showing updates
-                      </p>
-                    </div>
-                    <div className="rounded-xl bg-amber-50 p-3">
-                      <Bell className="h-6 w-6 text-amber-600" />
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-
+                ))}
+              </dl>
+            )}
             <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
               <TabsList
                 className={cn(agentPageStyles.tabsList, 'grid w-full max-w-3xl grid-cols-3')}
@@ -568,7 +535,11 @@ export default function AgentLeads() {
                     <CardTitle>Response discipline</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-4">
-                    {responseSummaryLoading ? null : (
+                    {responseError ? (
+                      <WorkspaceRetry label="response summary" retry={() => void reloadSummary()} />
+                    ) : responseSummaryLoading ? (
+                      <p>Loading response times…</p>
+                    ) : (
                       <LeadResponseSummaryPanel summary={responseSummary} />
                     )}
                   </CardContent>
@@ -619,7 +590,9 @@ export default function AgentLeads() {
                     <CardTitle>Recent CRM activity</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-4">
-                    {recentActivity.length > 0 ? (
+                    {activityError ? (
+                      <WorkspaceRetry label="recent activity" retry={() => void reloadActivity()} />
+                    ) : recentActivity.length > 0 ? (
                       recentActivity.map(item => (
                         <div
                           key={item.id}

@@ -5,6 +5,11 @@ const { mockEntitlements, mockGetDb } = vi.hoisted(() => ({
   mockGetDb: vi.fn(),
 }));
 
+vi.mock('../_core/auditLog', () => ({ logAudit: vi.fn() }));
+vi.mock('../services/agentOsEventService', () => ({ recordAgentOsEvent: vi.fn() }));
+vi.mock('../services/agencyMembershipService', () => ({
+  resolveCurrentAgencyMembershipForAgent: vi.fn().mockResolvedValue(null),
+}));
 vi.mock('../db', () => ({ getDb: mockGetDb }));
 vi.mock('../services/agentEntitlementService', () => ({
   getAgentEntitlementsForUserId: mockEntitlements,
@@ -101,7 +106,7 @@ describe('agent lead and showing procedures are gated server-side (D2)', () => {
     getMyLeads: {},
     getMyFollowUps: {},
     setLeadFollowUp: { leadId: 1, nextFollowUp: '2026-12-01' },
-    completeLeadFollowUp: { leadId: 1, note: 'done' },
+    completeLeadFollowUp: { leadId: 1, note: 'done', expectedNextFollowUp: '2026-12-01T10:00:00Z' },
     recordLeadContactAttempt: {
       leadId: 1,
       channel: 'call',
@@ -222,4 +227,62 @@ describe('agent lead and showing procedures are gated server-side (D2)', () => {
       }
     },
   );
+});
+
+describe('completing a scheduled CRM follow-up', () => {
+  function prepareWrite(matches: number) {
+    mockEntitlements.mockResolvedValue({ hasCommercialAccess: true, canAccessExistingLeads: true });
+    const where = vi.fn().mockResolvedValue([{ affectedRows: matches }]);
+    const values = vi.fn();
+    const set = vi.fn().mockReturnValue({ where });
+    const tx = {
+      update: () => ({ set }),
+      insert: () => ({ values }),
+    };
+    const limit = vi.fn()
+      .mockResolvedValueOnce([{ id: 7, userId: 55, status: 'approved', agencyId: null }])
+      .mockResolvedValueOnce([{ id: 12, agentId: 7, status: 'contacted', nextFollowUp: '2026-12-01 10:00:00' }]);
+    mockGetDb.mockResolvedValue({
+      select: () => ({ from: () => ({ where: () => ({ limit }) }) }),
+      transaction: (run: (transaction: typeof tx) => Promise<void>) => run(tx),
+    });
+    return { where, values, set };
+  }
+
+  it('leaves the current follow-up alone when logging an unrelated contact attempt', async () => {
+    const { set } = prepareWrite(1);
+    await caller('agent').recordLeadContactAttempt({
+      leadId: 12, channel: 'call', outcome: 'no_answer', summary: 'No answer', nextAction: 'Call back',
+    });
+    expect(set).toHaveBeenCalledOnce();
+    expect(set.mock.calls[0][0]).not.toHaveProperty('nextFollowUp');
+  });
+
+  it('keeps the full scheduled note in history and limits its next-action summary', async () => {
+    const { set, values } = prepareWrite(1);
+    const note = 'A'.repeat(320);
+    await caller('agent').setLeadFollowUp({leadId:12, nextFollowUp:'2026-12-02T10:00:00.000Z', note});
+    expect(set.mock.calls[0][0].nextAction).toHaveLength(255);
+    expect(values.mock.calls[0][0].description).toContain(note);
+  });
+
+  it.each([0, 1])('checks the original time and custody in the write (%i matches)', async matches => {
+    const { where, values } = prepareWrite(matches);
+    const result = caller('agent').completeLeadFollowUp({
+      leadId: 12, note: 'Viewing confirmed', expectedNextFollowUp: '2026-12-01T10:00:00.000Z',
+    });
+    if (matches) {
+      await expect(result).resolves.toEqual({ success: true });
+      expect(values).toHaveBeenCalledOnce();
+      expect(values).toHaveBeenCalledWith(expect.objectContaining({ leadId: 12, userId: 55 }));
+    } else {
+      await expect(result).rejects.toMatchObject({ code: 'CONFLICT' });
+      expect(values).not.toHaveBeenCalled();
+    }
+    const compiled = new MySqlDialect().sqlToQuery(where.mock.calls[0][0]);
+    expect(compiled.sql).toContain('`nextFollowUp` = ?');
+    expect(compiled.sql).toContain('not in');
+    expect(compiled.sql).toContain('is null');
+    expect(compiled.params).toEqual(expect.arrayContaining([12, 7, '2026-12-01 10:00:00']));
+  });
 });

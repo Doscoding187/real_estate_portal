@@ -33,15 +33,24 @@ export function inbox(pipeline: Pipeline, now: Date) {
   const active = openStages.flatMap(key => pipeline[key] ?? []);
   const fresh = (pipeline.new ?? []).filter(lead => lead.status === 'new');
   const today = calendarDayKey(now);
-  const due = active
+  const scheduled = active
     .flatMap(lead => {
       if (['converted', 'closed', 'lost'].includes(lead.status)) return [];
       const at = calendarTimestamp(lead.nextFollowUp);
-      if (!at || calendarDayKey(at) > today) return [];
+      if (!at) return [];
       return [{ lead, at, overdue: at < now }];
     })
     .sort((a, b) => a.at.getTime() - b.at.getTime());
-  return { active, fresh, due, overdue: due.filter(row => row.overdue).length };
+  const due = scheduled.filter(row => calendarDayKey(row.at) <= today);
+  const upcoming = scheduled.slice(due.length);
+  return {
+    active,
+    fresh,
+    scheduled,
+    upcoming,
+    due,
+    overdue: due.filter(row => row.overdue).length,
+  };
 }
 
 export function shiftDay(date: Date, offset: number) {
@@ -66,7 +75,7 @@ export function agenda(
   rows: readonly Showing[],
   leads: Pipeline,
   properties: readonly Property[],
-  authored: readonly Authored[],
+  authored: readonly Pick<Authored, 'id' | 'title'>[],
 ) {
   const names = new Map(
     stages.flatMap(stage => leads[stage] ?? []).map(lead => [lead.id, lead.name]),

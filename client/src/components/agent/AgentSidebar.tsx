@@ -1,3 +1,4 @@
+import { productivitySection } from '@/lib/agentCalendar';
 import { useLocation, useSearch } from 'wouter';
 import { useAuth } from '@/_core/hooks/useAuth';
 import { useAgentOnboardingStatus } from '@/hooks/useAgentOnboardingStatus';
@@ -49,9 +50,9 @@ const MANAGE_LINKS = [
 export function AgentSidebar({ mode = 'desktop' }: SidebarProps) {
   const [location, setLocation] = useLocation();
   const { user, logout } = useAuth();
-  const { status, isLoading: statusLoading } = useAgentOnboardingStatus();
+  const { status, isLoading: statusLoading, error: statusError } = useAgentOnboardingStatus();
   const operationalDataEnabled =
-    user?.role === 'agent' && !statusLoading && isAgentPlanEntitled(status);
+    user?.role === 'agent' && !statusLoading && !statusError && isAgentPlanEntitled(status);
 
   const { data: stats, isError: statsFailed } = trpc.agent.getDashboardStats.useQuery(undefined, {
     enabled: operationalDataEnabled,
@@ -83,7 +84,7 @@ export function AgentSidebar({ mode = 'desktop' }: SidebarProps) {
   const search = useSearch();
   const currentPath =
     location === '/agent/productivity'
-      ? location + '?tab=' + (new URLSearchParams(search).get('tab') || 'calendar')
+      ? location + '?tab=' + productivitySection(search)
       : location.split('?')[0];
 
   const operateLinks: NavItem[] = [

@@ -50,3 +50,16 @@ export function calendarDateFromSearch(search: string): Date | null {
 export function calendarDayHref(date: Date): string {
   return `/agent/productivity?tab=calendar&date=${calendarDayKey(date)}`;
 }
+
+export function productivityTab(search: string) {
+  const requested = new URLSearchParams(search).get('tab');
+  if (requested === 'reminders') return 'tasks';
+  return requested === 'showings' || requested === 'tasks' || requested === 'alerts'
+    ? requested
+    : 'calendar';
+}
+
+export function productivitySection(search: string) {
+  const tab = productivityTab(search);
+  return tab === 'tasks' || tab === 'alerts' ? 'tasks' : 'calendar';
+}

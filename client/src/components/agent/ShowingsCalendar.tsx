@@ -1,3 +1,5 @@
+import { conversationHref } from './today/workspace';
+import { WorkspaceRetry } from './WorkspaceHeader';
 import { useState } from 'react';
 import {
   calendarTimestamp,
@@ -20,7 +22,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import {
-  Calendar as CalendarIcon,
   Clock,
   MapPin,
   Users,
@@ -114,6 +115,7 @@ export function ShowingsCalendar({
   const [bookingForm, setBookingForm] = useState({
     listingId: '',
     visitorName: '',
+    leadId: '',
     scheduledAt: initialBookingOpen ? calendarDateTimeInput(bookingDate) : '',
     durationMinutes: '30',
     notes: '',
@@ -133,15 +135,47 @@ export function ShowingsCalendar({
     endDate: dateRange.end,
     status: statusFilter || undefined,
   });
-  const { data: availableListings = [] } = trpc.agent.getShowingListingOptions.useQuery();
+  const {
+    data: availableListings = [],
+    error: listingError,
+    isLoading: listingLoading,
+    refetch: retryListings,
+  } = trpc.agent.getShowingListingOptions.useQuery();
   const resolvedListings = availableListings;
-  const { data: pipeline } = trpc.agent.getLeadsPipeline.useQuery({ filters: {} });
+  const {
+    data: pipeline,
+    error: pipelineError,
+    refetch: retryPipeline,
+  } = trpc.agent.getLeadsPipeline.useQuery({ filters: {} });
   const leads = pipeline ? Object.values(pipeline).flat() : [];
+
+  const selectedListing = availableListings.find(row => String(row.id) === bookingForm.listingId);
+  const clients =
+    selectedListing && !pipelineError
+      ? [
+          ...(pipeline?.new ?? []),
+          ...(pipeline?.contacted ?? []),
+          ...(pipeline?.viewing ?? []),
+        ].filter(
+          lead =>
+            !lead.commercial &&
+            (lead.property
+              ? lead.property.id === selectedListing.propertyId
+              : lead.land
+                ? lead.land.listingId === selectedListing.id
+                : lead.source === 'agent_profile'),
+        )
+      : [];
+  const contact = clients.find(lead => String(lead.id) === bookingForm.leadId);
+  const visitorName = bookingForm.leadId
+    ? contact?.name?.trim() || ''
+    : bookingForm.visitorName.trim();
 
   // Update showing status mutation
   const updateShowingStatusMutation = trpc.agent.updateShowingStatus.useMutation({
     onSuccess: () => {
       toast.success('Showing status updated');
+      void utils.agent.getDashboardStats.invalidate();
       utils.agent.getMyShowings.invalidate();
     },
     onError: error => {
@@ -149,13 +183,23 @@ export function ShowingsCalendar({
     },
   });
   const bookShowingMutation = trpc.agent.bookShowing.useMutation({
-    onSuccess: () => {
+    onSuccess: (_, input) => {
       toast.success('Showing booked');
+      void utils.agent.getDashboardStats.invalidate();
+      void utils.agent.getActivationMilestones.invalidate();
+      if (input.leadId) {
+        void utils.agent.getLeadActivities.invalidate({ leadId: input.leadId });
+        void utils.agent.getLeadsPipeline.invalidate();
+      }
+      setCurrentDate(new Date(input.scheduledAt));
+      setStatusFilter('');
+      setSearchQuery('');
       utils.agent.getMyShowings.invalidate();
       setIsBookingOpen(false);
       setBookingForm({
         listingId: '',
         visitorName: '',
+        leadId: '',
         scheduledAt: '',
         durationMinutes: '30',
         notes: '',
@@ -198,7 +242,7 @@ export function ShowingsCalendar({
 
     setBookingForm(prev => ({
       ...prev,
-      scheduledAt: prev.scheduledAt || calendarDateTimeInput(defaultDateTime),
+      scheduledAt: calendarDateTimeInput(defaultDateTime),
     }));
     setIsBookingOpen(true);
   };
@@ -302,12 +346,11 @@ export function ShowingsCalendar({
 
   return (
     <div className={`space-y-4 ${className}`}>
-      {/* Header */}
+      {listingError && (
+        <WorkspaceRetry label="available properties" retry={() => void retryListings()} />
+      )}
+      {pipelineError && <WorkspaceRetry label="client names" retry={() => void retryPipeline()} />}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <CalendarIcon className="h-6 w-6 text-primary" />
-          <h2 className="text-2xl font-bold">Showings Calendar</h2>
-        </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button onClick={openBookingDialog} className="gap-2">
             <Plus className="h-4 w-4" />
@@ -511,7 +554,7 @@ export function ShowingsCalendar({
       </Dialog>
 
       <Dialog open={isBookingOpen} onOpenChange={setIsBookingOpen}>
-        <DialogContent className="sm:max-w-xl">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
           <DialogHeader>
             <DialogTitle>Book Showing</DialogTitle>
             <DialogDescription>
@@ -522,17 +565,23 @@ export function ShowingsCalendar({
           <div className="space-y-4">
             <div className="space-y-2">
               <label className="text-sm font-medium">Listing</label>
-              {availableListings.length === 0 ? (
+              {listingError ? (
+                <WorkspaceRetry label="available properties" retry={() => void retryListings()} />
+              ) : listingLoading ? (
+                <p>Loading properties…</p>
+              ) : availableListings.length === 0 ? (
                 <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
                   No published properties are available for booking. Publish a listing first.
                 </div>
               ) : null}
               <select
+                aria-label="Listing"
                 value={bookingForm.listingId}
                 onChange={e =>
                   setBookingForm(prev => ({
                     ...prev,
                     listingId: e.target.value,
+                    leadId: '',
                   }))
                 }
                 className="w-full rounded-md border px-3 py-2 text-sm"
@@ -546,11 +595,46 @@ export function ShowingsCalendar({
               </select>
             </div>
 
+            {pipelineError ? (
+              <WorkspaceRetry label="matching clients" retry={() => void retryPipeline()} />
+            ) : (
+              (clients.length > 0 || bookingForm.leadId) && (
+                <label className="block text-sm font-medium">
+                  Link to a CRM lead
+                  <select
+                    className="mt-2 w-full rounded-md border px-3 py-2"
+                    value={bookingForm.leadId}
+                    onChange={event =>
+                      setBookingForm(prev => ({
+                        ...prev,
+                        leadId: event.target.value,
+                        visitorName: '',
+                      }))
+                    }
+                  >
+                    <option value="">Visitor without a CRM link</option>
+                    {bookingForm.leadId && !contact && (
+                      <option value={bookingForm.leadId} disabled>
+                        Lead unavailable
+                      </option>
+                    )}
+                    {clients.map(lead => (
+                      <option key={lead.id} value={lead.id}>
+                        {lead.name} · {lead.email}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )
+            )}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <label className="text-sm font-medium">Visitor name</label>
                 <Input
-                  value={bookingForm.visitorName}
+                  aria-label="Visitor name"
+                  maxLength={150}
+                  readOnly={!!bookingForm.leadId}
+                  value={bookingForm.leadId ? visitorName : bookingForm.visitorName}
                   onChange={e => setBookingForm(prev => ({ ...prev, visitorName: e.target.value }))}
                   placeholder="Prospective buyer"
                 />
@@ -598,7 +682,8 @@ export function ShowingsCalendar({
                 onClick={() =>
                   bookShowingMutation.mutate({
                     listingId: Number(bookingForm.listingId),
-                    visitorName: bookingForm.visitorName.trim(),
+                    visitorName,
+                    leadId: contact?.id,
                     scheduledAt: new Date(bookingForm.scheduledAt).toISOString(),
                     durationMinutes: Number(bookingForm.durationMinutes || 30),
                     notes: bookingForm.notes.trim() || undefined,
@@ -608,7 +693,10 @@ export function ShowingsCalendar({
                   bookShowingMutation.isPending ||
                   availableListings.length === 0 ||
                   !bookingForm.listingId ||
-                  !bookingForm.visitorName.trim() ||
+                  !!listingError ||
+                  !selectedListing ||
+                  visitorName.length < 2 ||
+                  visitorName.length > 150 ||
                   !bookingForm.scheduledAt
                 }
               >
@@ -629,6 +717,7 @@ interface ShowingCardProps {
 }
 
 function ShowingCard({ showing, onStatusUpdate, isUpdating }: ShowingCardProps) {
+  const [, navigate] = useLocation();
   return (
     <Card>
       <CardContent className="p-4">
@@ -662,6 +751,15 @@ function ShowingCard({ showing, onStatusUpdate, isUpdating }: ShowingCardProps) 
                     <Users className="h-4 w-4" />
                     {showing.client.name}
                   </div>
+                  {showing.leadId && (
+                    <Button
+                      variant="link"
+                      className="h-auto p-0"
+                      onClick={() => navigate(conversationHref(showing.leadId!))}
+                    >
+                      Open conversation
+                    </Button>
+                  )}
                   {showing.client.email && (
                     <div className="flex items-center gap-2">
                       <Mail className="h-4 w-4" />

@@ -396,6 +396,7 @@ describeWithDb('agent dashboard showings smoke', () => {
     await expect(
       otherCaller.completeLeadFollowUp({
         leadId: createdLeadId,
+        expectedNextFollowUp: followUpAt.toISOString(),
         note: 'Attempted call; no answer. Try again tomorrow.',
       }),
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
@@ -411,6 +412,7 @@ describeWithDb('agent dashboard showings smoke', () => {
     await expect(
       caller.completeLeadFollowUp({
         leadId: createdLeadId,
+        expectedNextFollowUp: followUpAt.toISOString(),
         note: 'Attempted call; no answer. Try again tomorrow.',
       }),
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
@@ -467,6 +469,7 @@ describeWithDb('agent dashboard showings smoke', () => {
 
     const completedFollowUp = await caller.completeLeadFollowUp({
       leadId: createdLeadId,
+      expectedNextFollowUp: followUpAt.toISOString(),
       note: 'Buyer called; viewing confirmed.',
     });
     expect(completedFollowUp).toEqual({ success: true });
