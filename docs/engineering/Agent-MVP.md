@@ -1,6 +1,6 @@
 # Agent Operating Engine — MVP Journey (living report)
 
-_Last updated 2026-12-14 · PR #825 merged · Dashboard preview pending founder acceptance · Production unavailable_
+_Last updated 2026-12-14 · PR #825 merged · Connected workspace preview pending founder acceptance · Production unavailable_
 
 This file is the authoritative engineering record for the Agent MVP
 workstream. It is synchronized to the founder's Obsidian vault
@@ -236,3 +236,15 @@ Verification on the revised code
 - Isolated Chromium preview exercised eight states at 390 and 1280 px and busy accounts at 320, 768, 1024 and 1440 px. No horizontal page overflow or page errors. Checked stage selection, follow-up target, week navigation, booking link, search result, drawer, recovery routes, retry and offline switching. Navigation is intercepted. No authenticated persistence claim.
 
 Next objective — founder review of the full shell, then complete candidate checks before push. On a separately authorized isolated target prove one profile enquiry, CRM response, reload, follow-up and viewing, including a second agent denied access. Production remains blocked by D-007.
+
+### 2026-12-14 — Connected daily work, local 13bb3054
+
+Branch feat/agent-first-opportunity-20261214 on 4b2c80c1. Edward endorsed the Today design direction. The new interface awaits his inspection and explicit acceptance before push and PR. [Interactive review](file:///mnt/data/Agent-OS-Connected.html) uses the application components with an in-memory API. Reload resets the sample records. Navigation outside Today, Leads & CRM, Tasks and Calendar stops at the preview boundary.
+
+- Tasks and Today use the same open stages, UTC timestamps and local due-day rules in today/workspace.ts. The list includes future callbacks beyond the former capped feed. Agents can open a client, record an outcome or retry a failed read. A separate notification acknowledgement leaves the follow-up alone.
+- CRM defaults to a phone-friendly conversation list with an optional board. No inferred interest badges. ShowingsCalendar offers compatible CRM records based on canonical property or listing IDs and opens linked conversations. Standalone bookings keep the visitor name. Linked names come from the authorised pipeline. Both booking paths refresh the affected records.
+- P1 stale completion protection in agentRouter.ts requires the original due time in both clients and checks it alongside agent, affiliation and open status at write time. A mismatch rolls back without a completion entry. A contact log with no schedule change omits the due field. The complete note stays in activity history with a 255-character summary on the lead. Older open clients must refresh. Matching uses second precision and cannot distinguish two edits retaining the very same due time.
+- Database Authority consumer-only verification. Reviewed the entry, playbook, policy, exception register and canonical drizzle/schema/leads.ts. pnpm db:authority:status identified manifest 0218 and a disposable worktree context. No database targeted or connected. Credentials, applied head, readiness, plan, attempt, approval and release are inapplicable here. No schema, seed or production change. The previous EFT permission is specific to its own worktree.
+- Verification passed for 84 client cases in 12 suites and 69 server cases in four suites with SKIP_DB_INIT=1. The mocked router exercises SQL predicates, zero-row conflicts, audit behaviour, note length, custody gates and visitor visibility. Chromium completed Tasks → CRM → completion → Viewings → CRM history → booking → alerts with sample data at 390 and 1366 px. Empty and failed queue states, list search and board switching passed. No page overflow at 320, 390, 768, 1024 or 1366 px.
+- pnpm run lint:tsnocheck-baseline, pnpm run lint:check (warnings, zero errors), pnpm run type-check, pnpm run build (Vite large-chunk warning) and git diff --check passed locally. Full lint began during the last UI edits. All 17 changed files passed a separate ESLint check with warnings at 13bb3054. Repeat the ordered validation on the eventual integration candidate.
+- Pending founder preview approval and GitHub checks. The updated agent.dashboard-showings.smoke.test.ts was not run. Prove actual persistence, competing completions, rescheduling and cross-agent denial on an authorised isolated MySQL target before claiming database verification. D-007 still blocks production. Next proposed increment connects Listings to the same shell and follows a corrected draft through publication, its first enquiry and the next recorded action.
