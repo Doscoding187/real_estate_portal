@@ -221,3 +221,18 @@ Local dashboard candidate af25849b on feat/agent-first-opportunity-20261214 prio
 Edward rejected the standalone overview without navigation. The full shell now includes the sidebar, tasks and mobile shortcuts. Today replaces the large banner with filterable priorities. Open pipeline records supply follow-up dates. Terminal leads and invalid dates are excluded. A new enquiry and rejected property can appear together. Referral tools follow core work.
 
 Type-check, changed-file ESLint and 56 focused tests passed. Chromium checked eight synthetic states at 390 and 1280 px and busy accounts at 320, 768, 1024 and 1440 px without horizontal page overflow. Offline HTML switched scenarios. These previews show destinations, not authenticated operations. Confirm founder acceptance before push. Then verify CRM persistence, listing recovery and enquiry delivery on an authorized target.
+
+### 2026-12-14 — Today, local cd7ab275 on feat/agent-first-opportunity-20261214
+
+Edward requested a connected workspace and clearer code ownership. This candidate supersedes 9ff01553 for review. Unpushed, no PR or deployment. Public discovery is separate.
+
+- AgentDashboardOverview owns session gates, server queries, setup and retries. The today/workspace.ts module derives priorities and appointment context from tRPC output types. Priorities, Agenda and Portfolio render the views. The skyline is decorative. No sample accounts or invented measurements enter application code.
+- Each enquiry opens its own CRM record. CRM follows query changes even from Insights. Won, closed and lost remain inspectable outside active work. Active properties link to the CRM by public property ID. Authoring IDs stay separate. Search and weekly agenda resolve appointment labels from already authorized records when the showing has only IDs. Today stays pinned when browsing another week. Booking carries the selected day.
+- Existing boundaries remain. The dashboard reads up to 24 rows per inventory feed. Search covers up to 50 active property records. Missing context falls back to a generic viewing. No changes to payment, permissions, storage or backend APIs.
+
+Verification on the revised code
+- 77 client tests passed in 11 suites. 64 mocked server and static contract tests passed with SKIP_DB_INIT=1 (lead gate, showing compatibility, presence proof and governance). No database operations. Existing React act warnings remain in test output.
+- Changed-file ESLint, lint:tsnocheck-baseline, git diff --check and focused TypeScript compiler diagnostics for the 11 changed runtime modules passed. Stopped pnpm run type-check under host memory pressure. Full type-check, repository lint, build and CI outstanding.
+- Isolated Chromium preview exercised eight states at 390 and 1280 px and busy accounts at 320, 768, 1024 and 1440 px. No horizontal page overflow or page errors. Checked stage selection, follow-up target, week navigation, booking link, search result, drawer, recovery routes, retry and offline switching. Navigation is intercepted. No authenticated persistence claim.
+
+Next objective — founder review of the full shell, then complete candidate checks before push. On a separately authorized isolated target prove one profile enquiry, CRM response, reload, follow-up and viewing, including a second agent denied access. Production remains blocked by D-007.
