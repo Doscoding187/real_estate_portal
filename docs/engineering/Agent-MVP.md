@@ -100,3 +100,32 @@ Ozow primary once approved), publish listings, and receive/manage enquiries.
 - Deferred P2/P3: invoice PDF, file-proof UI (notice-only today),
   browser-recovery media-token expiry, lead-email retry, historical
   router retirement, SEO depth.
+
+## 2026-12-14 — EFT review integrity (local candidate only)
+
+**Unmerged, no PR or deployment.** Branch `fix/agent-eft-20261214`, source
+`9f88e6f4` on fetched origin/main `b53f8e99`. Preserve R499 / 90 days
+and the existing finance gate. Prevent a payment review from leaving an
+agent with no balance to pay and no active term.
+
+- P1 reproduced in mocked service review. A partial decision could accept
+  the entire balance. Reject it before verification so finance can approve
+  the correct amount explicitly. Genuine short payments stay partial.
+- P1 reused non-notice payment references could change before failed review.
+  Write the explicit reference with verification under the existing lock.
+  An idempotent review result now signals conflict to the recording caller
+  without logging another receipt. Invalid calendar dates fail validation.
+- Verified 53 tests across recordLaunchPaymentByReference, locationBillboardBilling
+  and billing.provider-independent.contract on the updated base. Mocked
+  storage and simulated replay only. No live mail, settlement, SQL changes,
+  migration or seed. Database Authority status reported disposable-worktree,
+  application not-ready. Authority review was performed after initial edits.
+- Next prove two reviewers, partial then exact remainder, notice/reference
+  races, rollback and one entitlement against authorized isolated data.
+  The recording audit still follows the review transaction. Do not infer
+  exactly-once processing for separate deposits. No pricing decision needed.
+  D-007 and operator approvals still apply.
+- Static checks passed: pnpm run lint:tsnocheck-baseline, pnpm run lint:check
+  (warnings, initiated before origin advanced), final changed-file ESLint,
+  pnpm run type-check and git diff --check. Repeat full lint on a stable
+  candidate before push. No browser or database integration suite run.
