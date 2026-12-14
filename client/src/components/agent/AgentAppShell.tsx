@@ -1,31 +1,70 @@
 import type { ReactNode } from 'react';
-import { Menu } from 'lucide-react';
+import { Link, useLocation } from 'wouter';
+import { Home, Users, Building2, CalendarDays, Menu } from 'lucide-react';
 import { AgentSidebar } from '@/components/agent/AgentSidebar';
 import { AgentTopNav } from '@/components/agent/AgentTopNav';
 import { AgentPlanGateLayer } from '@/components/agent/AgentPlanGateLayer';
-import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 
 export function AgentAppShell({ children }: { children: ReactNode }) {
+  const [path] = useLocation();
+  const tabs = [
+    { title: 'Today', href: '/agent/dashboard', icon: Home },
+    { title: 'Inbox', href: '/agent/leads', icon: Users },
+    { title: 'Listings', href: '/agent/listings', icon: Building2 },
+    { title: 'Calendar', href: '/agent/productivity?tab=calendar', icon: CalendarDays },
+  ];
   return (
-    <div className="flex min-h-screen min-w-0 bg-[#f7f6f3]">
+    <div className="flex min-h-screen min-w-0 bg-[#f4f7fb]">
       <AgentSidebar />
 
       <Sheet>
-        <SheetTrigger asChild className="fixed left-4 top-4 z-50 lg:hidden">
-          <Button variant="ghost" size="icon">
+        <SheetTrigger asChild className="fixed left-2 top-2 z-40 lg:hidden">
+          <Button
+            className="bg-white text-slate-800"
+            aria-label="Open agent navigation"
+            variant="ghost"
+            size="icon"
+          >
             <Menu className="h-6 w-6" />
           </Button>
         </SheetTrigger>
         <SheetContent side="left" className="w-[232px] p-0">
+          <SheetTitle className="sr-only">Agent navigation</SheetTitle>
           <AgentSidebar mode="sheet" />
         </SheetContent>
+        {path === '/agent/dashboard' && (
+          <nav
+            aria-label="Quick navigation"
+            className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(15,23,42,0.05)] lg:hidden"
+          >
+            {tabs.map(({ title, href, icon: Icon }) => (
+              <Link
+                key={href}
+                href={href}
+                aria-current={path === href ? 'page' : undefined}
+                className="flex flex-col items-center gap-1 py-3 text-[11px] font-medium text-slate-600 aria-[current=page]:text-primary"
+              >
+                <Icon size={19} />
+                {title}
+              </Link>
+            ))}
+            <SheetTrigger className="flex flex-col items-center gap-1 py-3 text-[11px] font-medium text-slate-600">
+              <Menu size={19} />
+              More
+            </SheetTrigger>
+          </nav>
+        )}
       </Sheet>
 
       <div className="min-w-0 flex-1 lg:pl-[232px]">
         <AgentTopNav />
         <AgentPlanGateLayer />
         {children}
+        {path === '/agent/dashboard' && (
+          <div className="h-[calc(5rem+env(safe-area-inset-bottom))] lg:hidden" />
+        )}
       </div>
     </div>
   );

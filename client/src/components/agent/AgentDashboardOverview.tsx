@@ -20,7 +20,10 @@ import { followAgentJourneyHref } from '@/lib/agentPlanGate';
 import { AgentSetupChecklist } from '@/components/agent/AgentSetupChecklist';
 import {
   ArrowRight,
-  Bell,
+  MessagesSquare,
+  Clock3,
+  AlertCircle,
+  UserRound,
   Building2,
   CalendarDays,
   CalendarPlus,
@@ -43,6 +46,7 @@ type LeadItem = {
   status: string;
   source: string | null;
   createdAt: string | Date;
+  nextFollowUp?: string | Date | null;
   campaignName?: string | null;
   matchConfidence?: 'high' | 'medium' | 'low' | null;
   property?: {
@@ -337,9 +341,11 @@ function getGuidanceSnoozeMs(mode: DashboardGuidanceMode | null) {
 }
 
 export function AgentDashboardOverview({
+  compactStatus = false,
   onboardingStatus,
   agentLaunchAccessAvailable = false,
 }: {
+  compactStatus?: boolean;
   onboardingStatus: AgentOnboardingStatus;
   agentLaunchAccessAvailable?: boolean;
 }) {
@@ -407,19 +413,16 @@ export function AgentDashboardOverview({
     return { startDate: range.start, endDate: range.end };
   }, [calendarMonth]);
 
-  const { data: cachedShowingsData = [] } = trpc.agent.getMyShowings.useQuery(
+  const {
+    data: cachedShowingsData = [],
+    isError: scheduleFailed,
+    isLoading: scheduleLoading,
+    refetch: retrySchedule,
+  } = trpc.agent.getMyShowings.useQuery(
     {
       startDate: calendarRange.startDate,
       endDate: calendarRange.endDate,
       status: 'all',
-    },
-    { enabled: operationalDataEnabled, retry: false },
-  );
-
-  const { data: cachedNotificationsData = [] } = trpc.agent.getNotifications.useQuery(
-    {
-      limit: 8,
-      unreadOnly: true,
     },
     { enabled: operationalDataEnabled, retry: false },
   );
@@ -431,8 +434,7 @@ export function AgentDashboardOverview({
   const listingsData = operationalDataEnabled && !listingsFailed ? cachedListingsData : undefined;
   const authoredListingsData =
     operationalDataEnabled && !authoredFailed ? cachedAuthoredListingsData : undefined;
-  const showingsData = operationalDataEnabled ? cachedShowingsData : [];
-  const notificationsData = operationalDataEnabled ? cachedNotificationsData : [];
+  const showingsData = operationalDataEnabled && !scheduleFailed ? cachedShowingsData : [];
 
   const pipeline = useMemo(
     () =>
@@ -518,7 +520,12 @@ export function AgentDashboardOverview({
     return showingsByDate.get(getDateKey(startOfDay(selectedDate))) || [];
   }, [selectedDate, showingsByDate]);
 
-  const today = useMemo(() => startOfDay(new Date()), []);
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60000);
+    return () => clearInterval(timer);
+  }, []);
+  const today = useMemo(() => startOfDay(now), [now]);
 
   const todaysShowings = useMemo(() => {
     return showingsByDate.get(getDateKey(today)) || [];
@@ -542,7 +549,6 @@ export function AgentDashboardOverview({
       .slice(0, 3);
   }, [showings]);
 
-  const unreadNotificationCount = notificationsData.length;
   const pipelineLeadPreview = useMemo(() => {
     return [...allLeads]
       .filter(lead => getLeadStage(lead.status) !== 'closed')
@@ -559,7 +565,7 @@ export function AgentDashboardOverview({
   const entitlements = onboardingStatus?.entitlements;
   const profileCompletionScore = onboardingStatus?.profileCompletionScore ?? 0;
   const profileSetupFlags = onboardingStatus?.profileCompletionFlags ?? [];
-  const fullFeaturesUnlocked = isAgentPlanEntitled(onboardingStatus);
+
   const needsProfileCompletion = isAgentProfileJourneyStep(onboardingStatus);
   const journeyAction = getAgentJourneyAction(onboardingStatus, { agentLaunchAccessAvailable });
   const dashboardJourney = getAgentDashboardJourneyPresentation(journeyAction);
@@ -636,51 +642,6 @@ export function AgentDashboardOverview({
       ? inventory.actionHref
       : '/agent/listings';
 
-  const heroMetrics = [
-    {
-      label: 'Active Listings',
-      value:
-        !operationalDataEnabled || inventoryLoading || inventoryFailed
-          ? '–'
-          : String(activeListingCount),
-      status: operationalDataEnabled ? inventoryStatus : 'Locked',
-      statusClassName:
-        inventory.state === 'active'
-          ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-          : inventory.state === 'pending' || inventory.state === 'rejected'
-            ? 'border-amber-200 bg-amber-50 text-amber-700'
-            : 'border-slate-200 bg-slate-100 text-slate-700',
-      icon: Building2,
-      iconShellClassName:
-        'bg-[color:color-mix(in_oklab,var(--primary)_10%,white)] text-[var(--primary)]',
-    },
-    {
-      label: 'Appointments Today',
-      value: statsLoading ? '-' : String(stats?.showingsToday ?? todaysShowings.length),
-      status: (stats?.showingsToday ?? todaysShowings.length) > 0 ? 'Booked' : 'None',
-      statusClassName:
-        (stats?.showingsToday ?? todaysShowings.length) > 0
-          ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-          : 'border-slate-200 bg-slate-100 text-slate-700',
-      icon: CalendarDays,
-      iconShellClassName: 'bg-emerald-50 text-emerald-700',
-    },
-    {
-      label: 'Unread Alerts',
-      value: String(unreadNotificationCount),
-      status: unreadNotificationCount > 0 ? 'Unread' : 'Clear',
-      statusClassName:
-        unreadNotificationCount > 0
-          ? 'border-[color:color-mix(in_oklab,var(--primary)_24%,white)] bg-[color:color-mix(in_oklab,var(--primary)_8%,white)] text-[var(--primary)]'
-          : 'border-slate-200 bg-slate-100 text-slate-700',
-      icon: Bell,
-      iconShellClassName:
-        unreadNotificationCount > 0
-          ? 'bg-[color:color-mix(in_oklab,var(--primary)_8%,white)] text-[var(--primary)]'
-          : 'bg-slate-100 text-slate-600',
-    },
-  ];
-
   const selectedDateLabel = selectedDate.toLocaleDateString('en-ZA', {
     weekday: 'short',
     day: 'numeric',
@@ -701,134 +662,176 @@ export function AgentDashboardOverview({
   const publicProfileLabel = onboardingStatus?.profile?.slug
     ? 'View public profile'
     : 'Review your profile';
-  const workspaceAction = !canPublishListings
-    ? {
-        eyebrow: journeyAction.waiting
-          ? 'Verification in progress'
-          : onboardingStatus?.recommendedNextStep === 'dashboard'
-            ? 'Business overview'
-            : 'Workspace setup',
-        title: needsProfileCompletion
-          ? 'Finish setting up your professional presence.'
-          : dashboardJourney.title,
-        description: needsProfileCompletion
-          ? getAgentProfileCompletionDescription({ agentLaunchAccessAvailable })
-          : dashboardJourney.description,
-        actionLabel: needsProfileCompletion ? 'Continue setup' : dashboardJourney.label,
-        actionHref: needsProfileCompletion ? '/agent/setup' : dashboardJourney.href,
-      }
-    : showEnquiry
-      ? {
-          eyebrow: 'New enquiry',
-          title:
-            newEnquiries.length === 1
-              ? 'You have a new enquiry.'
-              : `${newEnquiries.length} new enquiries.`,
-          description: 'Review the message, record your response and set the next follow-up.',
-          actionLabel: newEnquiries.length === 1 ? 'Open enquiry' : 'Open enquiries',
-          actionHref:
-            newEnquiries.length === 1 && Number.isSafeInteger(enquiryId) && enquiryId > 0
-              ? `/agent/leads?leadId=${enquiryId}`
-              : '/agent/leads',
-        }
-      : !pipelineFailed && !pipelineLoading && activeLeads > 0
-        ? {
-            eyebrow: 'Today’s priority',
-            title: `${activeLeads} active lead${activeLeads === 1 ? '' : 's'}.`,
-            description: 'Review your conversations and schedule the next follow-up.',
-            actionLabel: 'Work your leads',
-            actionHref: '/agent/leads',
-          }
-        : todaysShowings.length > 0
-          ? {
-              eyebrow: 'Today’s priority',
-              title: `${todaysShowings.length} showing${todaysShowings.length === 1 ? '' : 's'} today.`,
-              description: 'Review your appointments and prepare for each viewing.',
-              actionLabel: 'Open your calendar',
-              actionHref: calendarDayHref(today),
-            }
-          : inventory;
-  const showLaunchSteps =
-    workspaceAction === inventory && ['empty', 'draft'].includes(inventory.state);
-  const showReviewSteps = workspaceAction === inventory && inventory.state === 'pending';
-  const showCorrectionSteps = workspaceAction === inventory && inventory.state === 'rejected';
-  const showResponseSteps = canPublishListings && showEnquiry;
-  const workspaceJourneyLabel = showResponseSteps
-    ? 'Your next conversation'
-    : showCorrectionSteps
-      ? 'Resubmit your listing'
-      : showLaunchSteps
-        ? 'Your launch path'
-        : showReviewSteps
-          ? 'Your review path'
-          : 'Daily priorities';
-  const workspaceJourneySteps = showResponseSteps
-    ? [
-        { label: 'Read the enquiry', detail: 'Check the request and property details.' },
-        { label: 'Record your response', detail: 'Log the outcome in the lead workspace.' },
-        { label: 'Set a follow-up', detail: 'Choose when to get back in touch.' },
-      ]
-    : showCorrectionSteps
-      ? [
-          { label: 'Read the feedback', detail: 'Check what the reviewer flagged.' },
-          { label: 'Edit the existing listing', detail: 'Keep your saved details and photos.' },
-          { label: 'Submit again', detail: 'Track the result under Pending.' },
-        ]
-      : showLaunchSteps
-        ? [
-            {
-              label: 'Submit your listing',
-              detail: 'Add photos, check the details and request review.',
-            },
-            {
-              label: 'Receive enquiries',
-              detail: 'Keep interest tied to the property.',
-            },
-            {
-              label: 'Work your pipeline',
-              detail: 'Record the outcome and set a follow-up.',
-            },
-          ]
-        : showReviewSteps
-          ? [
-              {
-                label: 'Listing submitted',
-                detail: 'Your property is complete and awaiting review.',
-              },
-              {
-                label: 'Review in progress',
-                detail: 'We will let you know if anything needs attention.',
-              },
-              {
-                label: 'Ready for enquiries',
-                detail: 'Once approved, people can discover and contact you.',
-              },
-            ]
-          : [
-              {
-                label: 'Keep inventory current',
-                detail: 'Make every live property easy to discover.',
-              },
-              {
-                label: 'Respond while interest is fresh',
-                detail: 'Keep each enquiry connected to its property.',
-              },
-              {
-                label: 'Plan the next conversation',
-                detail: 'Use your calendar and pipeline to keep momentum.',
-              },
-            ];
-  const workspaceJourneyFooter = showResponseSteps
-    ? 'Find scheduled follow-ups in Productivity.'
-    : showLaunchSteps
-      ? 'Your listing stays private until it is published.'
-      : showReviewSteps
-        ? 'Your completed listing is in the review queue. We will notify you when it is ready to go live.'
-        : null;
+  const [filter, setFilter] = useState('All');
+  const [expanded, setExpanded] = useState(false);
+  const due = allLeads
+    .flatMap(lead => {
+      const date = calendarTimestamp(lead.nextFollowUp);
+      return date &&
+        !['closed', 'lost', 'converted'].includes(lead.status) &&
+        (date < now || sameDay(date, now))
+        ? [{ lead, date }]
+        : [];
+    })
+    .sort((a, b) => a.date.getTime() - b.date.getTime());
+  const overdue = due.filter(item => item.date < now).length;
+  const leadsReady = operationalDataEnabled && !pipelineFailed && !pipelineLoading;
+  const scheduleReady =
+    operationalDataEnabled &&
+    !scheduleFailed &&
+    !scheduleLoading &&
+    calendarMonth.getMonth() === today.getMonth() &&
+    calendarMonth.getFullYear() === today.getFullYear();
+  const metrics = [
+    {
+      label: 'New enquiries',
+      value: leadsReady ? newEnquiries.length : null,
+      hint: newEnquiries.length ? 'Awaiting a response' : 'Inbox up to date',
+      icon: MessagesSquare,
+      href: '/agent/leads',
+      tone: 'bg-blue-50 text-blue-700',
+    },
+    {
+      label: 'Follow-ups due',
+      value: leadsReady ? due.length : null,
+      hint: overdue ? overdue + ' overdue' : due.length ? 'Due today' : 'Nothing due today',
+      icon: Clock3,
+      href: '/agent/productivity?tab=tasks',
+      tone: overdue ? 'bg-rose-50 text-rose-700' : 'bg-violet-50 text-violet-700',
+    },
+    {
+      label: 'Active listings',
+      value:
+        operationalDataEnabled && !inventoryLoading && !inventoryFailed ? activeListingCount : null,
+      hint: inventoryStatus,
+      icon: Building2,
+      href: inventoryHref,
+      tone: 'bg-teal-50 text-teal-700',
+    },
+    {
+      label: 'Viewings today',
+      value: scheduleReady ? todaysShowings.length : (stats?.showingsToday ?? null),
+      hint: 'Open calendar',
+      icon: CalendarDays,
+      href: calendarDayHref(today),
+      tone: 'bg-orange-50 text-orange-700',
+    },
+  ];
+  const priorities: Array<{
+    group: string;
+    icon: typeof MessagesSquare;
+    tone: string;
+    title: string;
+    detail?: string | null;
+    label?: string | null;
+    href?: string | null;
+  }> = [];
+  if (showEnquiry && operationalDataEnabled) {
+    priorities.push({
+      group: 'Enquiries',
+      icon: MessagesSquare,
+      tone: 'bg-blue-50 text-blue-700',
+      title:
+        newEnquiries.length === 1
+          ? 'New enquiry from ' + (newEnquiries[0].name || 'a customer')
+          : newEnquiries.length + ' new enquiries',
+      detail:
+        newEnquiries.length === 1
+          ? newEnquiries[0].property?.title ||
+            newEnquiries[0].commercial?.listingTitle ||
+            'Review the message and respond'
+          : 'Open your inbox to review each request',
+      label: newEnquiries.length === 1 ? 'Open enquiry' : 'Open enquiries',
+      href:
+        newEnquiries.length === 1 && Number.isSafeInteger(enquiryId) && enquiryId > 0
+          ? '/agent/leads?leadId=' + enquiryId
+          : '/agent/leads',
+    });
+  }
+  const followUps = due.map(({ lead, date }) => ({
+    group: 'Follow-ups',
+    icon: Clock3,
+    tone: date < now ? 'bg-rose-50 text-rose-700' : 'bg-violet-50 text-violet-700',
+    title: 'Follow up with ' + (lead.name || 'your client'),
+    detail:
+      (date < now ? 'Overdue · ' : 'Today · ') +
+      date.toLocaleString('en-ZA', {
+        ...(!sameDay(date, now) ? ({ day: 'numeric', month: 'short' } as const) : {}),
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+    label: 'Follow up',
+    href:
+      Number.isSafeInteger(lead.id) && lead.id > 0
+        ? '/agent/leads?leadId=' + lead.id
+        : '/agent/productivity?tab=tasks',
+  }));
+  if (leadsReady) priorities.push(...followUps.slice(0, 1));
+  if (!canPublishListings) {
+    priorities.push({
+      group: 'Setup',
+      icon: UserRound,
+      tone: 'bg-blue-50 text-blue-700',
+      title: needsProfileCompletion
+        ? 'Finish setting up your professional presence.'
+        : dashboardJourney.title,
+      detail: needsProfileCompletion
+        ? getAgentProfileCompletionDescription({ agentLaunchAccessAvailable })
+        : dashboardJourney.description,
+      label: needsProfileCompletion ? 'Continue setup' : dashboardJourney.label,
+      href: needsProfileCompletion ? '/agent/setup' : dashboardJourney.href,
+    });
+  } else if (!showEnquiry && leadsReady && activeLeads && !due.length) {
+    priorities.push({
+      group: 'Enquiries',
+      icon: MessagesSquare,
+      tone: 'bg-blue-50 text-blue-700',
+      title: 'Review your active leads',
+      detail: 'Check your conversations and schedule the next follow-up.',
+      label: 'Work your leads',
+      href: '/agent/leads',
+    });
+  }
+  if (canPublishListings) {
+    const correction = inventory.state === 'rejected';
+    priorities.push({
+      group: 'Listings',
+      icon: correction ? AlertCircle : Building2,
+      tone: correction ? 'bg-amber-50 text-amber-800' : 'bg-teal-50 text-teal-700',
+      title: inventory.title,
+      detail: inventory.description,
+      label: inventory.actionLabel,
+      href: inventory.actionHref,
+    });
+  }
+  const nextViewing = todaysShowings.find(
+    item => item.status !== 'completed' && (getScheduleTime(item)?.getTime() ?? 0) >= now.getTime(),
+  );
+  if (scheduleReady && nextViewing) {
+    priorities.push({
+      group: 'Calendar',
+      icon: CalendarDays,
+      tone: 'bg-violet-50 text-violet-700',
+      title: 'Prepare for your next viewing',
+      detail: getScheduleTime(nextViewing)?.toLocaleTimeString('en-ZA', {
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+      label: 'Open calendar',
+      href: calendarDayHref(today),
+    });
+  }
+  if (leadsReady) priorities.push(...followUps.slice(1));
+  const groups = ['All', ...new Set(priorities.map(row => row.group))];
+  const currentFilter = groups.includes(filter) ? filter : 'All';
+  const visible =
+    currentFilter === 'All' ? priorities : priorities.filter(row => row.group === currentFilter);
+  const greeting =
+    now.getHours() < 12 ? 'Good morning' : now.getHours() < 18 ? 'Good afternoon' : 'Good evening';
 
   return (
-    <div className="min-h-screen min-w-0 bg-[#f7f6f3]">
-      <main className="mx-auto flex max-w-[1700px] flex-col gap-5 px-4 py-5 md:px-7 md:py-7 xl:px-7 xl:pb-10">
+    <div className="min-h-screen min-w-0 bg-[#f4f7fb]">
+      <main className="mx-auto flex max-w-[1480px] flex-col gap-5 px-4 py-5 md:px-7 md:py-7 xl:px-7 xl:pb-10">
         {!canPublishListings && (
           <AgentSetupChecklist
             status={onboardingStatus}
@@ -900,196 +903,143 @@ export function AgentDashboardOverview({
           </CardShell>
         ) : null}
 
-        <section className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-          <CardShell className="overflow-hidden border-transparent bg-gradient-to-br from-[var(--primary)] via-[var(--primary)] to-[#0b4b81] text-white shadow-[0_14px_42px_rgba(0,92,168,0.26)]">
-            <div className="relative grid h-full min-w-0 gap-5 px-5 py-6 sm:px-7 lg:grid-cols-[minmax(0,1fr)_210px]">
-              <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/10 blur-sm" />
-              <div className="pointer-events-none absolute bottom-[-52px] left-8 h-32 w-32 rounded-full bg-white/8 blur-sm" />
-
-              <div className="relative z-10 flex min-w-0 flex-col justify-center gap-6">
-                <div className="space-y-3">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/80">
-                    {workspaceAction.eyebrow} · {firstName} · {pageDateLabel}
-                  </p>
-                  <h1 className="max-w-2xl text-[30px] font-semibold tracking-[-0.045em] leading-[1.1] text-white md:text-[34px]">
-                    {workspaceAction.title}
-                  </h1>
-                  <p className="max-w-2xl [overflow-wrap:anywhere] text-sm leading-6 text-white/90 md:text-[15px]">
-                    {workspaceAction.description}
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap gap-3">
-                  {workspaceAction.actionHref && workspaceAction.actionLabel ? (
-                    <Button
-                      type="button"
-                      onClick={() =>
-                        followAgentJourneyHref(workspaceAction.actionHref!, setLocation)
-                      }
-                      className="h-auto rounded-full bg-white px-4 py-2 text-[12.5px] font-semibold text-[var(--primary)] shadow-none hover:bg-white/92"
-                    >
-                      {workspaceAction.actionLabel}
-                      <ArrowRight className="ml-2 h-4 w-4" />
-                    </Button>
-                  ) : null}
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={() => setLocation(publicProfileHref)}
-                    className="h-auto rounded-full border border-white/18 bg-white/10 px-4 py-2 text-[12.5px] font-medium text-white hover:bg-white/18 hover:text-white"
-                  >
-                    {publicProfileLabel}
-                  </Button>
-                </div>
-              </div>
-
-              <div className="relative z-10 hidden min-w-0 flex-col rounded-[18px] lg:flex border border-white/14 bg-slate-950/10 p-4 backdrop-blur-sm">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/58">
-                  {workspaceJourneyLabel}
-                </p>
-                <div className="mt-4 flex flex-1 flex-col justify-center gap-2.5">
-                  {workspaceJourneySteps.map((step, index) => (
-                    <div
-                      key={step.label}
-                      className="flex gap-2.5 rounded-xl border border-white/10 bg-white/[0.07] p-3"
-                    >
-                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/14 text-[10px] font-bold text-white">
-                        {index + 1}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-[11px] font-semibold leading-4 text-white">
-                          {step.label}
-                        </p>
-                        <p className="mt-1 text-[11px] leading-4 text-white/80">{step.detail}</p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                {workspaceJourneyFooter && (
-                  <p className="mt-4 border-t border-white/10 pt-3 text-[11px] leading-4 text-white/80">
-                    {workspaceJourneyFooter}
-                  </p>
-                )}
-              </div>
-            </div>
-          </CardShell>
-
-          <div className="flex min-w-0 flex-col gap-4">
-            {onboardingStatus?.approvalStatus === 'approved' && operationalDataEnabled && (
-              <AgentPresenceProof />
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-slate-500">
+              {pageDateLabel}
+            </p>
+            <h1 className="mt-1 break-words text-2xl sm:text-3xl font-bold tracking-tight text-slate-900">
+              {greeting}, {firstName}.
+            </h1>
+            {compactStatus && (
+              <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-600">
+                <CheckCircle2 size={14} className="text-emerald-600" />
+                Profile approved · Launch Access active
+              </p>
             )}
-
-            <CardShell className="px-[22px] py-5">
-              <div className="flex items-center justify-between gap-3 border-b border-slate-200 pb-4">
-                <div>
-                  <p className="text-[16px] font-semibold tracking-[-0.02em] text-slate-900">
-                    Today at a glance
-                  </p>
-                  <p className="mt-1 text-sm text-slate-500">
-                    Current numbers across inventory, showings and notifications.
-                  </p>
-                </div>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => setLocation('/agent/analytics')}
-                  className="h-auto rounded-full px-0 text-sm font-medium text-[var(--primary)] hover:bg-transparent hover:text-[var(--primary)]"
-                >
-                  See all
-                  <ArrowRight className="ml-1 h-4 w-4" />
-                </Button>
-              </div>
-
-              {!showFeatureBanner && !fullFeaturesUnlocked ? (
-                <div className="mt-4 rounded-[12px] border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="font-semibold">{dashboardJourney.title}.</p>
-                      <p className="mt-1 text-sm text-amber-800">{dashboardJourney.description}</p>
-                    </div>
-                    {dashboardJourney.href && dashboardJourney.label ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() => followAgentJourneyHref(dashboardJourney.href!, setLocation)}
-                        className="rounded-full border-amber-300 bg-white text-amber-900 hover:bg-amber-100"
-                      >
-                        {dashboardJourney.label}
-                      </Button>
-                    ) : null}
-                  </div>
-                </div>
-              ) : null}
-
-              <div className="mt-4 grid grid-cols-[minmax(0,1fr)_60px_80px] items-center gap-2 border-b border-slate-200 pb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">
-                <span>Metric</span>
-                <span className="text-right">Value</span>
-                <span className="text-right">Status</span>
-              </div>
-
-              <div className="divide-y divide-slate-200">
-                {heroMetrics.map(metric => {
-                  const Icon = metric.icon;
-
-                  return (
-                    <Link
-                      href={
-                        metric.label === 'Appointments Today'
-                          ? calendarDayHref(today)
-                          : metric.label === 'Unread Alerts'
-                            ? '/agent/productivity?tab=reminders'
-                            : inventoryHref
-                      }
-                      aria-label={`Open ${metric.label.toLowerCase()}`}
-                      key={metric.label}
-                      className="grid grid-cols-[minmax(0,1fr)_60px_80px] items-center gap-2 rounded-md py-[11px] transition hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                    >
-                      <div className="flex items-center gap-3">
-                        <span
-                          className={cn(
-                            'flex h-7 w-7 items-center justify-center rounded-[8px]',
-                            metric.iconShellClassName,
-                          )}
-                        >
-                          <Icon className="h-4 w-4" />
-                        </span>
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-medium text-slate-900">
-                            {metric.label}
-                          </p>
-                          <p className="text-xs text-slate-500">
-                            {metric.label === 'Unread Alerts'
-                              ? 'Unread notifications'
-                              : metric.label === 'Appointments Today'
-                                ? 'Showings booked for today'
-                                : 'Currently published inventory'}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="text-right text-[20px] font-semibold tracking-[-0.05em] text-slate-900">
-                        {metric.value}
-                      </div>
-                      <div className="justify-self-end">
-                        <Badge
-                          variant="outline"
-                          className={cn(
-                            'rounded-full border px-[10px] py-[3px] text-[11px] font-semibold',
-                            metric.statusClassName,
-                          )}
-                        >
-                          {metric.status}
-                        </Badge>
-                      </div>
-                    </Link>
-                  );
-                })}
-              </div>
-            </CardShell>
           </div>
-        </section>
-
+          <Button
+            variant="outline"
+            className="rounded-lg bg-white text-sm"
+            aria-label={publicProfileLabel}
+            onClick={() => setLocation(publicProfileHref)}
+          >
+            <UserRound className="size-4" />
+            <span className="hidden sm:inline">{publicProfileLabel}</span>
+            <span className="sm:hidden">Profile</span>
+          </Button>
+        </div>
+        {operationalDataEnabled && (
+          <section aria-label="Today at a glance" className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            {metrics.map(({ label, value, hint, icon: Icon, href, tone }) => (
+              <Link
+                key={label}
+                href={href}
+                aria-label={'Open ' + label.toLowerCase()}
+                aria-describedby={'metric-' + label.replace(/ /g, '-')}
+                className="group relative rounded-2xl border border-slate-200 bg-white p-3 sm:p-4 shadow-sm transition hover:border-blue-300 hover:shadow-md"
+              >
+                <span className="text-[13px] font-semibold text-slate-600">{label}</span>
+                <div
+                  id={'metric-' + label.replace(/ /g, '-')}
+                  className="my-1 flex items-center justify-between"
+                >
+                  <strong className="text-2xl sm:text-[30px] tabular-nums tracking-tight text-slate-950">
+                    {value ?? '–'}
+                  </strong>
+                  <span className={cn('grid size-8 place-items-center rounded-xl', tone)}>
+                    <Icon size={17} />
+                  </span>
+                </div>
+                <span
+                  className={cn(
+                    'text-xs text-slate-500',
+                    value != null && hint.includes('overdue') && 'font-medium text-rose-700',
+                  )}
+                >
+                  {value == null ? 'Awaiting data' : hint}
+                </span>
+              </Link>
+            ))}
+          </section>
+        )}
         <section className="grid gap-[18px] xl:grid-cols-[minmax(0,1fr)_340px]">
           <div className="flex min-w-0 flex-col gap-[18px]">
+            <CardShell className="overflow-hidden px-4 py-5 sm:px-5">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-lg font-semibold tracking-tight text-slate-900">
+                  Your priorities
+                </h2>
+                {operationalDataEnabled && (
+                  <Link
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-primary"
+                    href="/agent/productivity?tab=tasks"
+                  >
+                    All tasks <ArrowRight size={15} />
+                  </Link>
+                )}
+              </div>
+              {groups.length > 2 && (
+                <div
+                  role="group"
+                  aria-label="Filter priorities"
+                  className="mt-3 flex flex-wrap gap-1.5"
+                >
+                  {groups.map(group => (
+                    <button
+                      type="button"
+                      key={group}
+                      aria-pressed={currentFilter === group}
+                      onClick={() => {
+                        setFilter(group);
+                        setExpanded(false);
+                      }}
+                      className="rounded-lg bg-slate-100 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-blue-50 aria-pressed:bg-blue-100 aria-pressed:text-blue-900"
+                    >
+                      {group}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <ul className="mt-3 divide-y divide-slate-100">
+                {visible
+                  .slice(0, expanded ? undefined : 4)
+                  .map(({ title, detail, icon: Icon, tone, label, href }, i) => (
+                    <li key={href || i} className="flex items-center gap-3 py-4 last:pb-1">
+                      <span
+                        className={cn(
+                          'hidden size-10 shrink-0 place-items-center rounded-xl sm:grid',
+                          tone,
+                        )}
+                      >
+                        <Icon size={19} />
+                      </span>
+                      <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                        <p className="text-sm font-semibold text-slate-900">{title}</p>
+                        <p className="mt-1 text-xs leading-5 text-slate-600">{detail}</p>
+                      </div>
+                      {label && href && (
+                        <Button
+                          variant={i === 0 ? 'default' : 'outline'}
+                          className="h-auto max-w-[40%] whitespace-normal rounded-lg px-3 py-2 text-xs"
+                          onClick={() => followAgentJourneyHref(href, setLocation)}
+                        >
+                          {label}
+                        </Button>
+                      )}
+                    </li>
+                  ))}
+              </ul>
+              {visible.length > 4 && (
+                <button
+                  type="button"
+                  className="mt-4 text-sm font-semibold text-primary"
+                  onClick={() => setExpanded(!expanded)}
+                >
+                  {expanded ? 'Show fewer' : 'Show all ' + visible.length}
+                </button>
+              )}
+            </CardShell>
             <CardShell className="relative px-[22px] py-5">
               <div className="flex items-start justify-between gap-3">
                 <div>
@@ -1111,19 +1061,36 @@ export function AgentDashboardOverview({
                 </Button>
               </div>
 
-              <div className="mt-4 grid gap-[6px] md:grid-cols-5">
+              {leadsReady && allLeads.length > 0 && (
+                <div
+                  aria-hidden="true"
+                  className="mt-4 flex h-2 gap-0.5 overflow-hidden rounded-full"
+                >
+                  {PIPELINE_CONFIG.map(
+                    stage =>
+                      pipeline[stage.key].length > 0 && (
+                        <span
+                          key={stage.key}
+                          className={stage.dotClassName}
+                          style={{ flex: pipeline[stage.key].length }}
+                        />
+                      ),
+                  )}
+                </div>
+              )}
+              <div className="mt-4 grid grid-cols-2 gap-[6px] sm:grid-cols-5">
                 {PIPELINE_CONFIG.map(stage => (
                   <Link
                     href="/agent/leads"
                     aria-label={`Open CRM for ${stage.label.toLowerCase()} leads`}
                     key={stage.key}
                     className={cn(
-                      'rounded-[9px] border px-3 py-[9px] transition duration-200 hover:-translate-y-0.5 hover:shadow-soft',
+                      'rounded-[9px] border px-2 py-[9px] transition duration-200 hover:-translate-y-0.5 hover:shadow-soft',
                       stage.shellClassName,
                     )}
                   >
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-2">
+                    <div className="flex items-center justify-between gap-1 sm:flex-col sm:items-start">
+                      <div className="flex items-center gap-1">
                         <span className={cn('h-2.5 w-2.5 rounded-full', stage.dotClassName)} />
                         <span className="text-[11px] font-semibold text-slate-700">
                           {stage.label}
@@ -1267,7 +1234,7 @@ export function AgentDashboardOverview({
                 )}
               {listingsTableRows.length > 0 ? (
                 <div className="mt-4 overflow-x-auto">
-                  <table className="min-w-[760px] w-full border-collapse">
+                  <table className="w-full border-collapse table-fixed [&_th:first-child]:w-[58%] sm:[&_th:first-child]:w-[42%] [&_tr>*:nth-child(2)]:hidden [&_tr>*:nth-child(6)]:hidden max-sm:[&_tr>*:nth-child(3)]:hidden max-sm:[&_tr>*:nth-child(4)]:hidden">
                     <thead>
                       <tr className="border-b border-slate-200 text-left text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">
                         <th className="pb-3 pr-4">Property</th>
@@ -1289,7 +1256,7 @@ export function AgentDashboardOverview({
                           >
                             <td className="py-3 pr-4">
                               <div className="flex items-center gap-3">
-                                <span className="flex h-8 w-10 flex-shrink-0 items-center justify-center overflow-hidden rounded-[6px] bg-[color:color-mix(in_oklab,var(--primary)_8%,white)] text-[var(--primary)]">
+                                <span className="hidden sm:flex h-8 w-10 flex-shrink-0 items-center justify-center overflow-hidden rounded-[6px] bg-[color:color-mix(in_oklab,var(--primary)_8%,white)] text-[var(--primary)]">
                                   {listing.primaryImage ? (
                                     <img
                                       src={listing.primaryImage}
@@ -1304,18 +1271,22 @@ export function AgentDashboardOverview({
                                 <div className="min-w-0">
                                   <Link
                                     href={`/property/${listing.id}`}
-                                    className="block truncate text-sm font-semibold text-slate-900 hover:text-primary hover:underline"
+                                    className="block break-words text-sm font-semibold text-slate-900 hover:text-primary hover:underline"
                                   >
                                     {listing.title}
                                   </Link>
                                   <p className="truncate text-xs text-slate-500">{listing.city}</p>
+                                  <p className="text-xs text-slate-600 sm:hidden">
+                                    {formatPrice(listing.price)} · {listing.enquiries || 0}{' '}
+                                    enquiries
+                                  </p>
                                 </div>
                               </div>
                             </td>
                             <td className="py-3 pr-4 text-[13px] text-slate-600">
                               {formatPropertyType(listing.propertyType)}
                             </td>
-                            <td className="py-3 pr-4 text-[13px] font-semibold text-slate-900">
+                            <td className="py-3 pr-1 text-xs font-semibold text-slate-900">
                               {formatPrice(listing.price)}
                             </td>
                             <td className="py-3 pr-4 text-[13px] text-slate-600">
@@ -1519,7 +1490,13 @@ export function AgentDashboardOverview({
                     : selectedDateLabel}
                 </p>
                 <div className="mt-3 space-y-[7px]">
-                  {selectedDayShowings.length > 0 ? (
+                  {scheduleFailed ? (
+                    <Button variant="outline" onClick={() => void retrySchedule()}>
+                      Retry schedule
+                    </Button>
+                  ) : scheduleLoading ? (
+                    <p>Loading schedule…</p>
+                  ) : selectedDayShowings.length > 0 ? (
                     selectedDayShowings.map(showing => {
                       const scheduled = getScheduleTime(showing);
                       const listing = showing.listingId
@@ -1648,7 +1625,11 @@ export function AgentDashboardOverview({
                     })
                   ) : (
                     <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/90 px-4 py-5 text-sm text-slate-500">
-                      No upcoming appointments in this calendar view.
+                      {scheduleFailed
+                        ? 'Schedule unavailable.'
+                        : scheduleLoading
+                          ? 'Checking appointments…'
+                          : 'No upcoming appointments in this calendar view.'}
                     </div>
                   )}
                 </div>
@@ -1664,6 +1645,9 @@ export function AgentDashboardOverview({
                 Add new appointment
               </Button>
             </CardShell>
+            {onboardingStatus?.approvalStatus === 'approved' && operationalDataEnabled && (
+              <AgentPresenceProof />
+            )}
           </div>
         </section>
       </main>

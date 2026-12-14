@@ -1,5 +1,4 @@
-import { useMemo } from 'react';
-import { useLocation } from 'wouter';
+import { useLocation, useSearch } from 'wouter';
 import { useAuth } from '@/_core/hooks/useAuth';
 import { useAgentOnboardingStatus } from '@/hooks/useAgentOnboardingStatus';
 import { isAgentPlanEntitled } from '@/lib/agentJourney';
@@ -9,6 +8,7 @@ import {
   BarChart3,
   Building2,
   CalendarDays,
+  ListChecks,
   CircleHelp,
   DollarSign,
   Home,
@@ -34,7 +34,7 @@ type NavItem = {
 };
 
 const OPERATE_LINKS = [
-  { label: 'Overview', href: '/agent/dashboard', icon: Home },
+  { label: 'Today', href: '/agent/dashboard', icon: Home },
   { label: 'Listings', href: '/agent/listings', icon: Building2 },
   { label: 'Shared Living', href: '/shared-living/list', icon: Home },
   { label: 'Leads & CRM', href: '/agent/leads', icon: Users },
@@ -75,15 +75,9 @@ export function AgentSidebar({ mode = 'desktop' }: SidebarProps) {
     },
   );
 
-  const activeLeadCount = useMemo(() => {
-    if (!pipelineData) return 0;
-    return (
-      pipelineData.new.length +
-      pipelineData.contacted.length +
-      pipelineData.viewing.length +
-      pipelineData.offer.length
-    );
-  }, [pipelineData]);
+  const activeLeadCount = operationalDataEnabled
+    ? pipelineData?.new.filter(lead => lead.status === 'new').length
+    : undefined;
 
   const initials = user?.name
     ? user.name
@@ -94,7 +88,11 @@ export function AgentSidebar({ mode = 'desktop' }: SidebarProps) {
         .slice(0, 2)
     : 'AG';
 
-  const currentPath = location.split('?')[0];
+  const search = useSearch();
+  const currentPath =
+    location === '/agent/productivity'
+      ? location + '?tab=' + (new URLSearchParams(search).get('tab') || 'calendar')
+      : location.split('?')[0];
 
   const operateLinks: NavItem[] = [
     {
@@ -102,7 +100,7 @@ export function AgentSidebar({ mode = 'desktop' }: SidebarProps) {
     },
     {
       ...OPERATE_LINKS[1],
-      badge: stats?.activeListings || undefined,
+      badge: operationalDataEnabled ? stats?.activeListings || undefined : undefined,
     },
     {
       ...OPERATE_LINKS[2],
@@ -117,6 +115,7 @@ export function AgentSidebar({ mode = 'desktop' }: SidebarProps) {
     {
       ...OPERATE_LINKS[5],
     },
+    { label: 'Tasks & follow-ups', href: '/agent/productivity?tab=tasks', icon: ListChecks },
   ];
 
   const handleLogout = async () => {
@@ -136,11 +135,26 @@ export function AgentSidebar({ mode = 'desktop' }: SidebarProps) {
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(0,92,168,0.07),transparent_34%)]" />
 
       <div className="relative z-10 flex h-full min-h-0 flex-col">
-        <div className="px-4 pt-4">
+        <button
+          type="button"
+          onClick={() => setLocation('/agent/dashboard')}
+          className="flex items-center gap-2 px-5 py-4 text-left"
+        >
+          <span className="grid size-9 place-items-center rounded-xl bg-primary text-white">
+            <Home size={20} />
+          </span>
+          <span className="text-base font-bold tracking-tight text-slate-900">
+            Property Listify
+            <span className="block text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+              Agent OS
+            </span>
+          </span>
+        </button>
+        <div className="px-3">
           <button
             type="button"
             onClick={() => setLocation('/agent/settings')}
-            className="w-full rounded-[10px] border border-[color:color-mix(in_oklab,var(--primary)_20%,white)] bg-[color:color-mix(in_oklab,var(--primary)_6%,white)] px-[14px] py-[14px] text-left transition hover:bg-[color:color-mix(in_oklab,var(--primary)_10%,white)]"
+            className="w-full rounded-[10px] border border-[color:color-mix(in_oklab,var(--primary)_20%,white)] bg-[color:color-mix(in_oklab,var(--primary)_6%,white)] px-[14px] py-2 text-left transition hover:bg-[color:color-mix(in_oklab,var(--primary)_10%,white)]"
           >
             <div className="flex items-center gap-3">
               <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-[#5a9bd6] to-[var(--primary)] text-[13px] font-semibold text-white shadow-[0_10px_28px_rgba(0,92,168,0.24)]">
@@ -155,21 +169,18 @@ export function AgentSidebar({ mode = 'desktop' }: SidebarProps) {
                 </p>
               </div>
             </div>
-            <span className="mt-[9px] inline-flex rounded-[4px] bg-[var(--primary)] px-[9px] py-[2.5px] text-[9.5px] font-bold uppercase tracking-[0.14em] text-white">
-              Real Estate Agent
-            </span>
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-3 py-[10px]">
+        <nav aria-label="Agent workspace" className="flex-1 overflow-y-auto px-3 py-[10px]">
           <SidebarSection
-            title="Operate"
+            title="Workspace"
             items={operateLinks}
             currentPath={currentPath}
             onNavigate={setLocation}
           />
           <SidebarSection
-            title="Grow"
+            title="Business"
             items={GROW_LINKS}
             currentPath={currentPath}
             onNavigate={setLocation}
@@ -177,7 +188,7 @@ export function AgentSidebar({ mode = 'desktop' }: SidebarProps) {
           />
         </nav>
 
-        <div className="relative z-10 border-t border-slate-200 px-4 py-[14px]">
+        <div className="relative z-10 border-t border-slate-200 px-4 py-2">
           <p className="px-2 pb-[6px] text-[9px] font-semibold uppercase tracking-[0.18em] text-slate-400">
             Manage
           </p>
@@ -229,19 +240,20 @@ function SidebarSection({
       <div className="space-y-1">
         {items.map(item => {
           const isActive =
-            currentPath === item.href.split('?')[0] ||
+            currentPath === item.href ||
             (item.href === AGENT_ADVERTISING_HREF && currentPath.startsWith(`${item.href}/`));
 
           return (
             <button
               key={item.label}
               type="button"
+              aria-current={isActive ? 'page' : undefined}
               onClick={() => onNavigate(item.href)}
               className={cn(
-                'flex w-full items-center gap-[11px] rounded-[10px] border px-[10px] py-[9.5px] text-left text-[13px] transition',
+                'flex w-full items-center gap-[11px] rounded-[10px] border px-[10px] py-2 text-left text-[13px] transition',
                 isActive
                   ? 'border-[color:color-mix(in_oklab,var(--primary)_20%,white)] bg-[color:color-mix(in_oklab,var(--primary)_6%,white)] font-semibold text-[var(--primary)]'
-                  : 'border-transparent text-slate-500 hover:bg-[color:color-mix(in_oklab,var(--primary)_6%,white)] hover:text-slate-900',
+                  : 'border-transparent text-slate-600 hover:bg-[color:color-mix(in_oklab,var(--primary)_6%,white)] hover:text-slate-900',
               )}
             >
               <item.icon

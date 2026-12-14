@@ -5,7 +5,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { trpc } from '@/lib/trpc';
 import { useAgentOnboardingStatus } from '@/hooks/useAgentOnboardingStatus';
-import { getAgentJourneyAction, getPublishBlock, isAgentWorkspaceOpen, isAgentPlanEntitled } from '@/lib/agentJourney';
+import {
+  getAgentJourneyAction,
+  getPublishBlock,
+  isAgentWorkspaceOpen,
+  isAgentPlanEntitled,
+} from '@/lib/agentJourney';
 import { openPlanGate } from '@/lib/agentPlanGate';
 import { Building2, CalendarDays, CalendarPlus, Loader2, Plus, Search, Users } from 'lucide-react';
 import { NotificationCenter } from './NotificationCenter';
@@ -84,18 +89,14 @@ export function AgentTopNav() {
   const normalizedSearch = searchQuery.trim().toLocaleLowerCase();
   const workspaceStatusUnavailable = Boolean(onboardingError);
   const workspaceUnlocked =
-    !onboardingLoading &&
-    !workspaceStatusUnavailable &&
-    isAgentPlanEntitled(onboardingStatus);
+    !onboardingLoading && !workspaceStatusUnavailable && isAgentPlanEntitled(onboardingStatus);
   const workspaceSearchLocked =
     !onboardingLoading && !workspaceStatusUnavailable && !workspaceUnlocked;
   const workspaceSearchUnavailable =
     onboardingLoading || workspaceStatusUnavailable || !workspaceUnlocked;
   const canSearch = normalizedSearch.length >= 2 && user?.role === 'agent' && workspaceUnlocked;
   const listingAccessLocked =
-    !onboardingLoading &&
-    !workspaceStatusUnavailable &&
-    !isAgentPlanEntitled(onboardingStatus);
+    !onboardingLoading && !workspaceStatusUnavailable && !isAgentPlanEntitled(onboardingStatus);
   const journeyAction = getAgentJourneyAction(onboardingStatus, { agentLaunchAccessAvailable });
   // Paid but cannot publish yet: show the reason, never the plan panel.
   const publishBlock =
@@ -263,7 +264,7 @@ export function AgentTopNav() {
 
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/92 backdrop-blur-xl">
-      <div className="flex min-h-[58px] flex-wrap items-center gap-3 px-4 py-2 md:px-7 xl:h-[58px] xl:flex-nowrap xl:gap-3 xl:py-0">
+      <div className="flex min-h-[58px] flex-wrap items-center gap-3 pr-4 pl-14 py-2 lg:px-7 xl:h-[58px] xl:flex-nowrap xl:gap-3 xl:py-0">
         <div className="hidden items-center gap-3 xl:flex">
           <div className="text-[13px] text-slate-500">
             <strong className="font-semibold text-slate-700">{dateParts.dayLabel}</strong>
@@ -272,7 +273,7 @@ export function AgentTopNav() {
           <div className="h-6 w-px bg-slate-200" />
         </div>
 
-        <div className="relative min-w-[220px] flex-1 xl:max-w-[340px]">
+        <div className="relative min-w-0 flex-1 xl:max-w-[340px]">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <Input
             value={searchQuery}
@@ -382,7 +383,7 @@ export function AgentTopNav() {
             type="button"
             onClick={startListing}
             disabled={onboardingLoading || workspaceStatusUnavailable}
-            className="h-[34px] rounded-full bg-[var(--primary)] px-[18px] text-[12.5px] font-medium text-white shadow-[0_8px_28px_rgba(0,92,168,0.24)] hover:bg-[#0b4b81]"
+            className="h-9 rounded-lg bg-[var(--primary)] px-3 text-[12.5px] font-medium text-white shadow-sm hover:bg-[#0b4b81]"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>
@@ -401,7 +402,7 @@ export function AgentTopNav() {
               type="button"
               variant="outline"
               onClick={() => setLocation('/agent/productivity')}
-              className="hidden h-[34px] rounded-full border-slate-200 bg-white px-[14px] text-[12.5px] text-slate-600 hover:border-[color:color-mix(in_oklab,var(--primary)_24%,white)] hover:bg-[color:color-mix(in_oklab,var(--primary)_6%,white)] hover:text-[var(--primary)] xl:inline-flex"
+              className="hidden h-9 rounded-lg border-slate-200 bg-white px-[14px] text-[12.5px] text-slate-600 hover:border-[color:color-mix(in_oklab,var(--primary)_24%,white)] hover:bg-[color:color-mix(in_oklab,var(--primary)_6%,white)] hover:text-[var(--primary)] xl:inline-flex"
             >
               <CalendarPlus className="h-3.5 w-3.5" />
               <span>Book Showing</span>

@@ -168,3 +168,49 @@ it('keeps actions available for all new enquiries without guessing which one to 
   clickFirst('Open enquiries');
   expect(mock.navigate).toHaveBeenCalledWith('/agent/leads');
 });
+
+it('filters due work to open leads through today and opens the correct conversation', () => {
+  const overdue = {
+    ...enquiry,
+    id: 53,
+    status: 'contacted',
+    name: 'Lerato',
+    nextFollowUp: new Date(Date.now() - 86400000),
+  };
+  mock.pipeline.mockReturnValue({
+    data: {
+      new: [enquiry],
+      contacted: [
+        overdue,
+        { ...overdue, id: 54, name: 'Future', nextFollowUp: new Date(Date.now() + 172800000) },
+        { ...overdue, id: 55, name: 'Unknown', nextFollowUp: 'invalid' },
+      ],
+      viewing: [],
+      offer: [],
+      closed: [{ ...overdue, id: 56, name: 'Completed', status: 'closed' }],
+    },
+  });
+  dashboard();
+  expect(screen.getByText('1 overdue')).toBeTruthy();
+  clickFirst('Follow-ups');
+  expect(screen.queryByRole('button', { name: 'Open enquiry' })).toBeNull();
+  expect(screen.getByText('Follow up with Lerato')).toBeTruthy();
+  expect(screen.getAllByRole('button', { name: 'Follow up' })).toHaveLength(1);
+  clickFirst('Follow up');
+  expect(mock.navigate).toHaveBeenCalledWith('/agent/leads?leadId=53');
+  clickFirst('All');
+  expect(screen.getByRole('button', { name: 'Open enquiry' })).toBeTruthy();
+});
+it('hides cached follow-up priorities after access ends', () => {
+  mock.pipeline.mockReturnValue({
+    data: {
+      new: [],
+      contacted: [{ ...enquiry, status: 'contacted', nextFollowUp: new Date(0) }],
+      viewing: [],
+      offer: [],
+      closed: [],
+    },
+  });
+  dashboard(false);
+  expect(screen.queryByText(/Follow up with Example/)).toBeNull();
+});

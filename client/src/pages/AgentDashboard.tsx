@@ -42,12 +42,19 @@ export default function AgentDashboard() {
   }
 
   if (!status) return null;
+  const compactStatus =
+    status.approvalStatus === 'approved' &&
+    status.subscriptionStatus === 'active' &&
+    agentLaunchAccessAvailable &&
+    status.recommendedNextStep === 'dashboard' &&
+    status.commercial?.ownerSource !== 'agency_membership';
 
   return (
     <AgentAppShell>
       <div className="flex flex-col gap-4">
-        <AgentStatusStrip agentLaunchAccessAvailable={agentLaunchAccessAvailable} />
-        <AgentServicesReferralPanel />
+        {compactStatus ? null : (
+          <AgentStatusStrip agentLaunchAccessAvailable={agentLaunchAccessAvailable} />
+        )}
         {!isAgentPlanEntitled(status) ? (
           <section className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-amber-950">
             <h2 className="text-lg font-semibold">Prepare your professional workspace</h2>
@@ -61,9 +68,11 @@ export default function AgentDashboard() {
           </section>
         ) : null}
         <AgentDashboardOverview
+          compactStatus={compactStatus}
           onboardingStatus={status}
           agentLaunchAccessAvailable={agentLaunchAccessAvailable}
         />
+        <AgentServicesReferralPanel />
       </div>
     </AgentAppShell>
   );
