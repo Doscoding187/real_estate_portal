@@ -1,5 +1,6 @@
 import { parseDelimitedList } from '@/lib/agentPresence';
 import type { AgentCoverageArea } from '@shared/agentCoverageArea';
+import { isCanonicalPlaceId } from '@shared/placeAuthority';
 
 /**
  * Public agent-discovery rules for the /agents page.
@@ -77,13 +78,209 @@ export function resolveJourneyFilter(
 
 /**
  * Contact deep link into the agent microsite. `contact=1` opens the
- * existing consent-based enquiry dialog there; `intent` prefills the
- * visitor's message with their journey (editable, never sent silently).
+ * existing consent-based enquiry dialog there; `intent`, `place` and
+ * `spec` carry the visitor's discovery context into an editable message
+ * prefill (never sent silently, never used as routing authority).
  */
-export function agentContactHref(slug: string, intent: AgentJourneyIntent | null): string {
+export function agentContactHref(
+  slug: string,
+  intent: AgentJourneyIntent | null,
+  context?: { placeLabel?: string | null; specialization?: string | null },
+): string {
   const params = new URLSearchParams({ contact: '1' });
   if (intent) params.set('intent', intent);
+  if (context?.placeLabel) params.set('place', context.placeLabel);
+  if (context?.specialization) params.set('spec', context.specialization);
   return `/agents/${slug}?${params.toString()}`;
+}
+
+/** Landing exposure tabs: factual filters over declared data, not ranks. */
+export type LandingTab = 'all' | 'early' | 'experienced' | 'verified';
+
+export function isEarlyExperience(agent: AgentDiscoveryLike): boolean {
+  return (
+    typeof agent.yearsExperience === 'number' &&
+    agent.yearsExperience >= 1 &&
+    agent.yearsExperience <= 3
+  );
+}
+
+export function matchesLandingTab(agent: AgentDiscoveryLike, tab: LandingTab): boolean {
+  if (tab === 'all') return true;
+  if (tab === 'early') return isEarlyExperience(agent);
+  if (tab === 'experienced')
+    return typeof agent.yearsExperience === 'number' && agent.yearsExperience >= 10;
+  return (
+    (agent as AgentDiscoveryLike & { isVerified?: number | boolean }).isVerified === true ||
+    Number((agent as AgentDiscoveryLike & { isVerified?: number | boolean }).isVerified) === 1
+  );
+}
+
+/**
+ * The mixed landing set: daily rotation first, then — per the founder's
+ * exposure policy — if the visible slice contains no suitable
+ * 1–3-year declared-experience professional, the first such agent in
+ * rotated order takes the last slot. Exposure inside relevance, never
+ * instead of it; this is presentation order, not earned recognition.
+ */
+export function landingDiscoverySet<T extends AgentDiscoveryLike>(
+  agents: readonly T[],
+  seed: string,
+  limit = 6,
+): T[] {
+  const rotated = rotateAgentsFairly(agents, seed);
+  const slice = rotated.slice(0, limit);
+  if (slice.some(isEarlyExperience) || slice.length === 0) return slice;
+  const emerging = rotated.find(agent => isEarlyExperience(agent) && !slice.includes(agent));
+  if (!emerging) return slice;
+  return [...slice.slice(0, -1), emerging];
+}
+
+export type ResultsSort = 'relevant' | 'name' | 'experienced';
+
+/**
+ * Presentation order inside an already-relevant eligible pool only.
+ * 'relevant' is the stable daily rotation (fairness within relevance);
+ * listing volume is never a factor. The name/experience orders use
+ * declared data only and are explicit visitor choices in the UI.
+ */
+export function sortAgentsForResults<T extends AgentDiscoveryLike>(
+  agents: readonly T[],
+  sort: ResultsSort,
+  seed: string,
+): T[] {
+  if (sort === 'name') {
+    return [...agents].sort((a, b) => agentDisplayName(a).localeCompare(agentDisplayName(b)));
+  }
+  if (sort === 'experienced') {
+    return [...agents].sort(
+      (a, b) =>
+        (b.yearsExperience ?? -1) - (a.yearsExperience ?? -1) ||
+        agentDisplayName(a).localeCompare(agentDisplayName(b)),
+    );
+  }
+  return rotateAgentsFairly(agents, seed);
+}
+
+export type LanguageFacet = { label: string; count: number };
+
+/** Language facets counted from declared profile languages. */
+export function collectLanguageFacets(agents: readonly AgentDiscoveryLike[]): LanguageFacet[] {
+  const byKey = new Map<string, LanguageFacet>();
+  for (const agent of agents) {
+    const seen = new Set<string>();
+    for (const label of parseDelimitedList(agent.languages)) {
+      const key = label.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const facet = byKey.get(key);
+      if (facet) facet.count += 1;
+      else byKey.set(key, { label, count: 1 });
+    }
+  }
+  return [...byKey.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+}
+
+export function matchesLanguage(agent: AgentDiscoveryLike, language: string | null): boolean {
+  if (!language) return true;
+  return parseDelimitedList(agent.languages).some(
+    value => value.toLowerCase() === language.toLowerCase(),
+  );
+}
+
+const JOURNEY_INTENTS: AgentJourneyIntent[] = [
+  'buy',
+  'sell',
+  'rent',
+  'let',
+  'developments',
+  'investment',
+];
+
+export type AgentDiscoveryQueryState = {
+  canonicalPlaceId: string | null;
+  intent: AgentJourneyIntent | null;
+  serviceIntent: AgentServiceIntent;
+  specialization: string | null;
+  query: string;
+  language: string | null;
+  sort: ResultsSort;
+  /** True when the URL represents an explicit focused search. */
+  isFocused: boolean;
+};
+
+/**
+ * Canonical /agents query state. Param names mirror the existing inbound
+ * contract (`canonicalPlaceId`); legacy inbound links carrying only a
+ * place keep their rail-only semantics because isFocused stays false
+ * unless an explicit-result param (mode/intent/service/spec/q/lang) is
+ * present. Unknown/malformed values fail closed to defaults.
+ */
+export function parseAgentDiscoveryQuery(search: string): AgentDiscoveryQueryState {
+  const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
+  const rawPlace = params.get('canonicalPlaceId')?.trim() ?? '';
+  const canonicalPlaceId = rawPlace && isCanonicalPlaceId(rawPlace) ? rawPlace : null;
+  const rawIntent = params.get('intent')?.trim() as AgentJourneyIntent | null;
+  const intent = rawIntent && JOURNEY_INTENTS.includes(rawIntent) ? rawIntent : null;
+  const rawService = params.get('service')?.trim();
+  const serviceParam =
+    rawService === 'buy_or_sell' || rawService === 'rent_or_let' ? rawService : null;
+  const serviceFromIntent: AgentServiceIntent =
+    intent === 'buy' || intent === 'sell' || intent === 'developments'
+      ? 'buy_or_sell'
+      : intent === 'rent' || intent === 'let'
+        ? 'rent_or_let'
+        : 'all';
+  const serviceIntent = serviceParam ?? serviceFromIntent;
+  const specialization = params.get('spec')?.trim() || null;
+  const query = params.get('q')?.trim() ?? '';
+  const language = params.get('lang')?.trim() || null;
+  const rawSort = params.get('sort')?.trim();
+  const sort: ResultsSort = rawSort === 'name' || rawSort === 'experienced' ? rawSort : 'relevant';
+  const isFocused = Boolean(
+    params.get('mode') === 'results' ||
+    intent ||
+    serviceParam ||
+    specialization ||
+    query ||
+    language,
+  );
+  return {
+    canonicalPlaceId,
+    intent,
+    serviceIntent,
+    specialization,
+    query,
+    language,
+    sort,
+    isFocused,
+  };
+}
+
+export function buildAgentDiscoveryQuery(state: {
+  canonicalPlaceId: string | null;
+  intent: AgentJourneyIntent | null;
+  serviceIntent: AgentServiceIntent;
+  specialization: string | null;
+  query: string;
+  language: string | null;
+  sort: ResultsSort;
+  isFocused: boolean;
+  preserveParams?: Iterable<[string, string]>;
+}): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of state.preserveParams ?? []) {
+    if (key === 'preview' && value) params.set('preview', value);
+  }
+  if (state.canonicalPlaceId) params.set('canonicalPlaceId', state.canonicalPlaceId);
+  if (state.intent) params.set('intent', state.intent);
+  else if (state.serviceIntent !== 'all') params.set('service', state.serviceIntent);
+  if (state.specialization) params.set('spec', state.specialization);
+  if (state.query.trim()) params.set('q', state.query.trim());
+  if (state.language) params.set('lang', state.language);
+  if (state.sort !== 'relevant') params.set('sort', state.sort);
+  if (state.isFocused) params.set('mode', 'results');
+  return params.toString();
 }
 
 export function agentDisplayName(agent: {

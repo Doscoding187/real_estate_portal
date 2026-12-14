@@ -236,3 +236,95 @@ Founder inspection of `http://localhost:5173/agents?preview=populated`
 push/PR. Further substantive findings return to founder/ChatGPT for a
 materiality decision (one correction cycle rule). Production remains
 unavailable (D-007).
+
+---
+
+## Iteration 3 — founder prototype alignment (2026-12-14, local checkpoint)
+
+Reference: `/home/edwardspc/Downloads/see this/` (interactive HTML prototype
++ `agent-discovery-design-handoff.md` + design screenshots), founder-directed
+after V2. Same branch/worktree; technical foundation preserved (eligibility
+gate, canonical coverage, microsite/enquiry authorities, public allowlists).
+
+### What changed
+
+- **Matching logic made explicit (eligibility → relevance → exposure).**
+  Location = declared canonical operating areas only (never office address
+  or listing locations); intent (buy/sell/rent/let) kept separate from
+  capability (`focus`) and carried into the enquiry; specialisation =
+  declared facets intersected with intent/place/language. No listing-count
+  or experience advantage in the default relevant-rotated order.
+  `landingDiscoverySet` guarantees a suitable 1–3-year declared-experience
+  profile a slot in the limited landing collection when available
+  (exposure policy, not an earned badge).
+- **Landing** matches the prototype composition: light-blue hero panel
+  with illustration, numbered 3-step finder (Where / What do you need /
+  Any specialisation?), popular-area pills, name-search link, four journey
+  tiles, exposure tabs (Discover / 1–3 years / Experienced / Verified —
+  factual filters, no hierarchy sections), 4-column portrait cards with
+  focus pill + verified line + View/Contact actions, illustrated
+  specialisation tiles, compact geography tiles, trust panel, light CTA.
+- **Results**: breadcrumb, "Property agents serving {area}" titles,
+  refine sidebar (name, language facets from declared data, discovery-order
+  note), applied-filter chips, sort select (Relevant·rotated default,
+  Name A–Z, Most experienced — all from declared data), focus-pill cards.
+  **URL query state** is now canonical and shareable
+  (`canonicalPlaceId`, `intent`, `service`, `spec`, `q`, `lang`, `sort`,
+  `mode=results`): parsed on load, written back debounced; a bare legacy
+  inbound place link keeps rail-only semantics (not focused).
+- **Microsite (agent profile)**: "Your local property specialist"
+  eyebrow, role · area subline, specialisation chips, always-present
+  Contact agent hero action, back-to-search-results (history-aware),
+  anchor tabs (Overview / Expertise & areas / Properties / Professional
+  details / Contact), "Meet {first}" with declared-experience/language
+  chips, "How can I help you?" intent actions (Buy/Sell/Discuss/Consultation
+  → dialog with editable prefill), combined expertise chips
+  (specialisations + property types), expanded Professional details
+  (status, agency, declared experience, credential check when verified,
+  languages), honest zero-listings state, "Let's discuss your property
+  needs" contact panel. All pre-existing testids preserved.
+- **Lead context**: discovery Contact links carry `intent`, `place`, `spec`;
+  the microsite composes them into the editable message and tags the lead
+  `sourceSurface`/`leadSource = agent_discovery` through the existing
+  enquiry schema (defaults unchanged elsewhere). Recipient resolution and
+  consent stay server-authoritative; nothing is auto-sent.
+
+### Verification evidence (V3, 2026-12-14)
+
+- Regression: **114/114** across Agents (20), discovery lib (29),
+  microsite (28, incl. help-intent, zero-listings, deep-link context +
+  provenance submit), enquiry dialog (7), homepage professionals (3),
+  routes (5), public-profile governance contract (22).
+- CI gates: `lint:tsnocheck-baseline` ✓, `lint:check` ✓ 0 errors,
+  `type-check` ✓, production `build` ✓.
+- Browser (Playwright on `http://localhost:5173`, canonical local backend
+  read-only): desktop+mobile landing, URL-restored focused results
+  (Centurion + Sell via shared link), desktop+mobile agent profile
+  (browser-intercepted tRPC fixture in the screenshot harness only — no
+  DB seeding, no app-code fake), sparse, empty — **0 console errors,
+  0 failed requests, 0px overflow** in all finals. Screenshots:
+  `/tmp/opencode/agent-discovery-v3-shots/`.
+- Live directory still has zero approved agents locally, so live
+  populated evidence uses the labelled dev-preview fixtures.
+
+### Independent decisions in V3 (for founder acceptance)
+
+1. Results default order is the daily rotation within the relevant pool
+   (prototype behaviour); explicit visitor-chosen sorts are offered.
+2. Landing exposure tabs filter by declared years/verified flags only;
+   no earned badges (Rising Star / Highly Responsive / Client Recommended
+   remain deferred until governed performance data exists, and
+   "New on Property Listify" still needs an approved derived-data
+   contract — join dates stay restricted).
+3. The established dark editorial microsite design system was retained
+   and restructured to the prototype's information architecture rather
+   than reskinned to the prototype's light card hero.
+4. Place/specialisation context travels in the editable enquiry message
+   plus `agent_discovery` provenance fields; no new lead schema fields.
+
+### Next objective (V3)
+
+Founder inspection of `http://localhost:5173/agents?preview=populated`,
+a shared results link, and the profile via the preview harness notes in
+the handover. Approval → push/PR; otherwise refinement direction.
+Production remains unavailable (D-007).

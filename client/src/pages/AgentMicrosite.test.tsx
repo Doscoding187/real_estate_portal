@@ -261,7 +261,11 @@ describe('AgentMicrosite public web presence', () => {
 
   it('opens the enquiry dialog from the directory contact deep link with intent prefill', async () => {
     profileResult.current = { data: baseProfile as never, isLoading: false, isError: false };
-    window.history.pushState({}, '', '/agents/jane-agent?contact=1&intent=sell');
+    window.history.pushState(
+      {},
+      '',
+      '/agents/jane-agent?contact=1&intent=sell&place=Centurion&spec=Residential%20Sales',
+    );
 
     render(<AgentMicrosite />);
 
@@ -270,11 +274,56 @@ describe('AgentMicrosite public web presence', () => {
       /How can Jane Agent help/i,
     ) as HTMLTextAreaElement;
     expect(message.value).toContain('sell my property');
+    expect(message.value).toContain('Centurion');
+    expect(message.value).toContain('Residential Sales');
     expect(trackMutate).toHaveBeenCalledWith(
       expect.objectContaining({
         properties: expect.objectContaining({ surface: 'directory' }),
       }),
     );
+
+    fireEvent.change(within(dialog).getByLabelText(/Your name/i), {
+      target: { value: 'Centurion Seller' },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/Email address/i), {
+      target: { value: 'seller@example.test' },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/Phone number/i), {
+      target: { value: '082 123 4567' },
+    });
+    fireEvent.click(within(dialog).getByLabelText(/I agree to be contacted/i));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Send enquiry' }));
+
+    expect(createLeadMutate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sourceSurface: 'agent_discovery',
+        leadSource: 'agent_discovery',
+      }),
+    );
+  });
+
+  it('opens the dialog with a prefill when a help-intent action is chosen', async () => {
+    profileResult.current = { data: baseProfile as never, isLoading: false, isError: false };
+
+    render(<AgentMicrosite />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Sell my property/ }));
+
+    const dialog = await screen.findByTestId('agent-profile-enquiry-dialog');
+    const message = within(dialog).getByLabelText(
+      /How can Jane Agent help/i,
+    ) as HTMLTextAreaElement;
+    expect(message.value).toContain('sell my property');
+  });
+
+  it('shows an honest zero-listings state when the agent has no published properties', () => {
+    profileResult.current = { data: baseProfile as never, isLoading: false, isError: false };
+
+    render(<AgentMicrosite />);
+
+    expect(screen.getByTestId('no-listings-state')).toBeDefined();
+    expect(screen.getByText('No active listings right now')).toBeDefined();
+    expect(screen.queryByTestId('inventory-section')).toBeNull();
   });
 
   it('uses neutral local-market copy instead of an awkward possessive heading', () => {

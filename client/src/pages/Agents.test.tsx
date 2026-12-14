@@ -24,6 +24,10 @@ const { servingResult, urlSearch } = vi.hoisted(() => ({
   urlSearch: { value: '' },
 }));
 
+const { navigateMock } = vi.hoisted(() => ({
+  navigateMock: vi.fn(),
+}));
+
 vi.mock('wouter', () => ({
   Link: ({
     children,
@@ -35,6 +39,7 @@ vi.mock('wouter', () => ({
     </a>
   ),
   useSearch: () => urlSearch.value,
+  useLocation: () => ['/agents', navigateMock],
 }));
 
 vi.mock('@/lib/trpc', () => ({
@@ -125,6 +130,7 @@ const rentalsAgent = {
   lastName: 'Renter',
   focus: 'rentals',
   specialization: 'Luxury Rentals',
+  languages: 'English, isiZulu',
   yearsExperience: 2,
   areasServed: [
     {
@@ -221,16 +227,19 @@ describe('Agents public discovery page', () => {
 
     render(<Agents />);
 
+    fireEvent.click(screen.getByRole('button', { name: /Search by agent name/ }));
     const input = screen.getByLabelText('Search agents') as HTMLInputElement;
 
     fireEvent.change(input, { target: { value: 'Bryanston' } });
     expect(screen.getAllByTestId('agent-result-card')).toHaveLength(1);
 
-    fireEvent.change(input, { target: { value: 'Cape Town' } });
+    fireEvent.change(screen.getByLabelText('Search agents'), {
+      target: { value: 'Cape Town' },
+    });
     expect(screen.queryByTestId('agent-result-card')).toBeNull();
     expect(screen.getByText('No agents match your search')).toBeDefined();
 
-    fireEvent.change(input, { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('Search agents'), { target: { value: '' } });
     expect(screen.getByTestId('agent-card')).toBeInTheDocument();
   });
 });
@@ -301,7 +310,7 @@ describe('Agents discovery landing and focused results', () => {
     fireEvent.click(screen.getByRole('button', { name: /Find agents in Bryanston/ }));
 
     expect(
-      screen.getByRole('heading', { name: 'Property agents in Bryanston' }),
+      screen.getByRole('heading', { name: 'Property agents serving Bryanston' }),
     ).toBeInTheDocument();
     expect(screen.getAllByTestId('agent-result-card')).toHaveLength(1);
     expect(screen.getByText('Jane Agent')).toBeInTheDocument();
@@ -330,6 +339,55 @@ describe('Agents discovery landing and focused results', () => {
       screen.getByRole('heading', { name: 'Discover property professionals' }),
     ).toBeInTheDocument();
     expect(screen.getAllByTestId('agent-card')).toHaveLength(2);
+  });
+
+  it('filters the mixed landing set by declared-experience tabs', () => {
+    render(<Agents />);
+
+    fireEvent.click(screen.getByRole('button', { name: "1–3 years' experience" }));
+
+    expect(screen.getAllByTestId('agent-card')).toHaveLength(1);
+    expect(screen.getByText('Sam Renter')).toBeInTheDocument();
+    expect(screen.queryByText('Jane Agent')).toBeNull();
+  });
+
+  it('restores a focused search from the URL query state', () => {
+    urlSearch.value = 'intent=sell&spec=Residential+Sales';
+
+    render(<Agents />);
+
+    expect(
+      screen.getByRole('heading', { name: 'Agents specialising in Residential Sales' }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByTestId('agent-result-card')).toHaveLength(1);
+    expect(screen.getByText('Jane Agent')).toBeInTheDocument();
+    expect(screen.getByTestId('agent-contact-link')).toHaveAttribute(
+      'href',
+      expect.stringContaining('intent=sell'),
+    );
+  });
+
+  it('sorts focused results by name when requested', () => {
+    render(<Agents />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Find agents' }));
+    fireEvent.change(screen.getByLabelText('Sort agents'), { target: { value: 'name' } });
+
+    const cards = screen.getAllByTestId('agent-result-card');
+    expect(cards).toHaveLength(2);
+    expect(cards[0].textContent).toContain('Jane Agent');
+    expect(cards[1].textContent).toContain('Sam Renter');
+  });
+
+  it('refines focused results by declared language', () => {
+    render(<Agents />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Find agents' }));
+    fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'isiZulu' } });
+
+    expect(screen.getAllByTestId('agent-result-card')).toHaveLength(1);
+    expect(screen.getByText('Sam Renter')).toBeInTheDocument();
+    expect(screen.queryByText('Jane Agent')).toBeNull();
   });
 
   it('renders labelled sample profiles only in the dev populated preview', () => {

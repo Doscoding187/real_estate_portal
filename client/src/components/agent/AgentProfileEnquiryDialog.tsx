@@ -31,6 +31,9 @@ type AgentProfileEnquiryDialogProps = {
   presentation?: 'dialog' | 'inline';
   /** Editable starting message, e.g. carried from a directory journey intent. */
   initialMessage?: string;
+  /** Lead provenance carried through existing supported fields. */
+  sourceSurface?: string;
+  leadSource?: string;
 };
 
 type AgentProfileEnquiryForm = {
@@ -63,6 +66,8 @@ export function AgentProfileEnquiryDialog({
   onSubmitted,
   presentation = 'dialog',
   initialMessage,
+  sourceSurface = 'agent_profile_enquiry',
+  leadSource = 'agent_profile',
 }: AgentProfileEnquiryDialogProps) {
   const inline = presentation === 'inline';
   const fieldPrefix = useId();
@@ -152,8 +157,8 @@ export function AgentProfileEnquiryDialog({
       message: form.message.trim(),
       leadType: 'inquiry',
       source: 'agent_profile',
-      sourceSurface: 'agent_profile_enquiry',
-      leadSource: 'agent_profile',
+      sourceSurface,
+      leadSource,
       website: form.website,
       captureRequestId,
       consent: publicLeadConsent(

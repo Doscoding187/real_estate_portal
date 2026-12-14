@@ -1,9 +1,9 @@
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { trpc } from '@/lib/trpc';
 import {
   ArrowLeft,
   ArrowRight,
-  BadgeCheck,
+  ArrowUpRight,
   Briefcase,
   Building2,
   CircleDollarSign,
@@ -17,8 +17,9 @@ import {
   Sparkles,
   Tag,
   TrendingUp,
+  Users,
 } from 'lucide-react';
-import { Link, useSearch } from 'wouter';
+import { Link, useLocation, useSearch } from 'wouter';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -32,18 +33,27 @@ import { parseDelimitedList } from '@/lib/agentPresence';
 import {
   agentContactHref,
   agentDisplayName,
+  buildAgentDiscoveryQuery,
   collectAreaFacets,
+  collectLanguageFacets,
   collectSpecializationFacets,
-  focusLabel,
+  isEarlyExperience,
+  landingDiscoverySet,
   matchesAgentSearch,
+  matchesLandingTab,
+  matchesLanguage,
   matchesPlace,
   matchesServiceIntent,
   matchesSpecialization,
+  parseAgentDiscoveryQuery,
   resolveJourneyFilter,
   rotateAgentsFairly,
+  sortAgentsForResults,
   todaySeed,
   type AgentJourneyIntent,
   type AgentServiceIntent,
+  type LandingTab,
+  type ResultsSort,
 } from '@/lib/agentDiscovery';
 import { isCanonicalPlaceId } from '@shared/placeAuthority';
 
@@ -65,32 +75,37 @@ const JOURNEY_TILES: Array<{
   sublabel: string;
   Icon: typeof Home;
 }> = [
-  { value: 'buy', label: 'Buy a home', sublabel: 'Find your next home', Icon: Home },
+  { value: 'buy', label: 'Buy a home', sublabel: 'Find a property to call home', Icon: Home },
   {
     value: 'sell',
     label: 'Sell my property',
-    sublabel: 'List with a local expert',
+    sublabel: 'Find help with your next move',
     Icon: CircleDollarSign,
   },
-  { value: 'rent', label: 'Find a rental', sublabel: 'Homes to rent near you', Icon: KeyRound },
   {
-    value: 'let',
-    label: 'Let my property',
-    sublabel: 'Trusted tenants, managed well',
-    Icon: Building2,
+    value: 'rent',
+    label: 'Find a rental',
+    sublabel: 'Connect with rental professionals',
+    Icon: KeyRound,
   },
-  {
-    value: 'developments',
-    label: 'New developments',
-    sublabel: 'Off-plan and new projects',
-    Icon: Sparkles,
-  },
-  {
-    value: 'investment',
-    label: 'Invest in property',
-    sublabel: 'Grow your portfolio',
-    Icon: PiggyBank,
-  },
+  { value: 'let', label: 'Let my property', sublabel: 'Find help with letting', Icon: Building2 },
+];
+
+const LANDING_TABS: Array<{ value: LandingTab; label: string }> = [
+  { value: 'all', label: 'Discover agents' },
+  { value: 'early', label: "1–3 years' experience" },
+  { value: 'experienced', label: 'Experienced agents' },
+  { value: 'verified', label: 'Verified agents' },
+];
+
+const JOURNEY_SELECT_OPTIONS: Array<{ value: AgentJourneyIntent | ''; label: string }> = [
+  { value: '', label: 'Any property service' },
+  { value: 'buy', label: 'Buy' },
+  { value: 'sell', label: 'Sell' },
+  { value: 'rent', label: 'Rent' },
+  { value: 'let', label: 'Let' },
+  { value: 'developments', label: 'New developments' },
+  { value: 'investment', label: 'Invest' },
 ];
 
 /**
@@ -149,7 +164,7 @@ function previewAgents(): DirectoryAgent[] {
       lastName: 'Mokoena',
       displayName: null,
       slug: 'preview-thandi-mokoena',
-      bio: 'I help first-time buyers take their first step with confidence, and families find homes that fit the next chapter.',
+      bio: 'I help families find homes that suit their lifestyles and assist homeowners with navigating the selling process.',
       profileImage: null,
       previewPortrait: 0,
       role: 'agent',
@@ -167,17 +182,17 @@ function previewAgents(): DirectoryAgent[] {
       lastName: 'Jacobs',
       displayName: null,
       slug: 'preview-daniel-jacobs',
-      bio: 'Apartments and rentals in Umhlanga — from first leases to long-term tenants.',
+      bio: 'Townhouses, security estates and residential sales around Centurion.',
       profileImage: null,
       previewPortrait: null,
       role: 'agent',
-      focus: 'rentals',
-      specialization: 'Apartments, Rentals',
-      propertyTypes: 'Apartments',
+      focus: 'sales',
+      specialization: 'Security Estates, Residential Sales',
+      propertyTypes: 'Townhouses, Houses',
       yearsExperience: 2,
-      areasServed: [umhlanga],
-      languages: 'English',
-      isVerified: 0,
+      areasServed: [centurion],
+      languages: 'English, Afrikaans',
+      isVerified: 1,
     },
     {
       id: 9003,
@@ -394,109 +409,150 @@ function AgentPortrait({ agent, name }: { agent: DirectoryAgent; name: string })
   );
 }
 
-function shortAreaLabel(label: string): string {
-  return label.split(',')[0]?.trim() || label;
+function HeroIllustration() {
+  return (
+    <div aria-hidden="true" className="relative hidden min-h-[280px] lg:block">
+      <div className="absolute left-2 top-10 w-60 -rotate-2 overflow-hidden rounded-2xl border-4 border-white shadow-lg">
+        <div className="aspect-[4/3]">
+          <SyntheticPortrait kind={0} />
+        </div>
+      </div>
+      <div className="absolute bottom-0 right-2 w-60 rotate-2 overflow-hidden rounded-2xl border-4 border-white shadow-lg">
+        <div className="aspect-[4/3]">
+          <SyntheticPortrait kind={3} />
+        </div>
+      </div>
+      <span className="absolute right-6 top-2 inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-bold text-slate-800 shadow">
+        <ShieldCheck className="h-3.5 w-3.5 text-[#2774AE]" />
+        Local knowledge
+      </span>
+    </div>
+  );
+}
+
+function focusPillLabel(focus: DirectoryAgent['focus']): string | null {
+  if (focus === 'sales') return 'Sales';
+  if (focus === 'rentals') return 'Rentals';
+  if (focus === 'both') return 'Sales & rentals';
+  return null;
+}
+
+function FocusPill({ agent }: { agent: DirectoryAgent }) {
+  const label = focusPillLabel(agent.focus);
+  if (!label) return null;
+  return (
+    <span className="absolute left-3 top-3 rounded-full bg-white/95 px-3 py-1 text-[11px] font-bold text-slate-800 shadow-sm">
+      {label}
+    </span>
+  );
+}
+
+function isVerifiedAgent(agent: DirectoryAgent): boolean {
+  return agent.isVerified === true || Number(agent.isVerified) === 1;
 }
 
 function AgentActions({
   agent,
   leadIntent,
+  context,
   layout,
 }: {
   agent: DirectoryAgent;
   leadIntent: AgentJourneyIntent | null;
-  layout: 'stack' | 'row';
+  context: { placeLabel?: string | null; specialization?: string | null };
+  layout: 'landing' | 'results';
 }) {
   const profileHref = `/agents/${agent.slug}`;
-  const contactHref = agentContactHref(agent.slug, leadIntent);
+  const contactHref = agentContactHref(agent.slug, leadIntent, context);
   const base =
     'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75] focus-visible:outline-offset-2';
-  return (
-    <div className={layout === 'stack' ? 'flex gap-2' : 'flex flex-col gap-2 md:w-44 md:shrink-0'}>
-      <a
-        href={contactHref}
-        data-testid="agent-contact-link"
-        className={`${base} bg-[#0F4C75] text-white hover:bg-[#0A2540] ${layout === 'stack' ? 'flex-1' : 'w-full'}`}
-      >
-        <MessageCircle className="h-4 w-4" aria-hidden="true" />
-        Contact agent
-      </a>
-      <Link
-        href={profileHref}
-        data-testid="agent-profile-link"
-        className={`${base} border border-slate-300 bg-white text-slate-800 hover:border-[#0F4C75] hover:text-[#0F4C75] ${layout === 'stack' ? 'flex-1' : 'w-full'}`}
-      >
-        View profile
-      </Link>
+  const contact = (
+    <a
+      key="contact"
+      href={contactHref}
+      data-testid="agent-contact-link"
+      className={`${base} bg-[#0B5FA5] text-white hover:bg-[#0F4C75] ${layout === 'landing' ? 'flex-1' : 'w-full'}`}
+    >
+      <MessageCircle className="h-4 w-4" aria-hidden="true" />
+      Contact agent
+    </a>
+  );
+  const view = (
+    <Link
+      key="view"
+      href={profileHref}
+      data-testid="agent-profile-link"
+      className={`${base} border border-slate-300 bg-white text-slate-800 hover:border-[#0F4C75] hover:text-[#0F4C75] ${layout === 'landing' ? 'flex-1' : 'w-full'}`}
+    >
+      View profile
+    </Link>
+  );
+  return layout === 'landing' ? (
+    <div className="flex gap-2">
+      {view}
+      {contact}
+    </div>
+  ) : (
+    <div className="flex flex-col gap-2 md:w-44 md:shrink-0">
+      {contact}
+      {view}
     </div>
   );
 }
 
-function VerifiedBadge({ agent }: { agent: DirectoryAgent }) {
-  const isVerified = agent.isVerified === true || Number(agent.isVerified) === 1;
-  if (!isVerified) return null;
-  return (
-    <Badge className="gap-1 bg-green-600">
-      <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" /> Verified
-    </Badge>
-  );
-}
+type CardContext = { placeLabel?: string | null; specialization?: string | null };
 
 function PortraitCard({
   agent,
   leadIntent,
+  context,
 }: {
   agent: DirectoryAgent;
   leadIntent: AgentJourneyIntent | null;
+  context: CardContext;
 }) {
   const name = agentDisplayName(agent);
   const specializations = parseDelimitedList(agent.specialization);
   const areas = Array.isArray(agent.areasServed) ? agent.areasServed : [];
   const roleLabel =
     (agent.role && (ROLE_LABELS[agent.role] || agent.role.replace(/_/g, ' '))) || '';
-  const serviceLabel = focusLabel(agent.focus);
   return (
     <article
       data-testid="agent-card"
       className="flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-lg"
     >
-      <div className="aspect-[4/3] w-full shrink-0 bg-slate-100">
+      <div className="relative aspect-[4/3] w-full shrink-0 bg-slate-100">
         <AgentPortrait agent={agent} name={name} />
+        <FocusPill agent={agent} />
       </div>
-      <div className="flex flex-1 flex-col p-5">
-        <h3 className="text-lg font-bold leading-snug text-slate-900">{name}</h3>
-        <p className="mt-0.5 text-sm text-slate-600">
-          {[roleLabel, areas[0] ? shortAreaLabel(areas[0].label) : null]
-            .filter(Boolean)
-            .join(' · ')}
-        </p>
+      <div className="flex flex-1 flex-col p-4">
+        <h3 className="text-[17px] font-bold leading-snug text-slate-900">{name}</h3>
+        {roleLabel && <p className="mt-0.5 truncate text-sm text-slate-600">{roleLabel}</p>}
+        {isVerifiedAgent(agent) && (
+          <p className="mt-1.5 flex items-center gap-1 text-[13px] font-semibold text-green-700">
+            <ShieldCheck className="h-4 w-4" aria-hidden="true" /> Verified credentials
+          </p>
+        )}
+        {areas[0] && (
+          <p className="mt-1.5 flex items-start gap-1.5 text-sm text-slate-600">
+            <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#2774AE]" aria-hidden="true" />
+            <span className="line-clamp-1">{areas[0].label}</span>
+          </p>
+        )}
         {specializations.length > 0 && (
-          <p className="mt-2 text-sm font-semibold text-[#0F4C75]">
-            {specializations.slice(0, 2).join(' · ')}
-          </p>
+          <div className="mt-2.5 flex flex-wrap gap-1.5">
+            {specializations.slice(0, 2).map(spec => (
+              <Badge key={spec} variant="secondary" className="text-xs">
+                {spec}
+              </Badge>
+            ))}
+          </div>
         )}
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <VerifiedBadge agent={agent} />
-          {serviceLabel && (
-            <span className="text-xs font-medium text-slate-500">{serviceLabel}</span>
-          )}
-          {typeof agent.yearsExperience === 'number' && agent.yearsExperience > 0 && (
-            <span className="text-xs text-slate-500">{agent.yearsExperience}+ yrs experience</span>
-          )}
-        </div>
         {agent.bio && (
-          <p className="mt-3 line-clamp-2 text-sm leading-6 text-slate-600">{agent.bio}</p>
+          <p className="mt-2.5 line-clamp-2 text-sm leading-6 text-slate-600">{agent.bio}</p>
         )}
-        {areas.length > 0 && (
-          <p className="mt-3 flex items-start gap-1.5 text-sm text-slate-500">
-            <MapPin className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <span className="line-clamp-1">
-              {areas.map(area => shortAreaLabel(area.label)).join(' · ')}
-            </span>
-          </p>
-        )}
-        <div className="mt-auto pt-5">
-          <AgentActions agent={agent} leadIntent={leadIntent} layout="stack" />
+        <div className="mt-auto pt-4">
+          <AgentActions agent={agent} leadIntent={leadIntent} context={context} layout="landing" />
         </div>
       </div>
     </article>
@@ -506,9 +562,11 @@ function PortraitCard({
 function ResultCard({
   agent,
   leadIntent,
+  context,
 }: {
   agent: DirectoryAgent;
   leadIntent: AgentJourneyIntent | null;
+  context: CardContext;
 }) {
   const name = agentDisplayName(agent);
   const specializations = parseDelimitedList(agent.specialization);
@@ -517,34 +575,38 @@ function ResultCard({
   const areas = Array.isArray(agent.areasServed) ? agent.areasServed : [];
   const roleLabel =
     (agent.role && (ROLE_LABELS[agent.role] || agent.role.replace(/_/g, ' '))) || '';
-  const serviceLabel = focusLabel(agent.focus);
+  const metaParts = [
+    languages.length ? languages.slice(0, 3).join(' · ') : null,
+    typeof agent.yearsExperience === 'number' && agent.yearsExperience > 0
+      ? `${agent.yearsExperience} yrs declared experience`
+      : null,
+  ].filter(Boolean);
   return (
     <article
       data-testid="agent-result-card"
       className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition-shadow hover:shadow-md sm:p-5"
     >
       <div className="flex flex-col gap-5 sm:flex-row">
-        <div className="h-44 w-full shrink-0 overflow-hidden rounded-xl bg-slate-100 sm:h-40 sm:w-40 lg:h-44 lg:w-44">
+        <div className="relative h-48 w-full shrink-0 overflow-hidden rounded-xl bg-slate-100 sm:h-44 sm:w-52">
           <AgentPortrait agent={agent} name={name} />
+          <FocusPill agent={agent} />
         </div>
         <div className="min-w-0 flex-1">
           <h3 className="text-xl font-bold leading-snug text-slate-900">{name}</h3>
-          <p className="mt-0.5 text-sm text-slate-600">
-            {[roleLabel, serviceLabel].filter(Boolean).join(' · ')}
-          </p>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <VerifiedBadge agent={agent} />
-            {typeof agent.yearsExperience === 'number' && agent.yearsExperience > 0 && (
-              <span className="text-xs font-medium text-slate-500">
-                {agent.yearsExperience}+ yrs experience
-              </span>
-            )}
-          </div>
-          {agent.bio && (
-            <p className="mt-3 line-clamp-2 text-sm leading-6 text-slate-600">{agent.bio}</p>
+          {roleLabel && <p className="mt-0.5 text-sm text-slate-600">{roleLabel}</p>}
+          {isVerifiedAgent(agent) && (
+            <p className="mt-1.5 flex items-center gap-1 text-[13px] font-semibold text-green-700">
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" /> Verified credentials
+            </p>
+          )}
+          {areas[0] && (
+            <p className="mt-1.5 flex items-start gap-1.5 text-sm text-slate-600">
+              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#2774AE]" aria-hidden="true" />
+              <span className="line-clamp-1">{areas[0].label}</span>
+            </p>
           )}
           {specializations.length > 0 && (
-            <div className="mt-3 flex flex-wrap gap-1.5" data-testid="agent-specializations">
+            <div className="mt-2.5 flex flex-wrap gap-1.5" data-testid="agent-specializations">
               {specializations.slice(0, 3).map(spec => (
                 <Badge key={spec} variant="secondary" className="text-xs">
                   {spec}
@@ -552,22 +614,90 @@ function ResultCard({
               ))}
             </div>
           )}
-          <div className="mt-3 space-y-1 text-sm text-slate-500">
-            {areas.length > 0 && (
-              <p className="flex items-start gap-1.5">
-                <MapPin className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className="line-clamp-1">{areas.map(area => area.label).join(' · ')}</span>
-              </p>
-            )}
+          {agent.bio && (
+            <p className="mt-2.5 line-clamp-2 text-sm leading-6 text-slate-600">{agent.bio}</p>
+          )}
+          <div className="mt-2.5 space-y-1 text-sm text-slate-500">
             {propertyTypes.length > 0 && <p>{propertyTypes.slice(0, 3).join(' · ')}</p>}
-            {languages.length > 0 && <p>Speaks {languages.slice(0, 3).join(' · ')}</p>}
+            {metaParts.length > 0 && <p>{metaParts.join(' · ')}</p>}
           </div>
         </div>
         <div className="shrink-0 sm:self-center">
-          <AgentActions agent={agent} leadIntent={leadIntent} layout="row" />
+          <AgentActions agent={agent} leadIntent={leadIntent} context={context} layout="results" />
         </div>
       </div>
     </article>
+  );
+}
+
+const SPEC_PALETTES = [
+  { bg: '#E3F0E4', main: '#5E8C7B', roof: '#3E6B5E' },
+  { bg: '#EAF3FA', main: '#7FA8C9', roof: '#0F4C75' },
+  { bg: '#F7EFE3', main: '#C4A582', roof: '#8A6D4B' },
+  { bg: '#F3E8FD', main: '#A98BC9', roof: '#5B3A8E' },
+] as const;
+
+function SpecScene({ label, index }: { label: string; index: number }) {
+  const palette = SPEC_PALETTES[index % SPEC_PALETTES.length];
+  const text = label.toLowerCase();
+  const buildings = /development|commercial|office|rental|student/.test(text);
+  return (
+    <svg
+      viewBox="0 0 320 120"
+      preserveAspectRatio="xMidYMid slice"
+      className="h-full w-full"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <rect width="320" height="120" fill={palette.bg} />
+      <circle cx="272" cy="28" r="16" fill="#ffffff" opacity="0.7" />
+      <polygon points="28,120 44,88 60,120" fill="#4A7A5F" opacity="0.8" />
+      <rect x="41" y="88" width="6" height="32" fill="#6B4A2F" opacity="0.8" />
+      <polygon points="262,120 278,88 294,120" fill="#4A7A5F" opacity="0.8" />
+      <rect x="275" y="88" width="6" height="32" fill="#6B4A2F" opacity="0.8" />
+      {buildings ? (
+        <>
+          <rect x="96" y="34" width="44" height="86" fill={palette.main} />
+          <rect x="146" y="18" width="52" height="102" fill={palette.roof} />
+          <rect x="204" y="48" width="38" height="72" fill={palette.main} />
+          {[26, 44, 62, 80, 98].map(y =>
+            [156, 172, 188].map(x => (
+              <rect
+                key={`${x}-${y}`}
+                x={x}
+                y={y}
+                width="10"
+                height="10"
+                fill="#ffffff"
+                opacity="0.85"
+              />
+            )),
+          )}
+          {[48, 66, 84].map(y =>
+            [106, 122].map(x => (
+              <rect
+                key={`${x}-${y}`}
+                x={x}
+                y={y}
+                width="9"
+                height="9"
+                fill="#ffffff"
+                opacity="0.8"
+              />
+            )),
+          )}
+        </>
+      ) : (
+        <>
+          <rect x="104" y="58" width="112" height="62" fill={palette.main} />
+          <polygon points="94,62 160,22 226,62" fill={palette.roof} />
+          <rect x="150" y="88" width="20" height="32" fill="#ffffff" opacity="0.9" />
+          <rect x="116" y="72" width="18" height="16" fill="#ffffff" opacity="0.85" />
+          <rect x="186" y="72" width="18" height="16" fill="#ffffff" opacity="0.85" />
+        </>
+      )}
+      <rect x="0" y="114" width="320" height="6" fill="#00000018" />
+    </svg>
   );
 }
 
@@ -583,20 +713,39 @@ function specializationIcon(label: string): typeof Home {
 }
 
 export default function Agents() {
-  const [searchQuery, setSearchQuery] = useState('');
-  const [serviceIntent, setServiceIntent] = useState<AgentServiceIntent>('all');
-  const [selectedSpecialization, setSelectedSpecialization] = useState<string | null>(null);
+  const rawSearch = useSearch();
+  const [, navigate] = useLocation();
+  // Initialise once from the URL so shared/back-linked searches restore
+  // exactly; subsequent changes are written back below.
+  const [initialQuery] = useState(() => parseAgentDiscoveryQuery(rawSearch));
+  const [searchQuery, setSearchQuery] = useState(initialQuery.query);
+  const [serviceIntent, setServiceIntent] = useState<AgentServiceIntent>(
+    initialQuery.serviceIntent,
+  );
+  const [selectedSpecialization, setSelectedSpecialization] = useState<string | null>(
+    initialQuery.specialization,
+  );
+  const [selectedLanguage, setSelectedLanguage] = useState<string | null>(initialQuery.language);
+  const [sort, setSort] = useState<ResultsSort>(initialQuery.sort);
+  const [journeyIntent, setJourneyIntent] = useState<AgentJourneyIntent | null>(
+    initialQuery.intent,
+  );
+  const [submitted, setSubmitted] = useState(initialQuery.isFocused);
   const [selectedPlace, setSelectedPlace] = useState<CanonicalPlaceSelection | null>(null);
   const [placeCleared, setPlaceCleared] = useState(false);
-  const [placeExplicitlySelected, setPlaceExplicitlySelected] = useState(false);
-  const [journeyIntent, setJourneyIntent] = useState<AgentJourneyIntent | null>(null);
-  const [submitted, setSubmitted] = useState(false);
-  const rawSearch = useSearch();
+  const [placeExplicitlySelected, setPlaceExplicitlySelected] = useState(
+    () => initialQuery.isFocused && initialQuery.canonicalPlaceId !== null,
+  );
+  const [landingTab, setLandingTab] = useState<LandingTab>('all');
+  const [showNameSearch, setShowNameSearch] = useState(false);
+
   // Consumer discovery carries the searched area into this directory. The
   // server resolves exact coverage through Place Authority and commercial
   // eligibility, so agents shown here can actually receive the enquiry.
   const requestedPlaceId = useMemo(() => {
-    const value = new URLSearchParams(rawSearch).get('canonicalPlaceId')?.trim();
+    const value = new URLSearchParams(rawSearch.startsWith('?') ? rawSearch.slice(1) : rawSearch)
+      .get('canonicalPlaceId')
+      ?.trim();
     return value && isCanonicalPlaceId(value) ? value : undefined;
   }, [rawSearch]);
 
@@ -646,11 +795,57 @@ export default function Agents() {
 
   const facets = useMemo(() => collectSpecializationFacets(agents), [agents]);
   const areaFacets = useMemo(() => collectAreaFacets(agents), [agents]);
+  const languageFacets = useMemo(() => collectLanguageFacets(agents), [agents]);
 
   const hasActiveFilters = Boolean(
-    searchQuery.trim() || serviceIntent !== 'all' || selectedSpecialization || gridPlaceId,
+    searchQuery.trim() ||
+    serviceIntent !== 'all' ||
+    selectedSpecialization ||
+    gridPlaceId ||
+    selectedLanguage,
   );
   const resultsMode = submitted || hasActiveFilters;
+
+  // Keep the URL shareable/back-safe: serialise canonical query state
+  // (debounced for typing), preserving the dev preview param.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const target = buildAgentDiscoveryQuery({
+        canonicalPlaceId: effectivePlaceId,
+        intent: journeyIntent,
+        serviceIntent,
+        specialization: selectedSpecialization,
+        query: searchQuery,
+        language: selectedLanguage,
+        sort,
+        isFocused: resultsMode,
+        preserveParams: previewState !== 'live' ? [['preview', previewState]] : [],
+      });
+      const currentParsed = parseAgentDiscoveryQuery(rawSearch);
+      const current = buildAgentDiscoveryQuery({
+        ...currentParsed,
+        canonicalPlaceId: currentParsed.canonicalPlaceId,
+        preserveParams: previewState !== 'live' ? [['preview', previewState]] : [],
+      });
+      if (target !== current) {
+        navigate(`/agents${target ? `?${target}` : ''}`, { replace: true });
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+    // rawSearch intentionally read for normalisation on each write.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    effectivePlaceId,
+    journeyIntent,
+    serviceIntent,
+    selectedSpecialization,
+    searchQuery,
+    selectedLanguage,
+    sort,
+    resultsMode,
+    previewState,
+    navigate,
+  ]);
 
   const filteredAgents = useMemo(() => {
     const query = searchQuery.trim();
@@ -659,20 +854,31 @@ export default function Agents() {
         (!query || matchesAgentSearch(agent, query)) &&
         matchesServiceIntent(agent, serviceIntent) &&
         matchesSpecialization(agent, selectedSpecialization) &&
-        matchesPlace(agent, gridPlaceId),
+        matchesPlace(agent, gridPlaceId) &&
+        matchesLanguage(agent, selectedLanguage),
     );
-  }, [agents, searchQuery, serviceIntent, selectedSpecialization, gridPlaceId]);
+  }, [agents, searchQuery, serviceIntent, selectedSpecialization, gridPlaceId, selectedLanguage]);
 
-  // Landing discovery: one mixed, fairly rotated set — no agent is shown
-  // twice and no hierarchy is built into the page structure.
-  const landingAgents = useMemo(
-    () => rotateAgentsFairly(agents, todaySeed()).slice(0, 6),
-    [agents],
+  const displayedResults = useMemo(
+    () => sortAgentsForResults(filteredAgents, sort, todaySeed()),
+    [filteredAgents, sort],
   );
+
+  const landingAgents = useMemo(() => {
+    if (landingTab === 'all') return landingDiscoverySet(agents, todaySeed(), 8);
+    return rotateAgentsFairly(agents, todaySeed())
+      .filter(agent => matchesLandingTab(agent, landingTab))
+      .slice(0, 8);
+  }, [agents, landingTab]);
 
   const leadIntent: AgentJourneyIntent | null =
     journeyIntent ??
     (serviceIntent === 'buy_or_sell' ? 'buy' : serviceIntent === 'rent_or_let' ? 'rent' : null);
+
+  const cardContext: CardContext = {
+    placeLabel: effectivePlace?.label ?? null,
+    specialization: selectedSpecialization,
+  };
 
   const scrollToTop = () => {
     try {
@@ -696,6 +902,8 @@ export default function Agents() {
     setSearchQuery('');
     setServiceIntent('all');
     setSelectedSpecialization(null);
+    setSelectedLanguage(null);
+    setSort('relevant');
     setSelectedPlace(null);
     setPlaceCleared(true);
     setPlaceExplicitlySelected(false);
@@ -720,13 +928,59 @@ export default function Agents() {
     });
   };
 
+  const handleJourneySelect = (journey: AgentJourneyIntent | null) => {
+    setJourneyIntent(journey);
+    if (journey && resultsMode) applyJourney(journey);
+  };
+
+  const selectServiceIntent = (intent: AgentServiceIntent) => {
+    setServiceIntent(intent);
+    setJourneyIntent(null);
+  };
+
   const resultsTitle = useMemo(() => {
-    if (gridPlaceId && effectivePlace) return `Property agents in ${effectivePlace.label}`;
+    if (gridPlaceId && effectivePlace) return `Property agents serving ${effectivePlace.label}`;
     if (selectedSpecialization) return `Agents specialising in ${selectedSpecialization}`;
     if (serviceIntent === 'buy_or_sell') return 'Agents who can help you buy or sell';
     if (serviceIntent === 'rent_or_let') return 'Agents who can help you rent or let';
     return 'Property agents';
   }, [gridPlaceId, effectivePlace, selectedSpecialization, serviceIntent]);
+
+  const resultsSubtitle = useMemo(() => {
+    switch (journeyIntent) {
+      case 'sell':
+        return 'Looking to sell? Find professionals matching your search.';
+      case 'buy':
+        return 'Looking to buy? Find professionals matching your search.';
+      case 'rent':
+        return 'Looking for a rental? Find professionals matching your search.';
+      case 'let':
+        return 'Letting your property? Find professionals matching your search.';
+      case 'developments':
+        return 'Interested in new developments? Find professionals matching your search.';
+      case 'investment':
+        return 'Exploring investment? Find professionals matching your search.';
+      default:
+        return 'Find professionals matching your search.';
+    }
+  }, [journeyIntent]);
+
+  const contextLine = useMemo(
+    () =>
+      [
+        effectivePlace?.label ?? null,
+        journeyIntent
+          ? (JOURNEY_SELECT_OPTIONS.find(option => option.value === journeyIntent)?.label ?? null)
+          : serviceIntent !== 'all'
+            ? SERVICE_INTENTS.find(intent => intent.value === serviceIntent)?.label
+            : null,
+        selectedSpecialization,
+        selectedLanguage,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    [effectivePlace, journeyIntent, serviceIntent, selectedSpecialization, selectedLanguage],
+  );
 
   const servingSection = isLive && effectivePlaceId && (
     <section aria-labelledby="agents-serving-area" className="mb-10">
@@ -812,126 +1066,190 @@ export default function Agents() {
     </div>
   );
 
+  const finderForm = (directoryLoading || agents.length > 0 || hasActiveFilters || resultsMode) && (
+    <form
+      className="rounded-2xl bg-white p-4 shadow-md sm:p-5"
+      onSubmit={event => {
+        event.preventDefault();
+        if (journeyIntent) applyJourney(journeyIntent);
+        else {
+          setSubmitted(true);
+          scrollToTop();
+        }
+      }}
+    >
+      <div className="grid items-start gap-3 lg:grid-cols-[1.25fr_1fr_1fr_auto]">
+        <CanonicalPlaceSelector
+          value={effectivePlace}
+          onChange={handlePlaceChange}
+          purpose="search"
+          clearable
+          label="1. Where are you looking?"
+          placeholder="Choose city or suburb"
+        />
+        <div>
+          <label htmlFor="agents-journey" className="mb-2 block text-sm font-medium">
+            2. What do you need help with?
+          </label>
+          <select
+            id="agents-journey"
+            value={journeyIntent ?? ''}
+            onChange={event => {
+              const value = event.target.value as AgentJourneyIntent | '';
+              handleJourneySelect(value === '' ? null : value);
+            }}
+            className="flex min-h-[44px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
+          >
+            {JOURNEY_SELECT_OPTIONS.map(option => (
+              <option key={option.value || 'any'} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="agents-specialisation" className="mb-2 block text-sm font-medium">
+            3. Any specialisation?
+          </label>
+          <select
+            id="agents-specialisation"
+            value={selectedSpecialization ?? ''}
+            onChange={event =>
+              setSelectedSpecialization(event.target.value === '' ? null : event.target.value)
+            }
+            className="flex min-h-[44px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
+          >
+            <option value="">All specialisations</option>
+            {facets.map(facet => (
+              <option key={facet.label} value={facet.label}>
+                {facet.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="flex items-end lg:pb-0.5 lg:pt-6">
+          <Button
+            type="submit"
+            className="min-h-[44px] w-full bg-[#0B5FA5] px-6 font-semibold hover:bg-[#0F4C75] lg:w-auto"
+          >
+            Find agents
+            <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" />
+          </Button>
+        </div>
+      </div>
+      {(showNameSearch || resultsMode) && (
+        <div className="mt-4">
+          <label htmlFor="agents-search" className="mb-2 block text-sm font-medium">
+            Search by agent name, specialisation or keyword
+          </label>
+          <div className="relative">
+            <Search
+              className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <Input
+              id="agents-search"
+              type="search"
+              value={searchQuery}
+              onChange={event => setSearchQuery(event.target.value)}
+              placeholder="e.g. Bryanston, sectional title…"
+              aria-label="Search agents"
+              className="min-h-[44px] pl-9"
+            />
+          </div>
+        </div>
+      )}
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+        {!resultsMode && areaFacets.length > 0 ? (
+          <p className="flex flex-wrap items-center gap-2 text-sm text-slate-600">
+            <span>Explore popular areas:</span>
+            {areaFacets.slice(0, 4).map(facet => (
+              <button
+                key={facet.canonicalPlaceId}
+                type="button"
+                onClick={() => selectAreaFacet(facet.canonicalPlaceId, facet.label)}
+                className="inline-flex min-h-[36px] items-center gap-0.5 rounded-full bg-blue-50 px-3 text-xs font-semibold text-[#0F4C75] transition hover:bg-blue-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
+              >
+                {facet.label}
+                <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
+              </button>
+            ))}
+          </p>
+        ) : (
+          <span />
+        )}
+        {!resultsMode && !showNameSearch && (
+          <button
+            type="button"
+            onClick={() => setShowNameSearch(true)}
+            className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-[#0F4C75] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
+          >
+            Search by agent name <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
+      </div>
+    </form>
+  );
+
   return (
     <HomeLayout>
       <main className="flex-1 bg-white">
         {/* Hero + finder (finder stays mounted across modes so typing
             never loses focus when results mode activates) */}
-        <section
-          className={
-            resultsMode
-              ? 'border-b border-slate-200 bg-[#EEF5FB] py-6'
-              : 'bg-gradient-to-b from-[#EEF5FB] via-white to-white pb-10 pt-10 md:pt-14'
-          }
-        >
+        <section className={resultsMode ? 'bg-[#EEF5FB] py-6' : 'bg-white pb-4 pt-6 md:pt-8'}>
           <div className="container">
-            {!resultsMode && (
-              <div className="max-w-3xl">
-                <p className="mb-3 text-xs font-bold uppercase tracking-[0.18em] text-[#2774AE]">
-                  Find your agent
-                </p>
-                <h1 className="text-4xl font-bold leading-tight text-slate-900 md:text-5xl">
-                  Great property journeys start with the right people.
-                </h1>
-                <p className="mt-4 max-w-2xl text-lg leading-7 text-slate-600">
-                  Find local property professionals who understand your neighbourhood, your needs
-                  and your ambitions.
-                </p>
-              </div>
-            )}
-
-            {(directoryLoading || agents.length > 0 || hasActiveFilters) && (
-              <form
-                className="mt-6 max-w-5xl rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5"
-                onSubmit={event => {
-                  event.preventDefault();
-                  if (journeyIntent) applyJourney(journeyIntent);
-                  else {
-                    setSubmitted(true);
-                    scrollToTop();
-                  }
-                }}
+            <div
+              className={resultsMode ? '' : 'rounded-[2rem] bg-[#EAF3FA] px-5 py-8 sm:px-8 md:p-10'}
+            >
+              <div
+                className={
+                  resultsMode ? '' : 'grid items-center gap-8 lg:grid-cols-[1.15fr_0.85fr]'
+                }
               >
-                <div className="grid items-start gap-4 md:grid-cols-[1.3fr_1fr_auto]">
-                  <CanonicalPlaceSelector
-                    value={effectivePlace}
-                    onChange={handlePlaceChange}
-                    purpose="search"
-                    clearable
-                    label="Where are you looking?"
-                    placeholder="City, suburb or area"
-                  />
-                  <div>
-                    <label htmlFor="agents-journey" className="mb-2 block text-sm font-medium">
-                      I need help with
-                    </label>
-                    <select
-                      id="agents-journey"
-                      value={journeyIntent ?? ''}
-                      onChange={event => {
-                        const value = event.target.value as AgentJourneyIntent | '';
-                        setJourneyIntent(value === '' ? null : value);
-                      }}
-                      className="flex min-h-[44px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
-                    >
-                      <option value="">Select a service</option>
-                      <option value="buy">Buying a home</option>
-                      <option value="sell">Selling my property</option>
-                      <option value="rent">Finding a rental</option>
-                      <option value="let">Letting my property</option>
-                      <option value="developments">New developments</option>
-                      <option value="investment">Investing</option>
-                    </select>
-                  </div>
-                  <div className="flex items-end md:pt-6">
-                    <Button
-                      type="submit"
-                      className="min-h-[44px] w-full bg-[#0F4C75] px-6 font-semibold hover:bg-[#0A2540] md:w-auto"
-                    >
-                      <Search className="mr-2 h-4 w-4" aria-hidden="true" />
-                      Find agents
-                    </Button>
-                  </div>
-                </div>
-                <div className="mt-4">
-                  <label htmlFor="agents-search" className="mb-2 block text-sm font-medium">
-                    Search by agent name, specialisation or keyword
-                  </label>
-                  <div className="relative">
-                    <Search
-                      className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-                      aria-hidden="true"
-                    />
-                    <Input
-                      id="agents-search"
-                      type="search"
-                      value={searchQuery}
-                      onChange={event => setSearchQuery(event.target.value)}
-                      placeholder="e.g. Bryanston, sectional title…"
-                      aria-label="Search agents"
-                      className="min-h-[44px] pl-9"
-                    />
-                  </div>
-                </div>
-                {!resultsMode && areaFacets.length > 0 && (
-                  <p className="mt-4 text-sm text-slate-600">
-                    <span className="font-medium text-slate-800">Explore by area:</span>{' '}
-                    {areaFacets.slice(0, 4).map((facet, index) => (
-                      <span key={facet.canonicalPlaceId}>
-                        {index > 0 && ' · '}
+                <div>
+                  {resultsMode ? (
+                    <>
+                      <nav aria-label="Breadcrumb" className="mb-3 text-sm">
                         <button
                           type="button"
-                          onClick={() => selectAreaFacet(facet.canonicalPlaceId, facet.label)}
-                          className="min-h-[44px] px-1 font-semibold text-[#0F4C75] underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
+                          onClick={clearFilters}
+                          className="inline-flex min-h-[44px] items-center font-semibold text-[#0F4C75] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
                         >
-                          {facet.label}
+                          Find your agent
                         </button>
-                      </span>
-                    ))}
-                  </p>
-                )}
-              </form>
-            )}
+                        <span aria-hidden="true" className="text-slate-400">
+                          {' '}
+                          /{' '}
+                        </span>
+                        <span aria-current="page" className="text-slate-500">
+                          Search results
+                        </span>
+                      </nav>
+                      <h1 className="text-3xl font-bold leading-tight text-slate-900 md:text-4xl">
+                        {resultsTitle}
+                      </h1>
+                      <p className="mb-5 mt-2 text-slate-600">{resultsSubtitle}</p>
+                    </>
+                  ) : (
+                    <>
+                      <p className="mb-3 text-xs font-bold uppercase tracking-[0.18em] text-[#2774AE]">
+                        Find your agent
+                      </p>
+                      <h1 className="text-4xl font-bold leading-tight text-slate-900 md:text-[2.75rem]">
+                        Great property journeys start with{' '}
+                        <span className="text-[#2774AE]">the right people.</span>
+                      </h1>
+                      <p className="mb-6 mt-4 max-w-xl text-lg leading-7 text-slate-600">
+                        Find property professionals who understand your area, your needs and the
+                        next move you want to make.
+                      </p>
+                    </>
+                  )}
+                  {finderForm}
+                </div>
+                {!resultsMode && <HeroIllustration />}
+              </div>
+            </div>
           </div>
         </section>
 
@@ -939,8 +1257,8 @@ export default function Agents() {
           {previewBanner}
 
           {directoryLoading ? (
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-              {[...Array(6)].map((_, i) => (
+            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+              {[...Array(8)].map((_, i) => (
                 <Card key={i} className="animate-pulse">
                   <CardContent className="p-6">
                     <div className="mb-4 h-32 rounded bg-gray-200"></div>
@@ -962,26 +1280,93 @@ export default function Agents() {
               </Button>
             </div>
           ) : resultsMode ? (
-            <>
-              <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-                <button
-                  type="button"
-                  onClick={clearFilters}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-[#0F4C75] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
-                >
-                  <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Explore agents
-                </button>
-                <p className="text-sm text-slate-600" aria-live="polite">
-                  {filteredAgents.length} {filteredAgents.length === 1 ? 'agent' : 'agents'}
-                </p>
-              </div>
+            <div className="grid items-start gap-8 lg:grid-cols-[280px_1fr]">
+              <aside
+                aria-labelledby="refine-heading"
+                className="rounded-2xl border border-slate-200 bg-white p-5 lg:sticky lg:top-24"
+              >
+                <h2 id="refine-heading" className="text-lg font-bold text-slate-900">
+                  Refine your search
+                </h2>
+                <div className="mt-4 space-y-4 border-t border-slate-100 pt-4">
+                  <div>
+                    <label htmlFor="refine-name" className="mb-2 block text-sm font-medium">
+                      Agent or agency name
+                    </label>
+                    <Input
+                      id="refine-name"
+                      type="search"
+                      value={searchQuery}
+                      onChange={event => setSearchQuery(event.target.value)}
+                      placeholder="e.g. Thandi"
+                      aria-label="Refine by agent or agency name"
+                      className="min-h-[44px]"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="refine-language" className="mb-2 block text-sm font-medium">
+                      Language
+                    </label>
+                    <select
+                      id="refine-language"
+                      value={selectedLanguage ?? ''}
+                      onChange={event =>
+                        setSelectedLanguage(event.target.value === '' ? null : event.target.value)
+                      }
+                      className="flex min-h-[44px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
+                    >
+                      <option value="">Any language</option>
+                      {languageFacets.map(facet => (
+                        <option key={facet.label} value={facet.label}>
+                          {facet.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="border-t border-slate-100 pt-4">
+                    <h3 className="text-sm font-bold text-slate-900">Discovery order</h3>
+                    <p className="mt-1 text-xs leading-5 text-slate-500">
+                      Matching agents are rotated. Listing volume is not a ranking factor.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={clearFilters}
+                    className="inline-flex min-h-[44px] items-center text-sm font-semibold text-[#0F4C75] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
+                  >
+                    Clear all filters
+                  </button>
+                </div>
+              </aside>
 
-              <h2 className="text-3xl font-bold text-slate-900">{resultsTitle}</h2>
+              <div>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="text-2xl font-bold text-slate-900">
+                      {displayedResults.length}{' '}
+                      {displayedResults.length === 1 ? 'matching agent' : 'matching agents'}
+                    </h2>
+                    {contextLine && <p className="mt-0.5 text-sm text-slate-500">{contextLine}</p>}
+                  </div>
+                  <div>
+                    <label htmlFor="agents-sort" className="sr-only">
+                      Sort agents
+                    </label>
+                    <select
+                      id="agents-sort"
+                      value={sort}
+                      onChange={event => setSort(event.target.value as ResultsSort)}
+                      className="min-h-[44px] rounded-lg border border-input bg-white px-3 py-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
+                    >
+                      <option value="relevant">Relevant · rotated</option>
+                      <option value="name">Name A–Z</option>
+                      <option value="experienced">Most experienced</option>
+                    </select>
+                  </div>
+                </div>
 
-              {/* Applied filters + refinement */}
-              <div className="mt-5 space-y-3">
                 <div
-                  className="flex flex-wrap items-center gap-2"
+                  className="mt-4 flex flex-wrap items-center gap-2"
                   role="group"
                   aria-label="Service"
                 >
@@ -992,7 +1377,7 @@ export default function Agents() {
                         key={intent.value}
                         type="button"
                         aria-pressed={selected}
-                        onClick={() => setServiceIntent(intent.value)}
+                        onClick={() => selectServiceIntent(intent.value)}
                         className={`inline-flex min-h-[44px] items-center rounded-full border px-4 text-sm font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75] ${
                           selected
                             ? 'border-[#0F4C75] bg-[#0F4C75] text-white'
@@ -1004,38 +1389,12 @@ export default function Agents() {
                     );
                   })}
                 </div>
-                {facets.length > 0 && (
-                  <div
-                    className="flex gap-2 overflow-x-auto pb-1"
-                    role="group"
-                    aria-label="Specialisations"
-                  >
-                    {facets.slice(0, 12).map(facet => {
-                      const selected =
-                        selectedSpecialization?.toLowerCase() === facet.label.toLowerCase();
-                      return (
-                        <button
-                          key={facet.label}
-                          type="button"
-                          aria-pressed={selected}
-                          onClick={() => setSelectedSpecialization(selected ? null : facet.label)}
-                          className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75] ${
-                            selected
-                              ? 'border-[#0F4C75] bg-[#0F4C75] text-white'
-                              : 'border-slate-300 bg-white text-slate-700 hover:border-[#0F4C75] hover:text-[#0F4C75]'
-                          }`}
-                        >
-                          {facet.label}
-                          <span className={selected ? 'text-white/75' : 'text-slate-400'}>
-                            {facet.count}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
+
                 {hasActiveFilters && (
-                  <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <div
+                    className="mt-3 flex flex-wrap items-center gap-2 text-sm"
+                    aria-live="polite"
+                  >
                     <span className="font-medium text-slate-600">Showing:</span>
                     {gridPlaceId && effectivePlace && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-3 py-1 font-medium text-[#0F4C75]">
@@ -1056,10 +1415,7 @@ export default function Agents() {
                         <button
                           type="button"
                           aria-label="Remove service filter"
-                          onClick={() => {
-                            setServiceIntent('all');
-                            setJourneyIntent(null);
-                          }}
+                          onClick={() => selectServiceIntent('all')}
                           className="ml-1 inline-flex min-h-[24px] min-w-[24px] items-center justify-center rounded-full hover:bg-blue-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
                         >
                           ×
@@ -1079,6 +1435,19 @@ export default function Agents() {
                         </button>
                       </span>
                     )}
+                    {selectedLanguage && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-3 py-1 font-medium text-[#0F4C75]">
+                        {selectedLanguage}
+                        <button
+                          type="button"
+                          aria-label={`Remove ${selectedLanguage} filter`}
+                          onClick={() => setSelectedLanguage(null)}
+                          className="ml-1 inline-flex min-h-[24px] min-w-[24px] items-center justify-center rounded-full hover:bg-blue-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    )}
                     {searchQuery.trim() && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-3 py-1 font-medium text-[#0F4C75]">
                         “{searchQuery.trim()}”
@@ -1092,59 +1461,52 @@ export default function Agents() {
                         </button>
                       </span>
                     )}
-                    <button
-                      type="button"
-                      onClick={clearFilters}
-                      className="inline-flex min-h-[44px] items-center px-2 font-semibold text-[#0F4C75] underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
-                    >
+                  </div>
+                )}
+
+                <div className="mt-6">{servingSection}</div>
+
+                {displayedResults.length > 0 ? (
+                  <div className="mt-6 space-y-5">
+                    {displayedResults.map(agent => (
+                      <ResultCard
+                        key={agent.id}
+                        agent={agent}
+                        leadIntent={leadIntent}
+                        context={cardContext}
+                      />
+                    ))}
+                  </div>
+                ) : searchQuery.trim() &&
+                  !gridPlaceId &&
+                  serviceIntent === 'all' &&
+                  !selectedSpecialization &&
+                  !selectedLanguage ? (
+                  <div className="py-12 text-center">
+                    <Search className="mx-auto mb-4 h-16 w-16 text-muted-foreground" />
+                    <h3 className="mb-2 text-xl font-semibold">No agents match your search</h3>
+                    <p className="mb-6 text-muted-foreground">
+                      Try a different name, specialization or area.
+                    </p>
+                    <Button variant="outline" onClick={clearFilters}>
+                      Clear search and filters
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="py-12 text-center">
+                    <MapPin className="mx-auto mb-4 h-16 w-16 text-muted-foreground" />
+                    <h3 className="mb-2 text-xl font-semibold">No agents match those filters</h3>
+                    <p className="mx-auto mb-6 max-w-md text-muted-foreground">
+                      Coverage is matched to the exact area selected. Try widening your area or
+                      clearing a filter — we won’t silently show unrelated agents.
+                    </p>
+                    <Button variant="outline" onClick={clearFilters}>
                       Clear all filters
-                    </button>
+                    </Button>
                   </div>
                 )}
               </div>
-
-              <div className="mt-8">{servingSection}</div>
-
-              {filteredAgents.length > 0 ? (
-                <div className="space-y-5">
-                  {filteredAgents.map(agent => (
-                    <ResultCard key={agent.id} agent={agent} leadIntent={leadIntent} />
-                  ))}
-                </div>
-              ) : searchQuery.trim() &&
-                !gridPlaceId &&
-                serviceIntent === 'all' &&
-                !selectedSpecialization ? (
-                <div className="py-12 text-center">
-                  <Search className="mx-auto mb-4 h-16 w-16 text-muted-foreground" />
-                  <h3 className="mb-2 text-xl font-semibold">No agents match your search</h3>
-                  <p className="mb-6 text-muted-foreground">
-                    Try a different name, specialization or area.
-                  </p>
-                  <Button variant="outline" onClick={clearFilters}>
-                    Clear search and filters
-                  </Button>
-                </div>
-              ) : (
-                <div className="py-12 text-center">
-                  <MapPin className="mx-auto mb-4 h-16 w-16 text-muted-foreground" />
-                  <h3 className="mb-2 text-xl font-semibold">No agents match those filters</h3>
-                  <p className="mx-auto mb-6 max-w-md text-muted-foreground">
-                    Coverage is matched to the exact area selected. Try widening your area or
-                    clearing a filter to see more property professionals.
-                  </p>
-                  <Button variant="outline" onClick={clearFilters}>
-                    Clear all filters
-                  </Button>
-                </div>
-              )}
-
-              {!hasActiveFilters && (
-                <p className="mt-8 text-center text-sm text-slate-500">
-                  Order rotates daily so newer profiles get a fair chance to be seen.
-                </p>
-              )}
-            </>
+            </div>
           ) : (
             <>
               {servingSection}
@@ -1154,64 +1516,113 @@ export default function Agents() {
                 <h2 id="agents-journeys" className="text-2xl font-bold text-slate-900 md:text-3xl">
                   What is your next move?
                 </h2>
-                <p className="mt-1 text-slate-600">
-                  Find a professional who understands what you want to achieve.
-                </p>
-                <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+                <p className="mt-1 text-slate-600">Start with what you want to achieve.</p>
+                <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   {JOURNEY_TILES.map(({ value, label, sublabel, Icon }) => (
                     <button
                       key={value}
                       type="button"
                       onClick={() => applyJourney(value)}
-                      className="group flex min-h-[132px] flex-col items-start rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-[#0F4C75] hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
+                      className="group flex min-h-[76px] items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-[#0F4C75] hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
                     >
-                      <span className="flex h-11 w-11 items-center justify-center rounded-full bg-blue-50 text-[#0F4C75] transition group-hover:bg-[#0F4C75] group-hover:text-white">
+                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#0F4C75] transition group-hover:bg-[#0F4C75] group-hover:text-white">
                         <Icon className="h-5 w-5" aria-hidden="true" />
                       </span>
-                      <span className="mt-3 text-[15px] font-bold leading-snug text-slate-900">
-                        {label}
+                      <span>
+                        <span className="block text-[15px] font-bold leading-snug text-slate-900">
+                          {label}
+                        </span>
+                        <span className="mt-0.5 block text-xs leading-5 text-slate-500">
+                          {sublabel}
+                        </span>
                       </span>
-                      <span className="mt-1 text-xs leading-5 text-slate-500">{sublabel}</span>
                     </button>
                   ))}
                 </div>
               </section>
 
-              {/* Mixed portrait discovery — one set, no duplication */}
+              {/* Mixed portrait discovery — one set, exposure tabs, no duplication */}
               <section aria-labelledby="agents-discover" className="mb-14">
-                <h2 id="agents-discover" className="text-2xl font-bold text-slate-900 md:text-3xl">
-                  Discover property professionals
-                </h2>
-                <p className="mt-1 text-slate-600">
-                  Different backgrounds. Different strengths. One place to find the right fit.
-                </p>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2
+                      id="agents-discover"
+                      className="text-2xl font-bold text-slate-900 md:text-3xl"
+                    >
+                      Discover property professionals
+                    </h2>
+                    <p className="mt-1 text-slate-600">
+                      Different strengths, different backgrounds. Find the right fit for you.
+                    </p>
+                  </div>
+                  {agents.length > landingAgents.length && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSubmitted(true);
+                        scrollToTop();
+                      }}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-[#0F4C75] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
+                    >
+                      View all agents <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+
+                {agents.length > 0 && (
+                  <div
+                    className="mt-5 flex flex-wrap gap-2"
+                    role="group"
+                    aria-label="Discovery collections"
+                  >
+                    {LANDING_TABS.map(tab => {
+                      const selected = landingTab === tab.value;
+                      return (
+                        <button
+                          key={tab.value}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => setLandingTab(tab.value)}
+                          className={`inline-flex min-h-[44px] items-center rounded-full border px-4 text-sm font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75] ${
+                            selected
+                              ? 'border-[#0F4C75] bg-[#0F4C75] text-white'
+                              : 'border-slate-300 bg-white text-slate-700 hover:border-[#0F4C75] hover:text-[#0F4C75]'
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
                 {landingAgents.length > 0 ? (
                   <>
-                    <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                    <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
                       {landingAgents.map(agent => (
-                        <PortraitCard key={agent.id} agent={agent} leadIntent={leadIntent} />
+                        <PortraitCard
+                          key={agent.id}
+                          agent={agent}
+                          leadIntent={leadIntent}
+                          context={cardContext}
+                        />
                       ))}
                     </div>
-                    {agents.length > landingAgents.length && (
-                      <div className="mt-8 text-center">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="min-h-[44px] px-5 font-semibold"
-                          onClick={() => {
-                            setSubmitted(true);
-                            scrollToTop();
-                          }}
-                        >
-                          Explore all property professionals
-                          <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" />
-                        </Button>
-                      </div>
-                    )}
                     <p className="mt-6 text-center text-sm text-slate-500">
-                      Shown in rotating order, so newer profiles get a fair chance to be seen.
+                      Discovery rotates daily, with a discovery opportunity for suitable emerging
+                      professionals. Experience is not the default ranking.
                     </p>
                   </>
+                ) : agents.length > 0 ? (
+                  <p className="py-10 text-center text-muted-foreground">
+                    {landingTab === 'early'
+                      ? 'No agents with 1–3 years declared experience are listed right now.'
+                      : landingTab === 'experienced'
+                        ? 'No agents with 10 or more years declared experience are listed right now.'
+                        : landingTab === 'verified'
+                          ? 'No agents with verified credentials are listed right now.'
+                          : 'No agents found'}
+                  </p>
                 ) : (
                   <div className="py-12 text-center">
                     <Building2 className="mx-auto mb-4 h-16 w-16 text-muted-foreground" />
@@ -1231,34 +1642,39 @@ export default function Agents() {
                     Find an agent by specialisation
                   </h2>
                   <p className="mt-1 text-slate-600">
-                    Specialised knowledge for every kind of property journey.
+                    Explore the property markets and customer needs that matter to you.
                   </p>
-                  <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
-                    {facets.slice(0, 6).map(facet => {
-                      const Icon = specializationIcon(facet.label);
-                      return (
-                        <button
-                          key={facet.label}
-                          type="button"
-                          onClick={() => {
-                            setSelectedSpecialization(facet.label);
-                            setSubmitted(true);
-                            scrollToTop();
-                          }}
-                          className="group flex min-h-[132px] flex-col items-start rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-[#0F4C75] hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
-                        >
-                          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-blue-50 text-[#0F4C75] transition group-hover:bg-[#0F4C75] group-hover:text-white">
-                            <Icon className="h-5 w-5" aria-hidden="true" />
+                  <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {facets.slice(0, 6).map((facet, index) => (
+                      <button
+                        key={facet.label}
+                        type="button"
+                        onClick={() => {
+                          setSelectedSpecialization(facet.label);
+                          setSubmitted(true);
+                          scrollToTop();
+                        }}
+                        className="group overflow-hidden rounded-2xl border border-slate-200 bg-white text-left shadow-sm transition hover:border-[#0F4C75] hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
+                      >
+                        <span className="block h-28">
+                          <SpecScene label={facet.label} index={index} />
+                        </span>
+                        <span className="flex items-center justify-between gap-2 p-4">
+                          <span>
+                            <span className="block text-[15px] font-bold text-slate-900">
+                              {facet.label}
+                            </span>
+                            <span className="mt-0.5 block text-xs text-slate-500">
+                              {facet.count} {facet.count === 1 ? 'agent' : 'agents'}
+                            </span>
                           </span>
-                          <span className="mt-3 text-[15px] font-bold leading-snug text-slate-900">
-                            {facet.label}
-                          </span>
-                          <span className="mt-1 text-xs text-slate-500">
-                            {facet.count} {facet.count === 1 ? 'agent' : 'agents'}
-                          </span>
-                        </button>
-                      );
-                    })}
+                          <ArrowUpRight
+                            className="h-4 w-4 shrink-0 text-slate-400 transition group-hover:text-[#0F4C75]"
+                            aria-hidden="true"
+                          />
+                        </span>
+                      </button>
+                    ))}
                   </div>
                 </section>
               )}
@@ -1270,25 +1686,27 @@ export default function Agents() {
                     Local knowledge makes a difference
                   </h2>
                   <p className="mt-1 text-slate-600">
-                    Explore agents who serve your neighbourhood.
+                    Explore professionals serving your city or neighbourhood.
                   </p>
-                  <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
-                    {areaFacets.slice(0, 6).map(facet => (
+                  <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    {areaFacets.slice(0, 4).map(facet => (
                       <button
                         key={facet.canonicalPlaceId}
                         type="button"
                         onClick={() => selectAreaFacet(facet.canonicalPlaceId, facet.label)}
                         aria-label={`Find agents in ${facet.fullLabel}`}
-                        className="group flex min-h-[132px] flex-col items-start rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-[#0F4C75] hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
+                        className="flex min-h-[68px] items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-[#0F4C75] hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
                       >
-                        <span className="flex h-11 w-11 items-center justify-center rounded-full bg-blue-50 text-[#0F4C75] transition group-hover:bg-[#0F4C75] group-hover:text-white">
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#0F4C75]">
                           <MapPin className="h-5 w-5" aria-hidden="true" />
                         </span>
-                        <span className="mt-3 text-[15px] font-bold leading-snug text-slate-900">
-                          {facet.label}
-                        </span>
-                        <span className="mt-1 text-xs text-slate-500">
-                          {facet.count} {facet.count === 1 ? 'agent' : 'agents'}
+                        <span>
+                          <span className="block text-[15px] font-bold leading-snug text-slate-900">
+                            {facet.label}
+                          </span>
+                          <span className="mt-0.5 block text-xs text-slate-500">
+                            {facet.count} {facet.count === 1 ? 'agent' : 'agents'}
+                          </span>
                         </span>
                       </button>
                     ))}
@@ -1298,35 +1716,32 @@ export default function Agents() {
 
               {/* Trust guidance */}
               <section aria-labelledby="agents-trust" className="mb-14">
-                <h2 id="agents-trust" className="text-2xl font-bold text-slate-900 md:text-3xl">
+                <h2 id="agents-trust" className="sr-only">
                   Choosing the right agent
                 </h2>
-                <div className="mt-6 grid gap-4 md:grid-cols-3">
+                <div className="grid rounded-2xl border border-slate-200 bg-white md:grid-cols-3 md:divide-x md:divide-slate-200">
                   {[
                     {
+                      Icon: MapPin,
+                      title: 'Find a local fit',
+                      text: 'Start with declared service areas, rather than the location of an agency office.',
+                    },
+                    {
                       Icon: ShieldCheck,
-                      title: 'Approved profiles',
-                      text: 'Every agent in this directory is approved and able to receive enquiries through Property Listify.',
+                      title: 'Know who you contact',
+                      text: 'Professional status and credential verification are distinct from experience or popularity.',
                     },
                     {
-                      Icon: BadgeCheck,
-                      title: 'Verified where shown',
-                      text: 'Agents displaying a Verified badge have had their professional details checked. Look for it on the profile.',
-                    },
-                    {
-                      Icon: MessageCircle,
-                      title: 'Contact with confidence',
-                      text: 'Send an enquiry from the agent’s profile and Property Listify records it in their workspace for follow-up.',
+                      Icon: Users,
+                      title: 'More ways to connect',
+                      text: 'Discover professionals by their expertise, including agents without active listings.',
                     },
                   ].map(({ Icon, title, text }) => (
-                    <div
-                      key={title}
-                      className="rounded-2xl border border-slate-200 bg-[#F8FBFD] p-5"
-                    >
-                      <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-[#0F4C75] shadow-sm">
+                    <div key={title} className="p-5">
+                      <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-[#0F4C75]">
                         <Icon className="h-5 w-5" aria-hidden="true" />
                       </span>
-                      <h3 className="mt-3 font-bold text-slate-900">{title}</h3>
+                      <h3 className="mt-3 text-[15px] font-bold text-slate-900">{title}</h3>
                       <p className="mt-1 text-sm leading-6 text-slate-600">{text}</p>
                     </div>
                   ))}
@@ -1336,22 +1751,22 @@ export default function Agents() {
               {/* Agent acquisition */}
               <section
                 aria-labelledby="agents-grow"
-                className="flex flex-col gap-4 rounded-2xl bg-[#0F4C75] p-6 text-white md:flex-row md:items-center md:justify-between md:p-8"
+                className="flex flex-col gap-4 rounded-2xl bg-[#EAF3FA] p-6 md:flex-row md:items-center md:justify-between md:p-8"
               >
                 <div>
-                  <h2 id="agents-grow" className="text-2xl font-bold">
+                  <h2 id="agents-grow" className="text-2xl font-bold text-slate-900">
                     Your expertise deserves to be discovered.
                   </h2>
-                  <p className="mt-1 max-w-xl text-sm leading-6 text-blue-100">
-                    Build your professional brand, connect with new clients and grow your property
+                  <p className="mt-1 max-w-xl text-sm leading-6 text-slate-600">
+                    Build your professional presence, reach new clients and grow your property
                     business with Property Listify.
                   </p>
                 </div>
                 <a
                   href="/advertise/sell/agents"
-                  className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-[#0F4C75] transition hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white focus-visible:outline-offset-2"
+                  className="inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl bg-[#0B5FA5] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#0F4C75] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0B5FA5] focus-visible:outline-offset-2"
                 >
-                  Grow your business with us
+                  Grow your business
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </a>
               </section>
