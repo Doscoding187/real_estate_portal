@@ -1,6 +1,6 @@
 # Agent Operating Engine — MVP Journey (living report)
 
-_Last updated: 2026-12-12 · Status: **merged to main (PR #817); local acceptance passed; production not deployed**_
+_Last updated 2026-12-14 · PR #825 merged · Dashboard preview pending founder acceptance · Production unavailable_
 
 This file is the authoritative engineering record for the Agent MVP
 workstream. It is synchronized to the founder's Obsidian vault
@@ -207,3 +207,11 @@ lint:check (0 errors, 18235 warnings), pnpm run type-check, git diff --check
 origin/main HEAD, 57 focused client and 54 server unit/contract tests. No
 full CI or B04 rerun. After founder approval, push for review and CI, then
 follow the newly activated agent through first publication and enquiry.
+
+## 2026-12-14 — First listing to first opportunity
+
+Edward accepted the payment interface and isolated verification. [PR #825](https://github.com/Doscoding187/real_estate_portal/pull/825) merged at 4b2c80c1 with CI Pipeline and Frontend Build Guard green.
+
+Local dashboard candidate af25849b on feat/agent-first-opportunity-20261214 prioritizes new enquiries even before first publication, surfaces rejection feedback, resumes drafts, distinguishes pending and live inventory, and offers retry on failure. Lapsed access hides cached workspace records. See AgentDashboardOverview.tsx and agentListingProgress.ts.
+
+45 focused tests passed. Seven synthetic states at two widths passed navigation or retry checks. The standalone preview demonstrates destinations only. Authenticated publication through enquiry and follow-up remains unverified. Inventory guidance uses a bounded 24-record query. Obtain founder interface acceptance and complete final candidate checks before push and PR.
