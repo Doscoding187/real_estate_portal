@@ -143,7 +143,9 @@ describe('billing.recordLaunchPaymentByReference', () => {
   });
 
   it('refuses an already-paid invoice with CONFLICT and records nothing', async () => {
-    const { db, inserts } = fakeDb({ invoice: { ...issuedInvoice, status: 'paid', amountPaid: 49900 } });
+    const { db, inserts } = fakeDb({
+      invoice: { ...issuedInvoice, status: 'paid', amountPaid: 49900 },
+    });
     mockGetDb.mockResolvedValue(db);
     await expect(recordLaunchPaymentByReference(input)).rejects.toMatchObject({
       code: 'CONFLICT',
@@ -164,11 +166,11 @@ describe('billing.recordLaunchPaymentByReference', () => {
 
   const approveOk = { success: true, invoiceStatus: 'paid', activationOccurred: true };
 
-  it('approves the exact balance through reviewManualPayment and logs the audit after success', async () => {
+  it('approves the exact balance through reviewManualPayment and delegates receipt creation', async () => {
     const { db, inserts } = fakeDb({ invoice: issuedInvoice, payments: [] });
     mockGetDb.mockResolvedValue(db);
     const review = vi.fn(async () => {
-      // No audit event exists until the review has succeeded.
+      // Preparation alone must never create a receipt.
       expect(inserts.find(row => row.table === 'billing_audit_events')).toBeUndefined();
       return approveOk;
     });
@@ -192,22 +194,32 @@ describe('billing.recordLaunchPaymentByReference', () => {
       submittedBy: 1,
     });
     expect(payment?.values.metadata.notes).toContain('recorded by finance finance@example.com');
-    expect(inserts.find(row => row.table === 'billing_audit_events')?.values.eventType).toBe(
-      'payment_recorded_by_finance',
+    expect(review).toHaveBeenCalledWith(
+      expect.objectContaining({
+        financeReceipt: expect.objectContaining({ paidOn: input.paidOn, reusedPayment: false }),
+      }),
     );
   });
 
   it('uses the supplied bank reference for the review', async () => {
     mockGetDb.mockResolvedValue(fakeDb({ invoice: issuedInvoice }).db);
     const review = vi.fn(async () => approveOk);
-    await recordLaunchPaymentByReference({ ...input, bankReference: 'BANK-1' }, { review: review as any });
-    expect(review).toHaveBeenCalledWith(expect.objectContaining({ bankPaymentReference: 'BANK-1' }));
+    await recordLaunchPaymentByReference(
+      { ...input, bankReference: 'BANK-1' },
+      { review: review as any },
+    );
+    expect(review).toHaveBeenCalledWith(
+      expect.objectContaining({ bankPaymentReference: 'BANK-1' }),
+    );
   });
 
   it('routes an amount below the balance to partial_payment', async () => {
     mockGetDb.mockResolvedValue(fakeDb({ invoice: issuedInvoice }).db);
     const review = vi.fn(async () => ({ success: true }));
-    await recordLaunchPaymentByReference({ ...input, amountReceivedMinor: 10000 }, { review: review as any });
+    await recordLaunchPaymentByReference(
+      { ...input, amountReceivedMinor: 10000 },
+      { review: review as any },
+    );
     expect(review).toHaveBeenCalledWith(
       expect.objectContaining({ decision: 'partial_payment', verifiedAmount: 10000 }),
     );
@@ -218,7 +230,10 @@ describe('billing.recordLaunchPaymentByReference', () => {
     mockGetDb.mockResolvedValue(db);
     const review = vi.fn();
     await expect(
-      recordLaunchPaymentByReference({ ...input, amountReceivedMinor: 49901 }, { review: review as any }),
+      recordLaunchPaymentByReference(
+        { ...input, amountReceivedMinor: 49901 },
+        { review: review as any },
+      ),
     ).rejects.toMatchObject({
       code: 'BAD_REQUEST',
       message: expect.stringContaining('more than the balance due'),
@@ -231,7 +246,9 @@ describe('billing.recordLaunchPaymentByReference', () => {
   it('rejects a non-payable invoice before any write', async () => {
     const { db, inserts } = fakeDb({ invoice: { ...issuedInvoice, status: 'void' } });
     mockGetDb.mockResolvedValue(db);
-    await expect(recordLaunchPaymentByReference(input)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    await expect(recordLaunchPaymentByReference(input)).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+    });
     expect(inserts).toEqual([]);
   });
 
@@ -262,12 +279,16 @@ describe('billing.recordLaunchPaymentByReference', () => {
     await recordLaunchPaymentByReference(input, { review: review as any });
     expect(inserts.filter(row => row.table === 'billing_payments')).toEqual([]);
     expect(review).toHaveBeenCalledWith(expect.objectContaining({ paymentId: 41 }));
-    expect(inserts.find(row => row.table === 'billing_audit_events')?.values.paymentId).toBe(41);
+    expect(review).toHaveBeenCalledWith(
+      expect.objectContaining({ financeReceipt: expect.objectContaining({ reusedPayment: true }) }),
+    );
 
     const failing = vi.fn(async () => {
       throw new Error('nope');
     });
-    await expect(recordLaunchPaymentByReference(input, { review: failing as any })).rejects.toThrow('nope');
+    await expect(recordLaunchPaymentByReference(input, { review: failing as any })).rejects.toThrow(
+      'nope',
+    );
     expect(deletes).toEqual([]);
   });
 
@@ -283,7 +304,11 @@ describe('billing.recordLaunchPaymentByReference', () => {
       { review: review as any },
     );
     expect(updates).toEqual([]);
-    expect(review).toHaveBeenCalledWith(expect.objectContaining({ financeBankReference: 'BANK-9' }));
+    expect(review).toHaveBeenCalledWith(
+      expect.objectContaining({
+        financeReceipt: expect.objectContaining({ bankReference: 'BANK-9' }),
+      }),
+    );
   });
 
   it('preserves existing evidence when review refuses the new reference', async () => {
@@ -323,7 +348,10 @@ describe('billing.recordLaunchPaymentByReference', () => {
     mockGetDb.mockResolvedValue(db);
     const review = vi.fn(async () => approveOk);
     await expect(
-      recordLaunchPaymentByReference({ ...input, paidOn }, { review: review as typeof reviewManualPayment }),
+      recordLaunchPaymentByReference(
+        { ...input, paidOn },
+        { review: review as typeof reviewManualPayment },
+      ),
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
     expect(inserts).toEqual([]);
   });
@@ -365,7 +393,7 @@ describe('agent EFT review under the owner lock', () => {
     actorUser: finance,
     paymentId: 41,
     decision: 'partial_payment' as const,
-    financeBankReference: ' BANK-9 ',
+    financeReceipt: { paidOn: input.paidOn, reusedPayment: true, bankReference: ' BANK-9 ' },
   };
 
   it('refuses to strand a fully funded invoice in partially_paid', async () => {
@@ -376,8 +404,39 @@ describe('agent EFT review under the owner lock', () => {
     expect(updates).toEqual([]);
   });
 
+  it('propagates a failed finance receipt insert through the review transaction', async () => {
+    const { db } = pendingPayment();
+    const insert = db.insert;
+    let inReview = false;
+    let aborted = false;
+    db.transaction = async callback => {
+      inReview = true;
+      try {
+        return await callback(db);
+      } catch (error) {
+        aborted = true;
+        throw error;
+      } finally {
+        inReview = false;
+      }
+    };
+    db.insert = table => ({
+      values: values => {
+        if (values.eventType === 'payment_recorded_by_finance') {
+          expect(inReview).toBe(true);
+          throw new Error('receipt insert refused');
+        }
+        return insert(table).values(values);
+      },
+    });
+    await expect(reviewManualPayment({ ...partial, verifiedAmount: 10000 })).rejects.toThrow(
+      'receipt insert refused',
+    );
+    expect(aborted).toBe(true);
+  });
+
   it('writes matched evidence and verification in the same update for a short payment', async () => {
-    const { updates } = pendingPayment();
+    const { updates, inserts } = pendingPayment();
     await expect(reviewManualPayment({ ...partial, verifiedAmount: 10000 })).resolves.toMatchObject(
       { invoiceStatus: 'partially_paid', activationOccurred: false },
     );
@@ -392,5 +451,19 @@ describe('agent EFT review under the owner lock', () => {
         params: [41],
       },
     ]);
+    const events = inserts
+      .filter(row => row.table === 'billing_audit_events')
+      .map(row => row.values);
+    expect(events.map(row => row.eventType)).toEqual([
+      'payment_partially_approved',
+      'payment_recorded_by_finance',
+    ]);
+    expect(events[0].afterData.paidOn).toBe(input.paidOn);
+    expect(events[1]).toMatchObject({
+      actorUserId: finance.id,
+      paymentId: 41,
+      invoiceId: 5,
+      afterData: { paidOn: input.paidOn, amountReceivedMinor: 10000, reusedPayment: true },
+    });
   });
 });

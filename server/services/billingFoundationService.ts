@@ -3216,7 +3216,7 @@ export async function reviewManualPayment(input: {
   verifiedAmount?: number;
   bankPaymentReference?: string;
   // Only the explicit bank evidence from finance, never the invoice fallback.
-  financeBankReference?: string;
+  financeReceipt?: { paidOn: string; reusedPayment: boolean; bankReference?: string };
   overpaymentReconciled?: boolean;
 }) {
   // Launch Access must be released, or the location billboard product must be
@@ -3645,7 +3645,7 @@ export async function reviewManualPayment(input: {
     // Commit evidence and verification together under the payment lock.
     const matchedReference = isPaymentNotice
       ? input.bankPaymentReference?.trim()
-      : input.financeBankReference?.trim();
+      : input.financeReceipt?.bankReference?.trim();
     await tx
       .update(billingPayments)
       .set({
@@ -3735,8 +3735,8 @@ export async function reviewManualPayment(input: {
         : isLocationBillboardInvoice && invoicePaid && !invoiceWasAlreadyPaid
           ? 'location_billboard_payment_approved'
           : invoiceWasAlreadyPaid
-          ? 'payment_approved_invoice_already_paid'
-          : 'payment_partially_approved',
+            ? 'payment_approved_invoice_already_paid'
+            : 'payment_partially_approved',
       message:
         input.note ||
         (activationOccurred || (isLocationBillboardInvoice && invoicePaid && !invoiceWasAlreadyPaid)
@@ -3761,10 +3761,35 @@ export async function reviewManualPayment(input: {
         activationOccurred,
         // Drives the inline "Invoice - PAID" email; invoice number, reference
         // and amount are re-read from the canonical invoice at send time.
-        paidOn: String(beforePayment.paymentDate || reviewedAt).slice(0, 10),
+        paidOn:
+          input.financeReceipt?.paidOn ??
+          String(beforePayment.paymentDate || reviewedAt).slice(0, 10),
         productName: reviewPlan?.displayName || null,
       },
     });
+
+    // A receipt must commit or roll back with the ledger and entitlement.
+    // Keep the customer's original reported date on the notice for comparison.
+    if (input.financeReceipt) {
+      const actorLabel =
+        input.actorUser.email || input.actorUser.name || `user ${input.actorUser.id}`;
+      await logBillingEvent(tx, {
+        ownerType: toBillingOwnerType(invoice.ownerType),
+        ownerId: invoice.ownerId,
+        subscriptionId: invoice.subscriptionId,
+        invoiceId: invoice.id,
+        paymentId: beforePayment.id,
+        actorUserId: input.actorUser.id,
+        eventType: 'payment_recorded_by_finance',
+        message: `Payment recorded by finance ${actorLabel} by reference.`,
+        afterData: {
+          paymentReference: invoice.paymentReference,
+          amountReceivedMinor: verifiedAmount,
+          paidOn: input.financeReceipt.paidOn,
+          reusedPayment: input.financeReceipt.reusedPayment,
+        },
+      });
+    }
 
     if (isLocationBillboardInvoice && invoicePaid && !invoiceWasAlreadyPaid) {
       // Self-serve: payment is now verified. If the creative is already approved
@@ -4047,7 +4072,6 @@ export async function recordLaunchPaymentByReference(
       balance,
       bankPaymentReference: invoice.paymentReference,
       created: !reusable,
-      invoice,
     };
   });
 
@@ -4064,7 +4088,11 @@ export async function recordLaunchPaymentByReference(
       note: `Recorded by finance ${actorLabel} by reference; received ${input.paidOn}.`,
       verifiedAmount: input.amountReceivedMinor,
       bankPaymentReference: input.bankReference?.trim() || prepared.bankPaymentReference,
-      financeBankReference: input.bankReference?.trim(),
+      financeReceipt: {
+        paidOn: input.paidOn,
+        reusedPayment: !prepared.created,
+        bankReference: input.bankReference?.trim(),
+      },
     });
   } catch (error) {
     if (prepared.created) {
@@ -4094,23 +4122,6 @@ export async function recordLaunchPaymentByReference(
       message: 'Payment already verified. Refresh the invoice before recording any further funds.',
     });
   }
-  const invoice = prepared.invoice;
-  await logBillingEvent(db, {
-    ownerType: toBillingOwnerType(invoice.ownerType),
-    ownerId: invoice.ownerId,
-    subscriptionId: invoice.subscriptionId,
-    invoiceId: invoice.id,
-    paymentId: prepared.paymentId,
-    actorUserId: input.actorUser.id,
-    eventType: 'payment_recorded_by_finance',
-    message: `Payment recorded by finance ${actorLabel} by reference.`,
-    afterData: {
-      paymentReference: invoice.paymentReference,
-      amountReceivedMinor: input.amountReceivedMinor,
-      paidOn: input.paidOn,
-      reusedPayment: !prepared.created,
-    },
-  });
   return { ...result, paymentId: prepared.paymentId };
 }
 
