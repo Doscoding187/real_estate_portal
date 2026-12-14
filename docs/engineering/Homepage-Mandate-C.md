@@ -1,6 +1,6 @@
 # Homepage Product Experience — Mandate C (living report)
 
-_Last updated: 2026-12-13 · Status: **first visual candidate implemented locally for founder inspection; NOT approved, NOT pushed (Founder Preview Approval rule)**_
+_Last updated: 2026-12-13 · Status: **founder-approved candidate integrating to main via PR (following Founder Preview Approval rule); canonical preview refresh pending merge**_
 
 This file is the authoritative engineering record for Mandate C of Principal
 Architect Assignment 01 (`docs/engineering/Homepage-Search-and-Discovery.md`
