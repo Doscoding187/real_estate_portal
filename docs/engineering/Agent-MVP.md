@@ -162,3 +162,48 @@ service available, application not ready. No provisioning or data change.
   rollback, one receipt per deposit, winning reviewer and a single 90-day
   term under competing approvals. Founder payment UI review before push.
   Recheck integrated B04 after clearance. D-007 still blocks live release.
+
+## 2026-12-14 — Isolated MySQL verification passed
+
+Supersedes the pending database approval and S4 skip above. Local branch
+`fix/agent-eft-20261214`, candidate `4dfaf95e` includes origin/main
+`818f94b8`. No push, PR, merge or deployment. Founder acceptance of the
+payment UI is still needed before push. Production remains blocked by D-007.
+
+Edward authorized the exact local worktree target above on port 3307.
+Target fingerprint prefix 90000ee8cb0df036. Verified identity digest
+`99b557b14fec34f34b97c8cf827408bf37a43181e83c5a9013d3c6ea6fd5fe6c`
+before both phases. Fresh plan and applied digest
+`b2289fb439ce5650b8efd890a90b767d9b87ff0028dd24096973690b1e989510`.
+All 219 ordered names and checksums matched through 0218. Congruency
+reported zero differences. Scoped runtime grants and billing foundation
+verified. No geography or general scenario seed. No disposal.
+
+The first run passed the money assertions but failed teardown on denied
+DELETE of user_legal_acceptances. S4 now opts into verified synthetic
+release reuse on disposable worktrees only. A different active release
+fails closed. CI cleanup is unchanged. Test billing and account cleanup
+passed. The synthetic release, pointer and immutable acceptance history
+remain on this database. No grant expansion or production contact.
+
+Two successful 14-case runs on the final source, one repeated at committed
+HEAD. Nine unrelated S4 tests excluded by name. A forced exception after SQL
+writes and before commit rolled back the receipt, payment, invoice and
+entitlement change. R100 remained unentitled. Two operators prepared the
+same R399 remainder and one won. R499 settled, one attributed receipt per
+deposit, one 90-day activation, no replay extension. Covered notice retry,
+wrong reference, foreign ownership, correction, excess and notifications.
+This does not establish live bank settlement, email delivery or a race
+between first notice arrival and manual entry.
+
+Reproduce on the authorized target only:
+
+```sh
+pnpm test:authority -- --config vitest.server.config.ts server/__tests__/commercial-launch-access-s4.integration.test.ts -t "agent EFT reconciliation|accepts a no-attachment agent notice|keeps new access inactive|accepts a second EFT|rejects foreign-owner|returns a rejected Launch|keeps an unreconciled|notifies an agent"
+```
+
+Final checks passed on 4dfaf95e. pnpm run lint:tsnocheck-baseline, pnpm run
+lint:check (0 errors, 18235 warnings), pnpm run type-check, git diff --check
+origin/main HEAD, 57 focused client and 54 server unit/contract tests. No
+full CI or B04 rerun. After founder approval, push for review and CI, then
+follow the newly activated agent through first publication and enquiry.
