@@ -1,4 +1,7 @@
-import { getPrivateListingActionIds, getPublicAgentListingActionIds } from './agentListingActionIds';
+import {
+  getPrivateListingActionIds,
+  getPublicAgentListingActionIds,
+} from './agentListingActionIds';
 
 type Listing = {
   id: number;

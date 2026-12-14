@@ -353,10 +353,9 @@ export function AgentDashboardOverview({
     signature: string;
     dismissedAt: number;
   } | null>(null);
-  const operationalDataEnabled = isAgentPlanEntitled(onboardingStatus);
-  const authoredListingDataEnabled = Boolean(user && isAgentPlanEntitled(onboardingStatus));
+  const operationalDataEnabled = Boolean(user && isAgentPlanEntitled(onboardingStatus));
 
-  const { data: stats, isLoading: statsLoading } = trpc.agent.getDashboardStats.useQuery(
+  const { data: cachedStats, isLoading: statsLoading } = trpc.agent.getDashboardStats.useQuery(
     undefined,
     {
       enabled: operationalDataEnabled,
@@ -369,12 +368,22 @@ export function AgentDashboardOverview({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const { data: pipelineData, isError: pipelineFailed, isLoading: pipelineLoading, refetch: retryPipeline } = trpc.agent.getLeadsPipeline.useQuery(
+  const {
+    data: cachedPipelineData,
+    isError: pipelineFailed,
+    isLoading: pipelineLoading,
+    refetch: retryPipeline,
+  } = trpc.agent.getLeadsPipeline.useQuery(
     { filters: {} },
     { enabled: operationalDataEnabled, retry: false },
   );
 
-  const { data: listingsData, isError: listingsFailed, isLoading: listingsLoading, refetch: retryListings } = trpc.agent.getMyListings.useQuery(
+  const {
+    data: cachedListingsData,
+    isError: listingsFailed,
+    isLoading: listingsLoading,
+    refetch: retryListings,
+  } = trpc.agent.getMyListings.useQuery(
     { status: 'all', limit: 24 },
     { enabled: operationalDataEnabled, retry: false },
   );
@@ -383,18 +392,22 @@ export function AgentDashboardOverview({
   // drafts and submitted listings remain in the canonical Listing lifecycle.
   // Read both surfaces so the agent dashboard can acknowledge work that is
   // complete and awaiting review instead of treating the agent as brand new.
-  const { data: authoredListingsData, isLoading: authoredListingsLoading, isError: authoredFailed, refetch: retryAuthored } =
-    trpc.listing.myListings.useQuery(
-      { limit: 24, offset: 0 },
-      { retry: false, enabled: authoredListingDataEnabled },
-    );
+  const {
+    data: cachedAuthoredListingsData,
+    isLoading: authoredListingsLoading,
+    isError: authoredFailed,
+    refetch: retryAuthored,
+  } = trpc.listing.myListings.useQuery(
+    { limit: 24, offset: 0 },
+    { retry: false, enabled: operationalDataEnabled },
+  );
 
   const calendarRange = useMemo(() => {
     const range = calendarDateRange(calendarMonth, 'month');
     return { startDate: range.start, endDate: range.end };
   }, [calendarMonth]);
 
-  const { data: showingsData = [] } = trpc.agent.getMyShowings.useQuery(
+  const { data: cachedShowingsData = [] } = trpc.agent.getMyShowings.useQuery(
     {
       startDate: calendarRange.startDate,
       endDate: calendarRange.endDate,
@@ -403,13 +416,23 @@ export function AgentDashboardOverview({
     { enabled: operationalDataEnabled, retry: false },
   );
 
-  const { data: notificationsData = [] } = trpc.agent.getNotifications.useQuery(
+  const { data: cachedNotificationsData = [] } = trpc.agent.getNotifications.useQuery(
     {
       limit: 8,
       unreadOnly: true,
     },
     { enabled: operationalDataEnabled, retry: false },
   );
+
+  // Disabled queries can still return cached data after entitlement changes.
+  // Keep private rows out of the DOM, including behind lock overlays.
+  const stats = operationalDataEnabled ? cachedStats : undefined;
+  const pipelineData = operationalDataEnabled && !pipelineFailed ? cachedPipelineData : undefined;
+  const listingsData = operationalDataEnabled && !listingsFailed ? cachedListingsData : undefined;
+  const authoredListingsData =
+    operationalDataEnabled && !authoredFailed ? cachedAuthoredListingsData : undefined;
+  const showingsData = operationalDataEnabled ? cachedShowingsData : [];
+  const notificationsData = operationalDataEnabled ? cachedNotificationsData : [];
 
   const pipeline = useMemo(
     () =>
@@ -541,8 +564,7 @@ export function AgentDashboardOverview({
   const journeyAction = getAgentJourneyAction(onboardingStatus, { agentLaunchAccessAvailable });
   const dashboardJourney = getAgentDashboardJourneyPresentation(journeyAction);
   // Paid is the plan rule; publishing additionally needs the server's canPublishListings.
-  const canPublishListings =
-    isAgentPlanEntitled(onboardingStatus) && Boolean(entitlements?.canPublishListings);
+  const canPublishListings = operationalDataEnabled && Boolean(entitlements?.canPublishListings);
   const setupPriorityFlags = profileSetupFlags.slice(0, 3).map(formatSetupFlag);
   const guidanceMode: DashboardGuidanceMode | null = needsProfileCompletion ? 'setup' : null;
   const guidanceSignature = JSON.stringify({
@@ -587,7 +609,7 @@ export function AgentDashboardOverview({
 
   const activeListingCount = stats?.activeListings ?? activeListings.length;
   const inventoryLoading = Boolean(listingsLoading || authoredListingsLoading || statsLoading);
-  const inventoryFailed = Boolean(listingsFailed || authoredFailed);
+  const inventoryFailed = operationalDataEnabled && Boolean(listingsFailed || authoredFailed);
   const inventory = agentListingProgress({
     authored: authoredListings,
     active: activeListings,
@@ -609,13 +631,21 @@ export function AgentDashboardOverview({
     empty: 'Start',
   }[inventory.state];
 
+  const inventoryHref =
+    canPublishListings && ['rejected', 'draft', 'pending'].includes(inventory.state)
+      ? inventory.actionHref
+      : '/agent/listings';
+
   const heroMetrics = [
     {
       label: 'Active Listings',
-      value: inventoryLoading || inventoryFailed ? '–' : String(activeListingCount),
-      status: inventoryStatus,
+      value:
+        !operationalDataEnabled || inventoryLoading || inventoryFailed
+          ? '–'
+          : String(activeListingCount),
+      status: operationalDataEnabled ? inventoryStatus : 'Locked',
       statusClassName:
-        activeListingCount > 0
+        inventory.state === 'active'
           ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
           : inventory.state === 'pending' || inventory.state === 'rejected'
             ? 'border-amber-200 bg-amber-50 text-amber-700'
@@ -690,12 +720,16 @@ export function AgentDashboardOverview({
     : showEnquiry
       ? {
           eyebrow: 'New enquiry',
-          title: newEnquiries.length === 1 ? 'You have a new enquiry.' : `${newEnquiries.length} new enquiries.`,
+          title:
+            newEnquiries.length === 1
+              ? 'You have a new enquiry.'
+              : `${newEnquiries.length} new enquiries.`,
           description: 'Review the message, record your response and set the next follow-up.',
           actionLabel: newEnquiries.length === 1 ? 'Open enquiry' : 'Open enquiries',
-          actionHref: newEnquiries.length === 1 && Number.isSafeInteger(enquiryId) && enquiryId > 0
-            ? `/agent/leads?leadId=${enquiryId}`
-            : '/agent/leads',
+          actionHref:
+            newEnquiries.length === 1 && Number.isSafeInteger(enquiryId) && enquiryId > 0
+              ? `/agent/leads?leadId=${enquiryId}`
+              : '/agent/leads',
         }
       : !pipelineFailed && !pipelineLoading && activeLeads > 0
         ? {
@@ -714,77 +748,94 @@ export function AgentDashboardOverview({
               actionHref: calendarDayHref(today),
             }
           : inventory;
-  const showLaunchSteps = workspaceAction === inventory && ['empty', 'draft'].includes(inventory.state);
+  const showLaunchSteps =
+    workspaceAction === inventory && ['empty', 'draft'].includes(inventory.state);
   const showReviewSteps = workspaceAction === inventory && inventory.state === 'pending';
   const showCorrectionSteps = workspaceAction === inventory && inventory.state === 'rejected';
-  const workspaceJourneyLabel = showCorrectionSteps ? 'Resubmit your listing' : showLaunchSteps
-    ? 'Your launch path'
-    : showReviewSteps
-      ? 'Your review path'
-      : 'Your operating loop';
-  const workspaceJourneySteps = showCorrectionSteps
+  const showResponseSteps = canPublishListings && showEnquiry;
+  const workspaceJourneyLabel = showResponseSteps
+    ? 'Your next conversation'
+    : showCorrectionSteps
+      ? 'Resubmit your listing'
+      : showLaunchSteps
+        ? 'Your launch path'
+        : showReviewSteps
+          ? 'Your review path'
+          : 'Daily priorities';
+  const workspaceJourneySteps = showResponseSteps
     ? [
-      { label: 'Read the feedback', detail: 'Check what the reviewer flagged.' },
-      { label: 'Edit the existing listing', detail: 'Keep your saved details and photos.' },
-      { label: 'Submit again', detail: 'Track the result under Pending.' },
-    ] : showLaunchSteps
-    ? [
-        {
-          label: 'Publish your first listing',
-          detail: 'Give people something to discover.',
-        },
-        {
-          label: 'Receive enquiries',
-          detail: 'Keep interest tied to the property.',
-        },
-        {
-          label: 'Work your pipeline',
-          detail: 'Turn the next conversation into progress.',
-        },
+        { label: 'Read the enquiry', detail: 'Check the request and property details.' },
+        { label: 'Record your response', detail: 'Log the outcome in the lead workspace.' },
+        { label: 'Set a follow-up', detail: 'Choose when to get back in touch.' },
       ]
-    : showReviewSteps
+    : showCorrectionSteps
       ? [
-          {
-            label: 'Listing submitted',
-            detail: 'Your property is complete and awaiting review.',
-          },
-          {
-            label: 'Review in progress',
-            detail: 'We will let you know if anything needs attention.',
-          },
-          {
-            label: 'Ready for enquiries',
-            detail: 'Once approved, people can discover and contact you.',
-          },
+          { label: 'Read the feedback', detail: 'Check what the reviewer flagged.' },
+          { label: 'Edit the existing listing', detail: 'Keep your saved details and photos.' },
+          { label: 'Submit again', detail: 'Track the result under Pending.' },
         ]
-      : [
-          {
-            label: 'Keep inventory current',
-            detail: 'Make every live property easy to discover.',
-          },
-          {
-            label: 'Respond while interest is fresh',
-            detail: 'Keep each enquiry connected to its property.',
-          },
-          {
-            label: 'Plan the next conversation',
-            detail: 'Use your calendar and pipeline to keep momentum.',
-          },
-        ];
-  const workspaceJourneyFooter = showLaunchSteps
-    ? 'Your listing stays private until it is published.'
-    : showReviewSteps
-      ? 'Your completed listing is in the review queue. We will notify you when it is ready to go live.'
-      : 'Your workspace keeps inventory, enquiries and the working day connected.';
+      : showLaunchSteps
+        ? [
+            {
+              label: 'Submit your listing',
+              detail: 'Add photos, check the details and request review.',
+            },
+            {
+              label: 'Receive enquiries',
+              detail: 'Keep interest tied to the property.',
+            },
+            {
+              label: 'Work your pipeline',
+              detail: 'Record the outcome and set a follow-up.',
+            },
+          ]
+        : showReviewSteps
+          ? [
+              {
+                label: 'Listing submitted',
+                detail: 'Your property is complete and awaiting review.',
+              },
+              {
+                label: 'Review in progress',
+                detail: 'We will let you know if anything needs attention.',
+              },
+              {
+                label: 'Ready for enquiries',
+                detail: 'Once approved, people can discover and contact you.',
+              },
+            ]
+          : [
+              {
+                label: 'Keep inventory current',
+                detail: 'Make every live property easy to discover.',
+              },
+              {
+                label: 'Respond while interest is fresh',
+                detail: 'Keep each enquiry connected to its property.',
+              },
+              {
+                label: 'Plan the next conversation',
+                detail: 'Use your calendar and pipeline to keep momentum.',
+              },
+            ];
+  const workspaceJourneyFooter = showResponseSteps
+    ? 'Find scheduled follow-ups in Productivity.'
+    : showLaunchSteps
+      ? 'Your listing stays private until it is published.'
+      : showReviewSteps
+        ? 'Your completed listing is in the review queue. We will notify you when it is ready to go live.'
+        : null;
 
   return (
-    <div className="min-h-screen bg-[#f7f6f3]">
+    <div className="min-h-screen min-w-0 bg-[#f7f6f3]">
       <main className="mx-auto flex max-w-[1700px] flex-col gap-5 px-4 py-5 md:px-7 md:py-7 xl:px-7 xl:pb-10">
-        {!canPublishListings && <AgentSetupChecklist
-          status={onboardingStatus}
-          hasDraft={authoredListings.length > 0 || activeListings.length > 0}
-          agentLaunchAccessAvailable={agentLaunchAccessAvailable}
-        />}
+        {!canPublishListings && (
+          <AgentSetupChecklist
+            status={onboardingStatus}
+            hasDraft={authoredListings.length > 0 || activeListings.length > 0}
+            agentLaunchAccessAvailable={agentLaunchAccessAvailable}
+          />
+        )}
         {showFeatureBanner ? (
           <CardShell className="overflow-hidden border-transparent bg-gradient-to-r from-slate-950 via-slate-900 to-[#0f4c81] text-white shadow-[0_20px_50px_rgba(15,23,42,0.18)]">
             <div className="grid gap-6 px-6 py-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(320px,0.75fr)] lg:px-7">
@@ -851,19 +902,19 @@ export function AgentDashboardOverview({
 
         <section className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <CardShell className="overflow-hidden border-transparent bg-gradient-to-br from-[var(--primary)] via-[var(--primary)] to-[#0b4b81] text-white shadow-[0_14px_42px_rgba(0,92,168,0.26)]">
-            <div className="relative grid h-full gap-6 px-7 py-7 lg:grid-cols-[minmax(0,1fr)_210px]">
+            <div className="relative grid h-full min-w-0 gap-5 px-5 py-6 sm:px-7 lg:grid-cols-[minmax(0,1fr)_210px]">
               <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/10 blur-sm" />
               <div className="pointer-events-none absolute bottom-[-52px] left-8 h-32 w-32 rounded-full bg-white/8 blur-sm" />
 
-              <div className="relative z-10 flex min-w-0 flex-col justify-between gap-7">
+              <div className="relative z-10 flex min-w-0 flex-col justify-center gap-6">
                 <div className="space-y-3">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/60">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/80">
                     {workspaceAction.eyebrow} · {firstName} · {pageDateLabel}
                   </p>
                   <h1 className="max-w-2xl text-[30px] font-semibold tracking-[-0.045em] leading-[1.1] text-white md:text-[34px]">
                     {workspaceAction.title}
                   </h1>
-                  <p className="max-w-2xl break-words text-sm leading-6 text-white/90 md:text-[15px]">
+                  <p className="max-w-2xl [overflow-wrap:anywhere] text-sm leading-6 text-white/90 md:text-[15px]">
                     {workspaceAction.description}
                   </p>
                 </div>
@@ -872,7 +923,9 @@ export function AgentDashboardOverview({
                   {workspaceAction.actionHref && workspaceAction.actionLabel ? (
                     <Button
                       type="button"
-                      onClick={() => followAgentJourneyHref(workspaceAction.actionHref!, setLocation)}
+                      onClick={() =>
+                        followAgentJourneyHref(workspaceAction.actionHref!, setLocation)
+                      }
                       className="h-auto rounded-full bg-white px-4 py-2 text-[12.5px] font-semibold text-[var(--primary)] shadow-none hover:bg-white/92"
                     >
                       {workspaceAction.actionLabel}
@@ -890,7 +943,7 @@ export function AgentDashboardOverview({
                 </div>
               </div>
 
-              <div className="relative z-10 flex min-w-0 flex-col rounded-[18px] border border-white/14 bg-slate-950/10 p-4 backdrop-blur-sm">
+              <div className="relative z-10 hidden min-w-0 flex-col rounded-[18px] lg:flex border border-white/14 bg-slate-950/10 p-4 backdrop-blur-sm">
                 <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/58">
                   {workspaceJourneyLabel}
                 </p>
@@ -907,14 +960,16 @@ export function AgentDashboardOverview({
                         <p className="text-[11px] font-semibold leading-4 text-white">
                           {step.label}
                         </p>
-                        <p className="mt-1 text-[10px] leading-4 text-white/62">{step.detail}</p>
+                        <p className="mt-1 text-[11px] leading-4 text-white/80">{step.detail}</p>
                       </div>
                     </div>
                   ))}
                 </div>
-                <p className="mt-4 border-t border-white/10 pt-3 text-[10px] leading-4 text-white/58">
-                  {workspaceJourneyFooter}
-                </p>
+                {workspaceJourneyFooter && (
+                  <p className="mt-4 border-t border-white/10 pt-3 text-[11px] leading-4 text-white/80">
+                    {workspaceJourneyFooter}
+                  </p>
+                )}
               </div>
             </div>
           </CardShell>
@@ -928,7 +983,7 @@ export function AgentDashboardOverview({
               <div className="flex items-center justify-between gap-3 border-b border-slate-200 pb-4">
                 <div>
                   <p className="text-[16px] font-semibold tracking-[-0.02em] text-slate-900">
-                    Today&apos;s operating pulse
+                    Today at a glance
                   </p>
                   <p className="mt-1 text-sm text-slate-500">
                     Current numbers across inventory, showings and notifications.
@@ -983,7 +1038,7 @@ export function AgentDashboardOverview({
                           ? calendarDayHref(today)
                           : metric.label === 'Unread Alerts'
                             ? '/agent/productivity?tab=reminders'
-                            : '/agent/listings'
+                            : inventoryHref
                       }
                       aria-label={`Open ${metric.label.toLowerCase()}`}
                       key={metric.label}
@@ -1039,7 +1094,7 @@ export function AgentDashboardOverview({
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--primary)]">
-                    CRM Pulse
+                    Client enquiries
                   </p>
                   <h2 className="mt-1 text-[17px] font-semibold tracking-[-0.03em] text-slate-900">
                     Leads &amp; Pipeline
@@ -1051,7 +1106,7 @@ export function AgentDashboardOverview({
                   onClick={() => setLocation('/agent/leads')}
                   className="h-auto rounded-full px-0 text-sm font-medium text-[var(--primary)] hover:bg-transparent hover:text-[var(--primary)]"
                 >
-                  Work CRM
+                  Open leads
                   <ArrowRight className="ml-1 h-4 w-4" />
                 </Button>
               </div>
@@ -1075,7 +1130,9 @@ export function AgentDashboardOverview({
                         </span>
                       </div>
                       <span className="text-[18px] font-semibold tracking-[-0.05em] text-slate-900">
-                        {pipelineFailed || pipelineLoading ? '–' : pipeline[stage.key].length}
+                        {!operationalDataEnabled || pipelineFailed || pipelineLoading
+                          ? '–'
+                          : pipeline[stage.key].length}
                       </span>
                     </div>
                   </Link>
@@ -1083,12 +1140,18 @@ export function AgentDashboardOverview({
               </div>
 
               <div className="mt-4 border-t border-slate-200 pt-[14px]">
-                {pipelineFailed ? (
+                {!operationalDataEnabled ? (
+                  <p>Enquiries are available with active access.</p>
+                ) : pipelineFailed ? (
                   <div role="alert">
                     <p>We couldn’t load your enquiries.</p>
-                    <Button variant="outline" onClick={() => void retryPipeline()}>Retry enquiries</Button>
+                    <Button variant="outline" onClick={() => void retryPipeline()}>
+                      Retry enquiries
+                    </Button>
                   </div>
-                ) : pipelineLoading ? <p role="status">Checking enquiries…</p> : pipelineLeadPreview.length > 0 ? (
+                ) : pipelineLoading ? (
+                  <p role="status">Checking enquiries…</p>
+                ) : pipelineLeadPreview.length > 0 ? (
                   <div className="divide-y divide-slate-200">
                     {pipelineLeadPreview.map(lead => {
                       const stage = getLeadStage(lead.status);
@@ -1116,7 +1179,7 @@ export function AgentDashboardOverview({
                             <p className="truncate text-xs text-slate-500">
                               {lead.commercial?.listingTitle ||
                                 lead.property?.title ||
-                                'General inquiry'}
+                                'General enquiry'}
                               {lead.commercial?.city || lead.property?.city
                                 ? ` - ${lead.commercial?.city || lead.property?.city}`
                                 : ''}
@@ -1191,11 +1254,17 @@ export function AgentDashboardOverview({
                 </Button>
               </div>
 
-              {canPublishListings && listingsTableRows.length > 0 && inventory.state === 'rejected' && (
-                <Button variant="outline" className="mt-4" onClick={() => setLocation(inventory.actionHref)}>
-                  Review requested changes
-                </Button>
-              )}
+              {canPublishListings &&
+                listingsTableRows.length > 0 &&
+                inventory.state === 'rejected' && (
+                  <Button
+                    variant="outline"
+                    className="mt-4"
+                    onClick={() => setLocation(inventory.actionHref)}
+                  >
+                    Review requested changes
+                  </Button>
+                )}
               {listingsTableRows.length > 0 ? (
                 <div className="mt-4 overflow-x-auto">
                   <table className="min-w-[760px] w-full border-collapse">
@@ -1282,15 +1351,28 @@ export function AgentDashboardOverview({
                   {canPublishListings && (
                     <>
                       <p className="text-sm font-medium text-slate-700">{inventory.title}</p>
-                      <p className="mt-1 break-words text-sm text-slate-600">{inventory.description}</p>
+                      <p className="mt-1 break-words text-sm text-slate-600">
+                        {inventory.description}
+                      </p>
                       {inventoryFailed ? (
-                        <Button type="button" variant="outline" className="mt-4" onClick={() => {
-                          if (listingsFailed) void retryListings();
-                          if (authoredFailed) void retryAuthored();
-                        }}>Retry listings</Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="mt-4"
+                          onClick={() => {
+                            if (listingsFailed) void retryListings();
+                            if (authoredFailed) void retryAuthored();
+                          }}
+                        >
+                          Retry listings
+                        </Button>
                       ) : inventory.actionHref ? (
-                        <Button type="button" variant="outline" className="mt-4 rounded-full"
-                          onClick={() => setLocation(inventory.actionHref)}>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="mt-4 rounded-full"
+                          onClick={() => setLocation(inventory.actionHref)}
+                        >
                           {inventory.actionLabel}
                           <ArrowRight className="ml-2 h-4 w-4" />
                         </Button>
