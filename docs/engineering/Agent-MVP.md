@@ -129,3 +129,36 @@ agent with no balance to pay and no active term.
   (warnings, initiated before origin advanced), final changed-file ESLint,
   pnpm run type-check and git diff --check. Repeat full lint on a stable
   candidate before push. No browser or database integration suite run.
+
+## 2026-12-14 — Payment to productive workspace, verification candidate
+
+Branch `fix/agent-eft-20261214`, origin/main 818f94b8 incorporated by
+9509e0b8. Local only, no push, PR, integration or deploy. This supersedes
+the earlier post-transaction receipt limitation. Database Authority consumer
+review, status, service check and identity plan preceded edits. Exact owned
+disposable target listify_wt_agent_eft_20261214_7e129db35edf on 3307,
+service available, application not ready. No provisioning or data change.
+
+- 032df1ed writes the by-reference recording audit inside locked settlement,
+  using the reviewer and confirmed date. Keeps preparation separate. Mocked
+  receipt failure propagates. Separate deposits still need reconciliation.
+- 2267677d corrects the shared package and dialog payment panel. A R100
+  credit leaves R399 payable even after reissue. Withhold transfer instructions
+  on inconsistent amounts. Ten new client cases failed before correction.
+- Candidate 2267677d passed pnpm run lint:tsnocheck-baseline, pnpm run
+  type-check, pnpm run lint:check (warnings), git diff --check origin/main HEAD.
+  Sequential rerun after interrupted checks. Vitest client PlanGateDialog and
+  AgentPackageSelection 57 passed. Server recordLaunchPaymentByReference,
+  locationBillboardBilling, billing.provider-independent.contract and S4
+  55 passed, 22 DB cases skipped. Chromium isolated sample panel at 390 and
+  1280 px showed the balance or blocked state without horizontal overflow.
+  No complete browser journey, real bank or provider verification.
+- Pending Edward via Chief of Staff: worktree creation, both local identity
+  phases and grants, reviewed fresh migrations through 0218, synthetic legal,
+  account and billing fixtures with scoped cleanup. No shared target.
+  After authority verification run pnpm test:authority -- --config
+  vitest.server.config.ts server/__tests__/commercial-launch-access-s4.integration.test.ts
+  -t "agent EFT reconciliation" and require execution, not skip. Prove late
+  rollback, one receipt per deposit, winning reviewer and a single 90-day
+  term under competing approvals. Founder payment UI review before push.
+  Recheck integrated B04 after clearance. D-007 still blocks live release.
