@@ -1,0 +1,4 @@
+# One primary coordinator plus at most three open child threads.
+[agents]
+enabled = true
+max_concurrent_threads_per_session = 3

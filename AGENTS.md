@@ -49,6 +49,15 @@ founder approval. Automated tests do not substitute for approval of the
 product experience. Pure backend corrections continue under the existing
 technical verification workflow (see "Validation before push" above).
 
+## Engineering delegation
+
+For approved engineering packages, follow the native delegation workflow in
+`docs/architecture/agent-skill-governance.md`. Use applicable authorities in
+`docs/architecture/` and the mandatory database rule below. For Agent OS use
+the existing Obsidian `02 - Product Engines/Agent Operating System.md` assignments
+and `docs/engineering/Agent-MVP.md` evidence. Supply the approved excerpt when
+the vault is unavailable. Only the coordinator delegates to named project roles.
+
 ## Agent capability governance
 
 For work that adds, changes, evaluates, or integrates agent skills, agent
