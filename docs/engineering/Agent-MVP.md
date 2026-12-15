@@ -1,6 +1,6 @@
 # Agent Operating Engine — MVP Journey (living report)
 
-_Last updated 2026-12-15 · PR #825 merged · Connected workspace accepted for integration · MySQL CI proof pending · Production unavailable_
+_Last updated 2026-12-15 · PRs #825 and #826 merged · Rental parity local at 060292da · Integrated rental proof pending · Production unavailable_
 
 This file is the authoritative engineering record for the Agent MVP
 workstream. It is synchronized to the founder's Obsidian vault
@@ -269,3 +269,23 @@ Edward inspected and accepted the connected workspace at 690ede8a for push and P
 - Local evidence on the changed server code includes 85 cases across five focused suites (`SKIP_DB_INIT=1 pnpm exec vitest run --config vitest.server.config.ts --no-file-parallelism agent.inventory-cutover.test agent.lead-gate.test agent.showings-compatibility.test contract.agent-presence-proof.test contract.database-governance-authority.test`). `pnpm db:authority:check` passed 897 static cases and the lifecycle check. The unchanged client retains its earlier evidence. Chromium at 390 and 1366 px additionally verified selecting a home for a general enquiry, a two-client calendar day, reopening the right conversation and preselection for a property enquiry with simulated data.
 - Authority scope is consumer verification only. Edward authorised local service recovery on 3307. The governed recovery classified stale metadata, removed only the transient PID/socket/lock files and confirmed the original service fingerprint after start, wait and status. The local disposable target (hash `06bc0ae87b1bc823e97868fc761bfadd88fcba13738e626471f453ee97bdf440`) remained unreachable under the local-owner context. No local provisioning, credential change, migrations, seeds, fixture writes or protected access. Applied head, attempts and readiness unverified. No local apply or release plan used. Expected manifest head 0218.
 - Require the normal isolated CI MySQL job for the two integration tests. The local checks prove neither persistence nor external notifications. Verify an authenticated browser reload separately before launch. Next usability opportunity is to focus the selected appointment on busy calendar days.
+
+### 2026-12-15 — Connected workspace merged and verified in CI
+
+[PR #826](https://github.com/Doscoding187/real_estate_portal/pull/826) merged `ba6de9af` as `d46c79d7`, confirmed in subsequent main `7e230665`. [CI Pipeline](https://github.com/Doscoding187/real_estate_portal/actions/runs/49515726789) passed all nine jobs. [Frontend Build Guard](https://github.com/Doscoding187/real_estate_portal/actions/runs/49515726759) passed. The final local lint baseline, lint (18,216 warnings and zero errors), type check, build (large chunks) and whitespace checks passed.
+
+The [isolated MySQL job log](https://github.com/Doscoding187/real_estate_portal/actions/runs/49515726789/job/152445177124) confirms one passing test in each of the two suites described above. General enquiry replay, second-agent isolation, simultaneous booking and stale callback protection passed. The property enquiry survived fresh application callers through callback and viewing. Subscription expiry hid leads while preserving custody. This supersedes the pending CI status above.
+
+No production deployment or live verification. Email was stubbed. Next verify an authenticated browser reload against approved isolated data, including two clients with viewings on the same day. D-007 blocks release.
+
+## 2026-12-15 — Rental and letting parity
+
+Local 060292da on 7e230665 (includes Discovery #827). The December 12 B04 run remains evidence for approved rental publication, public search and detail. The buyer follow-up and later generic profile evidence cannot prove tenant or landlord follow-up.
+
+- AgentSetupWizard, AgentSettings and server/routes/agentOnboarding.ts support rental and mixed focus and specialisations. Agents and agentDiscovery match declared services. Combined filters no longer preselect a buyer or tenant. Explicit buy, sell, rent and let reach consented microsite submissions in mocked tests. Editable enquiry text is insufficient for persistent role reporting. Keep agent_discovery attribution and publicLeadCaptureService recipient authority.
+- listing-rent, rental-terms-contract, rentSearchContract, rentPresentation and publicPropertyDto own pricing and terms. AgentListingInventoryCard calls listingRouter.setLifecycle and setListingLifecycleStatus to mark a rental let. Verify both published state and search removal on a governed target.
+- agentRouter returns property listingType for pipeline, leads and follow-ups. LeadPipeline now uses the API type, monthly units and rental qualification. Today and Tasks share leadContext. Generic enquiries remain neutral. Existing readiness checks and showing custody remain in force. Offer records a CRM proposal only. No verified screening, formal mandate or lease workflow.
+- Local type-check, ts-nocheck baseline, diff check, 216 client tests across 15 suites and 199 server/shared tests across nine suites passed with database initialization disabled for server tests. Changed-file ESLint reported 424 warnings and zero errors. Offline Chromium passed tenant, sale and general contact views at 390 and 1366 px with synthetic records. No API persistence implied.
+- Extended e2e/b04/independent-agent-paid-mvp.spec.ts for mixed-agent draft continuation, rental terms, tenant follow-up, booking and Let. Added a rental-only case alongside sale in server/__tests__/integration.agent-launch-journey.test.ts. Both files parsed only. Still require governed execution, paid rental-only browser proof, independent recipient isolation, search removal and direct landlord proof. Current worktree DB unreachable. No previous grant reused. No production access. Founder preview, ordered candidate checks and CI remain pending.
+
+See the Agent Operating System note for assignments and release ordering.
