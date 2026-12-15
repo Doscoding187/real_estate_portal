@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useRoute } from 'wouter';
+import { Link, useRoute, useSearch } from 'wouter';
 import { trpc } from '@/lib/trpc';
 import {
   SimpleHomeListingCard,
@@ -26,6 +26,8 @@ import {
   Menu,
   X,
   MessageCircle,
+  CalendarClock,
+  CircleDollarSign,
   Phone,
   Send,
   Share2,
@@ -183,6 +185,43 @@ export default function AgentMicrosite() {
     `Hello ${displayName}, I found your profile on Property Listify.`,
   );
   const trackedAgentIdRef = useRef<number | null>(null);
+  const rawSearch = useSearch();
+  // Directory "Contact agent" deep link: ?contact=1 opens the enquiry
+  // dialog once the profile is known to accept enquiries; ?intent=
+  // prefills an editable starting message from the visitor's journey.
+  const contactIntent = useMemo(() => {
+    const params = new URLSearchParams(rawSearch);
+    if (params.get('contact') !== '1') return null;
+    const firstNameForMessage =
+      profileQuery.data?.firstName?.trim() || profileQuery.data?.displayName?.trim() || 'there';
+    const intentMessage = (() => {
+      switch (params.get('intent')) {
+        case 'buy':
+          return `Hi ${firstNameForMessage}, I'm looking to buy a home and would appreciate your help.`;
+        case 'sell':
+          return `Hi ${firstNameForMessage}, I'd like to sell my property and would appreciate your advice.`;
+        case 'rent':
+          return `Hi ${firstNameForMessage}, I'm looking for a rental and would appreciate your help.`;
+        case 'let':
+          return `Hi ${firstNameForMessage}, I'd like to let out my property and would appreciate your help.`;
+        case 'developments':
+          return `Hi ${firstNameForMessage}, I'm interested in new developments and would appreciate your help.`;
+        case 'investment':
+          return `Hi ${firstNameForMessage}, I'm looking at property investment opportunities and would appreciate your advice.`;
+        default:
+          return undefined;
+      }
+    })();
+    if (!intentMessage) return undefined;
+    const contextParts = [
+      params.get('place')?.trim() ? `I'm looking in ${params.get('place')?.trim()}.` : null,
+      params.get('spec')?.trim() ? `I'm interested in ${params.get('spec')?.trim()}.` : null,
+    ].filter(Boolean);
+    return contextParts.length ? `${intentMessage} ${contextParts.join(' ')}` : intentMessage;
+  }, [rawSearch, profileQuery.data]);
+  const contactAutoOpenedRef = useRef(false);
+  const [helpMessage, setHelpMessage] = useState<string | null>(null);
+  const directoryOrigin = new URLSearchParams(rawSearch).get('contact') === '1';
   const profileHref = `/agents/${slug}`;
   const propertiesHref = `/agents/${slug}/properties`;
 
@@ -202,6 +241,22 @@ export default function AgentMicrosite() {
     trackedAgentIdRef.current = profile.id;
     track(AGENT_PROFILE_EVENTS.profileView, { slug: profile.slug, agentId: profile.id });
   }, [profile, track]);
+
+  // Declared after the slug-reset effect above on purpose: on mount the
+  // reset runs first, then a directory contact deep link may open.
+  useEffect(() => {
+    if (contactAutoOpenedRef.current) return;
+    if (!profile || profile.acceptingEnquiries === false) return;
+    if (new URLSearchParams(rawSearch).get('contact') !== '1') return;
+    contactAutoOpenedRef.current = true;
+    track(AGENT_PROFILE_EVENTS.contactCta, {
+      slug: profile.slug,
+      agentId: profile.id,
+      action: 'send_enquiry',
+      surface: 'directory',
+    });
+    setIsEnquiryDialogOpen(true);
+  }, [profile, rawSearch, track]);
 
   useEffect(() => {
     if (!profile) return;
@@ -261,7 +316,7 @@ export default function AgentMicrosite() {
   const roleLabel = ROLE_LABELS[profile.role || ''] || 'Property Practitioner';
   const pageImages = coverImages?.slug === slug ? coverImages : portfolioImages;
   const enquiryAvailable = profile.acceptingEnquiries !== false;
-  const openEnquiryDialog = (surface: 'header' | 'hero' | 'contact' | 'mobile') => {
+  const openEnquiryDialog = (surface: 'header' | 'hero' | 'contact' | 'mobile' | 'help-intent') => {
     if (!enquiryAvailable) return;
     track(AGENT_PROFILE_EVENTS.contactCta, {
       slug: profile.slug,
@@ -301,6 +356,13 @@ export default function AgentMicrosite() {
     !!languages.length ||
     !!profile.licenseNumber ||
     !!Object.keys(socialLinks).length;
+  const hasProfessionalDetails =
+    !!profile.agency ||
+    languages.length > 0 ||
+    !!profile.licenseNumber ||
+    Object.keys(socialLinks).length > 0 ||
+    (typeof profile.yearsExperience === 'number' && profile.yearsExperience > 0) ||
+    profile.isVerified === 1;
   const hasInventory =
     inventory.length > 0 ||
     allProperties ||
@@ -340,7 +402,9 @@ export default function AgentMicrosite() {
               className="as-button as-primary as-header-enquiry"
               onClick={() => openEnquiryDialog('header')}
               disabled={!enquiryAvailable}
-              title={enquiryAvailable ? undefined : 'This agent is not currently accepting enquiries'}
+              title={
+                enquiryAvailable ? undefined : 'This agent is not currently accepting enquiries'
+              }
             >
               Contact agent
             </button>
@@ -401,10 +465,13 @@ export default function AgentMicrosite() {
             <div className="as-hero-shade" />
             <div className="as-shell as-hero-inner">
               <div className="as-hero-copy">
-                <p className="as-eyebrow">{roleLabel}</p>
+                <p className="as-eyebrow">
+                  {shortArea ? 'Your local property specialist' : roleLabel}
+                </p>
                 <h1 data-testid="agent-name">{displayName}</h1>
                 <p className="as-hero-position">
-                  Helping you find your place{shortArea ? ` in ${shortArea}` : ''}.
+                  {roleLabel}
+                  {shortArea ? ` · ${shortArea}` : ''}
                 </p>
                 {primaryArea && (
                   <p className="as-hero-location">
@@ -420,25 +487,34 @@ export default function AgentMicrosite() {
                     Currently with <strong>{profile.agency.name}</strong>
                   </p>
                 )}
+                {specializations.length > 0 && (
+                  <div className="as-hero-specs">
+                    {specializations.slice(0, 3).map(value => (
+                      <span key={value}>{value}</span>
+                    ))}
+                  </div>
+                )}
                 <div className="as-hero-actions" data-testid="hero-contact-actions">
+                  <button
+                    className="as-button as-light"
+                    data-testid="send-profile-enquiry"
+                    onClick={() => openEnquiryDialog('hero')}
+                    disabled={!enquiryAvailable}
+                    title={
+                      enquiryAvailable
+                        ? undefined
+                        : 'This agent is not currently accepting enquiries'
+                    }
+                  >
+                    <Send size={17} />
+                    Contact agent
+                  </button>
                   {hasInventory && (
-                    <a className="as-button as-light" href="#current-properties">
+                    <a className="as-button as-light-outline" href="#current-properties">
                       Explore my properties <ArrowRight size={17} />
                     </a>
                   )}
                   {whatsapp('as-button as-blueprint-whatsapp')}
-                  {(!hasInventory || !whatsappHref) && (
-                    <button
-                      className="as-button as-light-outline"
-                      data-testid="send-profile-enquiry"
-                      onClick={() => openEnquiryDialog('hero')}
-                      disabled={!enquiryAvailable}
-                      title={enquiryAvailable ? undefined : 'This agent is not currently accepting enquiries'}
-                    >
-                      <Send size={17} />
-                      Send enquiry
-                    </button>
-                  )}
                 </div>
                 <div className="as-trust-strip">
                   {hasInventory && (
@@ -462,7 +538,7 @@ export default function AgentMicrosite() {
                   {profile.yearsExperience != null && profile.yearsExperience > 0 && (
                     <span>{profile.yearsExperience}+ years experience</span>
                   )}
-                  {profile.isVerified === 1 && (
+                  {import.meta.env.DEV && profile.isVerified === 1 && (
                     <span data-testid="verified-badge">
                       <CheckCircle2 size={17} />
                       Profile verified
@@ -492,6 +568,29 @@ export default function AgentMicrosite() {
       )}
 
       <main className="as-shell as-main">
+        {!allProperties && (
+          <>
+            <Link
+              href="/agents"
+              className="as-back-link"
+              onClick={event => {
+                if (typeof window !== 'undefined' && window.history.length > 1) {
+                  event.preventDefault();
+                  window.history.back();
+                }
+              }}
+            >
+              <ArrowLeft size={16} /> Back to search results
+            </Link>
+            <nav className="as-profile-tabs" aria-label="Profile sections">
+              <a href="#about">Overview</a>
+              {areas.length > 0 && <a href="#areas">Expertise & areas</a>}
+              {hasInventory && <a href="#current-properties">Properties</a>}
+              {hasProfessionalDetails && <a href="#professional-details">Professional details</a>}
+              <a href="#contact">Contact</a>
+            </nav>
+          </>
+        )}
         {hasInventory && (
           <section
             id="current-properties"
@@ -668,15 +767,31 @@ export default function AgentMicrosite() {
           </section>
         )}
 
+        {!allProperties && !hasInventory && (
+          <section className="as-zero-listings" data-testid="no-listings-state">
+            <h2>No active listings right now</h2>
+            <p>
+              {firstName} has no published properties here yet, but can still help with your next
+              move — including selling, valuations and finding property through their network.
+            </p>
+            <button
+              type="button"
+              className="as-button as-primary"
+              onClick={() => openEnquiryDialog('contact')}
+              disabled={!enquiryAvailable}
+            >
+              Contact {firstName}
+            </button>
+          </section>
+        )}
+
         {!allProperties && areas.length > 0 && (
           <section id="areas" className="as-area-section" data-testid="areas-section">
             <div className="as-area-layout">
               <div className="as-area-intro" data-testid="area-guides-intro">
                 <p className="as-eyebrow">Local expertise</p>
                 <h2>Areas I work in</h2>
-                <p>
-                  {firstName} works across these service areas.
-                </p>
+                <p>{firstName} works across these service areas.</p>
                 <a className="as-button as-primary as-all-area-guides" href="/south-africa">
                   Browse canonical places <ArrowRight size={16} />
                 </a>
@@ -724,26 +839,102 @@ export default function AgentMicrosite() {
           <section id="about" className="as-about" data-testid="about-section">
             <div>
               <p className="as-eyebrow">Meet your property professional</p>
-              <h2>About {displayName}</h2>
+              <h2>Meet {firstName}</h2>
               {profile.bio?.trim() && <p className="as-bio">{profile.bio}</p>}
-              {specializations.length > 0 && (
-                <div className="as-specializations">
-                  {specializations.map(value => (
-                    <span key={value}>{value}</span>
-                  ))}
+              {(typeof profile.yearsExperience === 'number' && profile.yearsExperience > 0) ||
+              languages.length > 0 ? (
+                <div className="as-about-chips">
+                  {typeof profile.yearsExperience === 'number' && profile.yearsExperience > 0 && (
+                    <span>{profile.yearsExperience} years declared experience</span>
+                  )}
+                  {languages.length > 0 && <span>{languages.join(' · ')}</span>}
                 </div>
+              ) : null}
+              <h3 className="as-help-heading">How can I help you?</h3>
+              <div className="as-help-actions">
+                {[
+                  {
+                    label: 'Buy a home',
+                    sub: 'Find a property to call home',
+                    Icon: House,
+                    message: `Hi ${firstName}, I'd like help buying a home.`,
+                  },
+                  {
+                    label: 'Sell my property',
+                    sub: 'Find help with your next move',
+                    Icon: CircleDollarSign,
+                    message: `Hi ${firstName}, I'd like to sell my property and would appreciate your advice.`,
+                  },
+                  {
+                    label: 'Discuss my needs',
+                    sub: 'Ask a general question',
+                    Icon: MessageCircle,
+                    message: `Hi ${firstName}, I'd like to discuss my property needs.`,
+                  },
+                  {
+                    label: 'Request a consultation',
+                    sub: 'Book time to talk through your move',
+                    Icon: CalendarClock,
+                    message: `Hi ${firstName}, I'd like to request a consultation about my property plans.`,
+                  },
+                ].map(({ label, sub, Icon, message }) => (
+                  <button
+                    key={label}
+                    type="button"
+                    className="as-help-action"
+                    data-testid="help-intent-button"
+                    disabled={!enquiryAvailable}
+                    onClick={() => {
+                      setHelpMessage(message);
+                      openEnquiryDialog('help-intent');
+                    }}
+                  >
+                    <span className="as-help-icon">
+                      <Icon size={19} />
+                    </span>
+                    <span>
+                      <strong>{label}</strong>
+                      <small>{sub}</small>
+                    </span>
+                  </button>
+                ))}
+              </div>
+              {(specializations.length > 0 ||
+                parseDelimitedList(profile.propertyTypes).length > 0) && (
+                <>
+                  <h3 className="as-help-heading">Areas of expertise</h3>
+                  <div className="as-specializations">
+                    {[...specializations, ...parseDelimitedList(profile.propertyTypes)]
+                      .filter((value, index, all) => all.indexOf(value) === index)
+                      .map(value => (
+                        <span key={value}>{value}</span>
+                      ))}
+                  </div>
+                </>
               )}
             </div>
-            {(profile.agency ||
-              languages.length > 0 ||
-              profile.licenseNumber ||
-              Object.keys(socialLinks).length > 0) && (
-              <aside className="as-professional-details">
+            {hasProfessionalDetails && (
+              <aside className="as-professional-details" id="professional-details">
                 <h3>Professional details</h3>
+                <p>
+                  <strong>Professional status:</strong> {roleLabel}
+                </p>
                 {profile.agency && (
                   <p data-testid="agency-detail">
                     <Building2 size={17} />
-                    {profile.agency.name}
+                    <span>
+                      <strong>Agency:</strong> {profile.agency.name}
+                    </span>
+                  </p>
+                )}
+                {typeof profile.yearsExperience === 'number' && profile.yearsExperience > 0 && (
+                  <p>
+                    <strong>Experience:</strong> {profile.yearsExperience} years declared
+                  </p>
+                )}
+                {import.meta.env.DEV && profile.isVerified === 1 && (
+                  <p>
+                    <strong>Verification:</strong> Profile verified (preview)
                   </p>
                 )}
                 {languages.length > 0 && <p>Languages: {languages.join(', ')}</p>}
@@ -772,10 +963,8 @@ export default function AgentMicrosite() {
           />
           <div className="as-contact-copy">
             <p className="as-eyebrow">Let's talk</p>
-            <h2>Let's talk.</h2>
-            <p>
-              Whether you're buying, selling or renting, tell {firstName} what you have in mind.
-            </p>
+            <h2>Let's discuss your property needs.</h2>
+            <p>Whether you're buying or selling, start a conversation with {firstName}.</p>
             <div className="as-contact-actions" data-testid="contact-actions">
               {whatsapp()}
               {call('as-button as-light')}
@@ -806,6 +995,9 @@ export default function AgentMicrosite() {
             onOpenChange={() => {}}
             agentId={profile.id}
             agentName={displayName}
+            initialMessage={helpMessage ?? contactIntent ?? undefined}
+            sourceSurface={directoryOrigin ? 'agent_discovery' : undefined}
+            leadSource={directoryOrigin ? 'agent_discovery' : undefined}
           />
         </section>
       </main>
@@ -846,6 +1038,9 @@ export default function AgentMicrosite() {
         onOpenChange={setIsEnquiryDialogOpen}
         agentId={profile.id}
         agentName={displayName}
+        initialMessage={helpMessage ?? contactIntent ?? undefined}
+        sourceSurface={directoryOrigin ? 'agent_discovery' : undefined}
+        leadSource={directoryOrigin ? 'agent_discovery' : undefined}
       />
     </div>
   );
