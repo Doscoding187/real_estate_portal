@@ -934,7 +934,7 @@ export default function AgentMicrosite() {
                 )}
                 {profile.isVerified === 1 && (
                   <p>
-                    <strong>Credential check:</strong> Profile verified
+                    <strong>Verification:</strong> Profile verified
                   </p>
                 )}
                 {languages.length > 0 && <p>Languages: {languages.join(', ')}</p>}
