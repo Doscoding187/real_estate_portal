@@ -1,6 +1,6 @@
 # Agent Operating Engine — MVP Journey (living report)
 
-_Last updated: 2026-12-12 · Status: **merged to main (PR #817); local acceptance passed; production not deployed**_
+_Last updated 2026-12-15 · PR #825 merged · Connected workspace accepted for integration · MySQL CI proof pending · Production unavailable_
 
 This file is the authoritative engineering record for the Agent MVP
 workstream. It is synchronized to the founder's Obsidian vault
@@ -207,3 +207,65 @@ lint:check (0 errors, 18235 warnings), pnpm run type-check, git diff --check
 origin/main HEAD, 57 focused client and 54 server unit/contract tests. No
 full CI or B04 rerun. After founder approval, push for review and CI, then
 follow the newly activated agent through first publication and enquiry.
+
+## 2026-12-14 — First listing to first opportunity
+
+Edward accepted the payment interface and isolated verification. [PR #825](https://github.com/Doscoding187/real_estate_portal/pull/825) merged at 4b2c80c1 with CI Pipeline and Frontend Build Guard green.
+
+Local dashboard candidate af25849b on feat/agent-first-opportunity-20261214 prioritizes new enquiries even before first publication, surfaces rejection feedback, resumes drafts, distinguishes pending and live inventory, and offers retry on failure. Lapsed access hides cached workspace records. See AgentDashboardOverview.tsx and agentListingProgress.ts.
+
+45 focused tests passed. Seven synthetic states at two widths passed navigation or retry checks. The standalone preview demonstrates destinations only. Authenticated publication through enquiry and follow-up remains unverified. Inventory guidance uses a bounded 24-record query. Obtain founder interface acceptance and complete final candidate checks before push and PR.
+
+### 2026-12-14 — Today workspace, local 9ff01553
+
+Edward rejected the standalone overview without navigation. The full shell now includes the sidebar, tasks and mobile shortcuts. Today replaces the large banner with filterable priorities. Open pipeline records supply follow-up dates. Terminal leads and invalid dates are excluded. A new enquiry and rejected property can appear together. Referral tools follow core work.
+
+Type-check, changed-file ESLint and 56 focused tests passed. Chromium checked eight synthetic states at 390 and 1280 px and busy accounts at 320, 768, 1024 and 1440 px without horizontal page overflow. Offline HTML switched scenarios. These previews show destinations, not authenticated operations. Confirm founder acceptance before push. Then verify CRM persistence, listing recovery and enquiry delivery on an authorized target.
+
+### 2026-12-14 — Today, local cd7ab275 on feat/agent-first-opportunity-20261214
+
+Edward requested a connected workspace and clearer code ownership. This candidate supersedes 9ff01553 for review. Unpushed, no PR or deployment. Public discovery is separate.
+
+- AgentDashboardOverview owns session gates, server queries, setup and retries. The today/workspace.ts module derives priorities and appointment context from tRPC output types. Priorities, Agenda and Portfolio render the views. The skyline is decorative. No sample accounts or invented measurements enter application code.
+- Each enquiry opens its own CRM record. CRM follows query changes even from Insights. Won, closed and lost remain inspectable outside active work. Active properties link to the CRM by public property ID. Authoring IDs stay separate. Search and weekly agenda resolve appointment labels from already authorized records when the showing has only IDs. Today stays pinned when browsing another week. Booking carries the selected day.
+- Existing boundaries remain. The dashboard reads up to 24 rows per inventory feed. Search covers up to 50 active property records. Missing context falls back to a generic viewing. No changes to payment, permissions, storage or backend APIs.
+
+Verification on the revised code
+- 77 client tests passed in 11 suites. 64 mocked server and static contract tests passed with SKIP_DB_INIT=1 (lead gate, showing compatibility, presence proof and governance). No database operations. Existing React act warnings remain in test output.
+- Changed-file ESLint, lint:tsnocheck-baseline, git diff --check and focused TypeScript compiler diagnostics for the 11 changed runtime modules passed. Stopped pnpm run type-check under host memory pressure. Full type-check, repository lint, build and CI outstanding.
+- Isolated Chromium preview exercised eight states at 390 and 1280 px and busy accounts at 320, 768, 1024 and 1440 px. No horizontal page overflow or page errors. Checked stage selection, follow-up target, week navigation, booking link, search result, drawer, recovery routes, retry and offline switching. Navigation is intercepted. No authenticated persistence claim.
+
+Next objective — founder review of the full shell, then complete candidate checks before push. On a separately authorized isolated target prove one profile enquiry, CRM response, reload, follow-up and viewing, including a second agent denied access. Production remains blocked by D-007.
+
+### 2026-12-14 — Connected daily work, local 13bb3054
+
+Branch feat/agent-first-opportunity-20261214 on 4b2c80c1. Edward endorsed the Today design direction. The new interface awaits his inspection and explicit acceptance before push and PR. [Interactive review](file:///mnt/data/Agent-OS-Connected.html) uses the application components with an in-memory API. Reload resets the sample records. Navigation outside Today, Leads & CRM, Tasks and Calendar stops at the preview boundary.
+
+- Tasks and Today use the same open stages, UTC timestamps and local due-day rules in today/workspace.ts. The list includes future callbacks beyond the former capped feed. Agents can open a client, record an outcome or retry a failed read. A separate notification acknowledgement leaves the follow-up alone.
+- CRM defaults to a phone-friendly conversation list with an optional board. No inferred interest badges. ShowingsCalendar offers compatible CRM records based on canonical property or listing IDs and opens linked conversations. Standalone bookings keep the visitor name. Linked names come from the authorised pipeline. Both booking paths refresh the affected records.
+- P1 stale completion protection in agentRouter.ts requires the original due time in both clients and checks it alongside agent, affiliation and open status at write time. A mismatch rolls back without a completion entry. A contact log with no schedule change omits the due field. The complete note stays in activity history with a 255-character summary on the lead. Older open clients must refresh. Matching uses second precision and cannot distinguish two edits retaining the very same due time.
+- Database Authority consumer-only verification. Reviewed the entry, playbook, policy, exception register and canonical drizzle/schema/leads.ts. pnpm db:authority:status identified manifest 0218 and a disposable worktree context. No database targeted or connected. Credentials, applied head, readiness, plan, attempt, approval and release are inapplicable here. No schema, seed or production change. The previous EFT permission is specific to its own worktree.
+- Verification passed for 84 client cases in 12 suites and 69 server cases in four suites with SKIP_DB_INIT=1. The mocked router exercises SQL predicates, zero-row conflicts, audit behaviour, note length, custody gates and visitor visibility. Chromium completed Tasks → CRM → completion → Viewings → CRM history → booking → alerts with sample data at 390 and 1366 px. Empty and failed queue states, list search and board switching passed. No page overflow at 320, 390, 768, 1024 or 1366 px.
+- pnpm run lint:tsnocheck-baseline, pnpm run lint:check (warnings, zero errors), pnpm run type-check, pnpm run build (Vite large-chunk warning) and git diff --check passed locally. Full lint began during the last UI edits. All 17 changed files passed a separate ESLint check with warnings at 13bb3054. Repeat the ordered validation on the eventual integration candidate.
+- Pending founder preview approval and GitHub checks. The updated agent.dashboard-showings.smoke.test.ts was not run. Prove actual persistence, competing completions, rescheduling and cross-agent denial on an authorised isolated MySQL target before claiming database verification. D-007 still blocks production. Next proposed increment connects Listings to the same shell and follows a corrected draft through publication, its first enquiry and the next recorded action.
+
+### 2026-12-15 — Listings to first opportunity, local 690ede8a
+
+Branch `feat/agent-first-opportunity-20261214` on `4b2c80c1`. Local source checkpoint only, awaiting founder inspection. No push, PR, CI or deployment for this workspace.
+
+- Keep one agent workspace from Today through Listings, Leads & CRM and Tasks. Separate private authoring IDs from public property IDs. A stale review link never opens an unrelated record. Show rejection feedback in the editor, preserve normal validation and reopen the same submission in private review. Leave photo readiness to the full editor.
+- Reuse the agent’s authorised conversation feed for live inventory counts and property-specific CRM links. Distinguish unavailable counts from zero. Hide inventory on loss of access. Limit search to 50 loaded items per status and saved-work suggestions to the 24 recent records returned to Today.
+- 98 tests in eight suites passed with `pnpm exec vitest run --config vitest.client.config.ts --no-file-parallelism AgentListings.presentation.test AgentListingInventoryCard.lifecycle.test agentListingActionIds.test AgentListingAccessGate.test AgentDashboardOverview.test ListingWizard.persistence.test listingEditorNavigation.test AgentLeads.test`.
+- Chromium on the isolated sample preview at 390 and 1366 px verified review feedback → Pricing → Preview → resubmission, draft continuation, empty and failed states, grid and list, property → matching conversations → callback → Tasks → same conversation, and return to Listings. Also checked inventory width at 320, 768 and 1024 px. No uncaught page or console errors in these runs.
+- Ordered checks passed on the unchanged source at 690ede8a. Ran `pnpm run lint:tsnocheck-baseline`, `pnpm run lint:check` (18,234 warnings, zero errors), `pnpm run type-check`, `pnpm run build` (Vite large chunks) and `git diff --check origin/main..HEAD`. The frontend guard uses the same Vite build. No separate alias run. Repeat applicable checks on any changed integration candidate.
+- Sample data, mocked API and in-memory updates only. No database operations, real image upload, admin publication, public enquiry delivery, persistent callback, role isolation or live environment verification in this increment. Server, database and full CI suites were not run. Next prove one newly approved public property → enquiry → correct owner → persisted follow-up and viewing after reload, plus denial to another agent, under separate Database Authority approval. D-007 blocks live release.
+
+### 2026-12-15 — General and property enquiries through a viewing, 6c93e028
+
+Edward inspected and accepted the connected workspace at 690ede8a for push and PR review. The interface is unchanged since that inspection. Source on `feat/agent-first-opportunity-20261214` targets `4b2c80c1`. This checkpoint is unmerged. D-007 still blocks production.
+
+- P1 corrected before review. A booking could persist before a failed lead update or missing history. Lock the eligible listing and custodied lead, check the canonical projection, reject closed or mismatched leads and duplicate confirmed appointments for that lead, and commit the viewing, stage and history together. A general profile enquiry keeps its original attribution when the agent chooses a home to view.
+- Replaced the schema probe and synthetic lead insert in `agent.dashboard-showings.smoke.test.ts` with a consented public profile enquiry. Verify replay, isolation from a second paid agent, concurrent duplicate booking and stale callback completion. `integration.agent-launch-journey.test.ts` follows an approved listing through the public enquiry router, the property inbox, callback, viewing and expiry, with fresh callers and a stubbed email provider.
+- Local evidence on the changed server code includes 85 cases across five focused suites (`SKIP_DB_INIT=1 pnpm exec vitest run --config vitest.server.config.ts --no-file-parallelism agent.inventory-cutover.test agent.lead-gate.test agent.showings-compatibility.test contract.agent-presence-proof.test contract.database-governance-authority.test`). `pnpm db:authority:check` passed 897 static cases and the lifecycle check. The unchanged client retains its earlier evidence. Chromium at 390 and 1366 px additionally verified selecting a home for a general enquiry, a two-client calendar day, reopening the right conversation and preselection for a property enquiry with simulated data.
+- Authority scope is consumer verification only. Edward authorised local service recovery on 3307. The governed recovery classified stale metadata, removed only the transient PID/socket/lock files and confirmed the original service fingerprint after start, wait and status. The local disposable target (hash `06bc0ae87b1bc823e97868fc761bfadd88fcba13738e626471f453ee97bdf440`) remained unreachable under the local-owner context. No local provisioning, credential change, migrations, seeds, fixture writes or protected access. Applied head, attempts and readiness unverified. No local apply or release plan used. Expected manifest head 0218.
+- Require the normal isolated CI MySQL job for the two integration tests. The local checks prove neither persistence nor external notifications. Verify an authenticated browser reload separately before launch. Next usability opportunity is to focus the selected appointment on busy calendar days.

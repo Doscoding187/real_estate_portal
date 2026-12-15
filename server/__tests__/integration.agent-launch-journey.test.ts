@@ -5,7 +5,7 @@ import {
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import dotenv from 'dotenv';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 
 import {
@@ -19,10 +19,12 @@ import {
   planEntitlements,
   plans,
   properties,
+  showings,
   subscriptions,
   users,
 } from '../../drizzle/schema';
 import { approveListing, createListing, getDb, submitListingForReview } from '../db';
+import { EmailService } from '../_core/emailService';
 import { appRouter } from '../routers';
 import { assertListingPublicationEntitled } from '../services/listingPublicationEntitlementService';
 import { capturePublicLead } from '../services/publicLeadCaptureService';
@@ -42,6 +44,7 @@ const created = {
   listingId: 0,
   propertyId: 0,
   leadId: 0,
+  showingId: 0,
   planId: 0,
   planEntitlementId: 0,
   subscriptionId: 0,
@@ -56,10 +59,12 @@ function toMySqlTimestamp(value: Date) {
 }
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   if (!hasDb) return;
   const db = await getDb();
   if (!db) return;
 
+  if (created.showingId) await db.delete(showings).where(eq(showings.id, created.showingId));
   if (created.leadId) await db.delete(leads).where(eq(leads.id, created.leadId));
   if (created.propertyId) await db.delete(properties).where(eq(properties.id, created.propertyId));
   if (created.listingId) {
@@ -86,6 +91,7 @@ afterEach(async () => {
     listingId: 0,
     propertyId: 0,
     leadId: 0,
+    showingId: 0,
     planId: 0,
     planEntitlementId: 0,
     subscriptionId: 0,
@@ -252,7 +258,14 @@ describeWithDb('independent agent launch journey (publish → receive)', () => {
     const serving = await findAgentsServingPlace(db as never, CANONICAL_PLACE_FIXTURE_ID);
     expect(serving.map(entry => entry.id)).toContain(created.agentId);
 
-    const lead = await capturePublicLead({
+    vi.spyOn(EmailService, 'sendNewLeadNotificationEmail').mockResolvedValue(true);
+    const visitor = appRouter.createCaller({
+      req: { headers: {}, ip: '192.0.2.42' },
+      res: {},
+      user: null,
+      requestId: `property-enquiry-${suffix}`,
+    } as any);
+    const lead = await visitor.leads.create({
       propertyId: created.propertyId,
       name: 'Journey Buyer',
       email: `buyer-${suffix}@example.com`,
@@ -296,6 +309,63 @@ describeWithDb('independent agent launch journey (publish → receive)', () => {
       )
       .then((r: any) => (Array.isArray(r) ? r[0] : (r?.rows ?? [])[0]));
     expect(notification?.type).toBe('lead_assigned');
+
+    // Recreate the authenticated caller between actions. The next page must
+    // be able to recover the conversation without the previous page's cache.
+    const openWorkspace = () =>
+      appRouter.createCaller({
+        req: { headers: {} },
+        res: {},
+        user: { id: created.userId, role: 'agent' },
+      } as any).agent;
+    const filters = { propertyId: created.propertyId };
+    const inbox = await openWorkspace().getLeadsPipeline({ filters });
+    expect(inbox.new).toMatchObject([
+      {
+        id: created.leadId,
+        source: 'property_detail',
+        property: { id: created.propertyId },
+        consent: { version: '2026-08-02' },
+      },
+    ]);
+
+    const nextFollowUp = new Date(Date.now() + 3600000).toISOString();
+    const note = 'Confirm the viewing time with the buyer.';
+    await openWorkspace().setLeadFollowUp({ leadId: created.leadId, nextFollowUp, note });
+    const reloaded = await openWorkspace().getLeadsPipeline({ filters });
+    expect(reloaded.new).toMatchObject([
+      {
+        id: created.leadId,
+        nextAction: note,
+        nextFollowUp: toMySqlTimestamp(new Date(nextFollowUp)),
+      },
+    ]);
+    await openWorkspace().completeLeadFollowUp({
+      leadId: created.leadId,
+      expectedNextFollowUp: nextFollowUp,
+      note: 'Buyer confirmed tomorrow.',
+    });
+    const scheduledAt = new Date(Date.now() + 86400000).toISOString();
+    const booking = await openWorkspace().bookShowing({
+      listingId: created.listingId,
+      leadId: created.leadId,
+      scheduledAt,
+      visitorName: 'Journey Buyer',
+    });
+    created.showingId = booking.showingId;
+    expect(await openWorkspace().getMyShowings({ status: 'all' })).toMatchObject([
+      {
+        id: created.showingId,
+        leadId: created.leadId,
+        listingId: created.listingId,
+        propertyId: created.propertyId,
+        agentId: created.agentId,
+        status: 'scheduled',
+      },
+    ]);
+    const afterBooking = await openWorkspace().getLeadsPipeline({ filters });
+    expect(afterBooking.viewing).toMatchObject([{ id: created.leadId, nextFollowUp: null }]);
+    expect(afterBooking.new).toHaveLength(0);
 
     // Expiry removes new paid capability without erasing the legitimate
     // enquiry or changing its canonical agent custody.

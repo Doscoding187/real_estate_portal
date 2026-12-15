@@ -14,14 +14,30 @@ vi.mock('@/lib/trpc', () => ({
       getMyShowings: { useQuery: showingsQuery },
       getShowingListingOptions: {
         useQuery: () => ({
-          data: [{ id: 100, title: 'Sandton house', city: 'Sandton', address: 'Bridge Road' }],
+          data: [
+            {
+              id: 100,
+              propertyId: 301,
+              title: 'Sandton house',
+              city: 'Sandton',
+              address: 'Bridge Road',
+            },
+          ],
         }),
       },
       getLeadsPipeline: {
         useQuery: () => ({
           data: {
-            new: [{ id: 20, name: 'Edward Test', email: 'test@example.invalid', phone: null }],
-            contacted: [],
+            new: [
+              {
+                id: 20,
+                property: { id: 301 },
+                name: 'Edward Test',
+                email: 'test@example.invalid',
+                phone: null,
+              },
+            ],
+            contacted: [{ id: 23, name: 'Other home', property: { id: 302 } }],
             viewing: [],
             offer: [],
             closed: [],
@@ -129,5 +145,17 @@ describe('showings calendar interaction', () => {
     expect(screen.getByRole('button', { name: /15 October 2026, 1 viewing$/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Day', exact: true }));
     expect(screen.getByText('No viewings for this date.')).toBeInTheDocument();
+  });
+
+  it('books only a matching lead and sends the authored listing ID and the client identity', () => {
+    render(<ShowingsCalendar initialDate={new Date(2027, 9, 15)} initialBookingOpen />);
+    fireEvent.change(screen.getByLabelText('Listing'), { target: { value: '100' } });
+    expect(screen.queryByText(/Other home/)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/Link to a CRM lead/), { target: { value: '20' } });
+    expect(screen.getByLabelText('Visitor name')).toHaveValue('Edward Test');
+    fireEvent.click(screen.getByRole('button', { name: 'Save Showing' }));
+    expect(bookingMutation).toHaveBeenCalledWith(
+      expect.objectContaining({ leadId: 20, listingId: 100, visitorName: 'Edward Test' }),
+    );
   });
 });

@@ -1,5 +1,16 @@
 import { useState } from 'react';
-import { Clock3, Edit, Eye, Home, MapPin, MoreHorizontal, Trash2 } from 'lucide-react';
+import {
+  ArrowUpRight,
+  Clock3,
+  Copy,
+  Edit,
+  Eye,
+  Home,
+  MapPin,
+  MessageSquare,
+  MoreHorizontal,
+  Trash2,
+} from 'lucide-react';
 import { PROPERTY_FACT_ICONS } from '@/components/icons/propertyFactIcons';
 import {
   AlertDialog,
@@ -19,10 +30,10 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { ReadinessIndicator } from '@/components/common/ReadinessIndicator';
+import { ListingReviewFeedback } from '@/components/listing-wizard/ListingReviewFeedback';
 import { withApiBase } from '@/lib/mediaUtils';
 import { cn, formatCurrency } from '@/lib/utils';
-import { LISTING_SUBMISSION_READINESS_THRESHOLD } from '@shared/listing-workflow-types';
+import { panel } from './today/styles';
 
 export interface InventoryListing {
   id: number;
@@ -46,7 +57,7 @@ export interface InventoryListing {
   rejectionReasons?: unknown;
   rejectionReason?: string | null;
   rejectionNote?: string | null;
-  readiness: { score: number; missing: Record<string, string[]> };
+  newEnquiries?: number;
 }
 
 const statuses: Record<string, { label: string; style: string }> = {
@@ -92,25 +103,10 @@ export const lifecycleCopy: Record<
   republish: {
     menu: 'Republish',
     title: 'Republish this listing?',
-    description:
-      'It will be submitted for review again and stays private until it is approved.',
+    description: 'It will be submitted for review again and stays private until it is approved.',
     confirm: 'Republish',
   },
 };
-
-function rejectionMessages(listing: InventoryListing): string[] {
-  const value = listing.rejectionReasons ?? listing.rejectionReason;
-  if (Array.isArray(value)) return value.filter((item): item is string => typeof item === 'string');
-  if (typeof value !== 'string' || !value) return [];
-  try {
-    const parsed: unknown = JSON.parse(value);
-    if (Array.isArray(parsed))
-      return parsed.filter((item): item is string => typeof item === 'string');
-  } catch {
-    /* A plain-text reason is also supported by the existing review workflow. */
-  }
-  return [value];
-}
 
 export function AgentListingInventoryCard({
   listing,
@@ -118,6 +114,10 @@ export function AgentListingInventoryCard({
   onEdit,
   onDelete,
   onView,
+  onLeads,
+  onCopyLink,
+  highlighted,
+  busy,
   editUnavailableLabel,
   servicesReferral,
   onLifecycle,
@@ -127,6 +127,10 @@ export function AgentListingInventoryCard({
   onEdit?: () => void;
   onDelete?: () => void;
   onView?: () => void;
+  onLeads?: () => void;
+  onCopyLink?: () => void;
+  highlighted?: boolean;
+  busy?: boolean;
   /** Called after the lister confirms Sold / Let / Unpublish / Republish. */
   onLifecycle?: (action: ListingLifecycleAction) => void;
   editUnavailableLabel?: string;
@@ -164,13 +168,14 @@ export function AgentListingInventoryCard({
   const image = withApiBase(listing.primaryImage);
   const price = Number(listing.price);
   const isRental = listing.action === 'rent' || listing.listingType === 'rent';
-  const reasons = rejectionMessages(listing);
   const grid = view === 'grid';
   return (
     <article
       aria-label={listing.title || 'Untitled listing'}
       className={cn(
-        'overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-md',
+        panel,
+        'overflow-hidden transition-shadow hover:shadow-md',
+        highlighted && 'ring-2 ring-primary/40',
         grid ? 'flex flex-col' : 'p-3 sm:p-4',
       )}
     >
@@ -178,13 +183,13 @@ export function AgentListingInventoryCard({
         className={cn(
           grid
             ? 'flex h-full flex-col'
-            : 'flex flex-wrap items-center gap-3 xl:flex-nowrap xl:gap-4',
+            : cn('flex flex-wrap items-center gap-3 xl:gap-4', !isRejected && 'xl:flex-nowrap'),
         )}
       >
         <div
           className={cn(
             'relative shrink-0 overflow-hidden bg-slate-100',
-            grid ? 'h-40 w-full' : 'h-20 w-24 rounded-xl sm:h-24 sm:w-32',
+            grid ? 'h-44 w-full' : 'h-24 w-24 rounded-xl sm:h-28 sm:w-40',
           )}
         >
           {image && failedImage !== image ? (
@@ -203,8 +208,10 @@ export function AgentListingInventoryCard({
           )}
         </div>
         <div className={cn('min-w-0 flex-1', grid ? 'p-4 pb-3' : 'basis-40')}>
-          <div className="mb-1 flex items-center gap-2 text-[11px] text-slate-400">
-            <Home className="h-3 w-3" />
+          <div className="mb-2 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+            <Badge className={cn('border font-medium hover:bg-inherit', badge.style)}>
+              {badge.label}
+            </Badge>
             {listing.listingId == null
               ? `Property #${listing.id}`
               : `Listing #${listing.listingId}`}
@@ -213,7 +220,18 @@ export function AgentListingInventoryCard({
             className="line-clamp-2 text-[15px] font-semibold leading-snug text-slate-900"
             title={listing.title}
           >
-            {listing.title || 'Untitled listing'}
+            {isLive && onView ? (
+              <button
+                type="button"
+                onClick={onView}
+                className="text-left hover:text-primary hover:underline"
+              >
+                {listing.title || 'Untitled listing'}{' '}
+                <ArrowUpRight aria-hidden size={14} className="inline text-primary" />
+              </button>
+            ) : (
+              listing.title || 'Untitled listing'
+            )}
           </h2>
           <p className="mt-1 flex items-start gap-1.5 text-xs text-slate-500">
             <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -275,14 +293,9 @@ export function AgentListingInventoryCard({
             )}
           </div>
           {isDraft && (
-            <div className="mt-2">
-              <ReadinessIndicator
-                score={listing.readiness.score}
-                missing={listing.readiness.missing}
-                variant="compact"
-                size="sm"
-              />
-            </div>
+            <p className="mt-2 text-xs text-slate-600">
+              Private draft · Continue where you left off
+            </p>
           )}
           {!onEdit && editUnavailableLabel && (
             <p className="mt-2 text-xs text-slate-500">{editUnavailableLabel}</p>
@@ -291,10 +304,8 @@ export function AgentListingInventoryCard({
         </div>
         <div
           className={cn(
-            'flex shrink-0 items-center justify-between gap-3',
-            grid
-              ? 'mt-auto px-4 pb-3'
-              : 'flex-1 xl:w-40 xl:flex-none xl:flex-col xl:items-start xl:gap-2',
+            'flex min-w-0 flex-wrap items-center justify-between gap-2',
+            grid ? 'mt-auto px-4 pb-3' : 'w-full sm:w-auto sm:flex-col sm:items-start xl:w-44',
           )}
         >
           <p className="whitespace-nowrap text-base font-semibold text-slate-900">
@@ -303,17 +314,34 @@ export function AgentListingInventoryCard({
               <span className="ml-1 text-xs font-normal text-slate-500">/ month</span>
             )}
           </p>
-          <div className="space-y-1">
-            <Badge className={cn('border font-medium hover:bg-inherit', badge.style)}>
-              {badge.label}
-            </Badge>
-            {isLive && typeof listing.enquiries === 'number' && (
-              <p className="text-[11px] text-slate-500">
-                {listing.enquiries} {listing.enquiries === 1 ? 'enquiry' : 'enquiries'}
-              </p>
-            )}
-          </div>
+          {onLeads && (
+            <button
+              type="button"
+              onClick={onLeads}
+              className="inline-flex min-h-9 flex-wrap items-center gap-1.5 rounded-lg bg-blue-50 px-2.5 py-1.5 text-[13px] font-medium text-primary hover:bg-blue-100"
+            >
+              <MessageSquare size={14} />
+              {listing.enquiries == null ? (
+                'Open CRM'
+              ) : (
+                <span>
+                  {listing.enquiries} {listing.enquiries === 1 ? 'enquiry' : 'enquiries'}
+                </span>
+              )}
+              {!!listing.newEnquiries && (
+                <span className="rounded-md bg-primary px-1.5 py-0.5 text-[11px] text-white">
+                  {listing.newEnquiries} new
+                </span>
+              )}
+            </button>
+          )}
         </div>
+        {isRejected && (
+          <ListingReviewFeedback
+            listing={listing}
+            className={grid ? 'mx-4 mb-3' : 'w-full md:order-last'}
+          />
+        )}
         <div
           className={cn(
             'flex shrink-0 items-center gap-2',
@@ -326,18 +354,12 @@ export function AgentListingInventoryCard({
             size="sm"
             variant={isDraft || isRejected ? 'default' : 'outline'}
             className="flex-1 gap-1.5 rounded-lg text-xs"
-            disabled={!onEdit}
+            disabled={!onEdit || busy}
             onClick={onEdit}
             title={editUnavailableLabel}
           >
             <Edit className="h-3.5 w-3.5" />
-            {isRejected
-              ? 'Fix & resubmit'
-              : isDraft
-                ? listing.readiness.score >= LISTING_SUBMISSION_READINESS_THRESHOLD
-                  ? 'Review & submit'
-                  : 'Continue setup'
-                : 'Edit listing'}
+            {isRejected ? 'Fix & resubmit' : isDraft ? 'Continue draft' : 'Edit listing'}
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -345,16 +367,23 @@ export function AgentListingInventoryCard({
                 size="icon"
                 variant="ghost"
                 className="h-8 w-8 shrink-0"
+                disabled={busy}
                 aria-label={`More actions for ${listing.title}`}
               >
                 <MoreHorizontal className="h-4 w-4" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              {onView && (
+              {isLive && onView && (
                 <DropdownMenuItem onSelect={onView}>
                   <Eye className="h-4 w-4" />
                   View public listing
+                </DropdownMenuItem>
+              )}
+              {isLive && onCopyLink && (
+                <DropdownMenuItem onSelect={onCopyLink}>
+                  <Copy className="size-4" />
+                  Copy property link
                 </DropdownMenuItem>
               )}
               {lifecycleActions.map(action => (
@@ -388,6 +417,7 @@ export function AgentListingInventoryCard({
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
+              disabled={busy}
               onClick={() => {
                 if (pendingAction) onLifecycle?.(pendingAction);
                 setPendingAction(null);
@@ -403,24 +433,6 @@ export function AgentListingInventoryCard({
           <Clock3 className="h-3.5 w-3.5" />
           Private until approved and published
         </p>
-      )}
-      {isRejected && (
-        <div
-          className={cn(
-            'rounded-lg border border-rose-100 bg-rose-50 p-3 text-xs text-rose-800',
-            grid ? 'm-4 mt-0' : 'mt-3',
-          )}
-        >
-          <p className="font-semibold">Admin feedback</p>
-          {reasons.length > 0 && (
-            <ul className="mt-1 list-inside list-disc space-y-1">
-              {reasons.map((reason, i) => (
-                <li key={i}>{reason}</li>
-              ))}
-            </ul>
-          )}
-          {listing.rejectionNote && <p className="mt-1">{listing.rejectionNote}</p>}
-        </div>
       )}
     </article>
   );

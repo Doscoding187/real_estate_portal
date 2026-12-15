@@ -135,3 +135,36 @@ describe('AgentTopNav access handoff', () => {
     closePlanGate();
   });
 });
+
+it('resolves a viewing from authorised IDs and opens the selected day when nested records are null', async () => {
+  useOnboardingStatusMock.mockReturnValue({
+    status: {
+      launchAccess: { paid: true },
+      recommendedNextStep: 'dashboard',
+      entitlements: { canPublishListings: true },
+    },
+    isLoading: false,
+  });
+  getListingsQueryMock.mockReturnValue({ data: [{ id: 15, title: 'Amberfield' }] });
+  getPipelineQueryMock.mockReturnValue({ data: { new: [{ id: 91, name: 'Lerato' }] } });
+  getShowingsQueryMock.mockReturnValue({
+    data: [
+      {
+        id: 22,
+        propertyId: 15,
+        leadId: 91,
+        client: null,
+        property: null,
+        scheduledAt: new Date(2026, 11, 14, 11),
+        status: 'scheduled',
+      },
+    ],
+  });
+  render(<AgentTopNav />);
+  const user = userEvent.setup();
+  await user.type(screen.getByRole('textbox'), 'Lerato');
+  await user.click(screen.getByRole('option', { name: /Amberfield.*Appointment/ }));
+  expect(setLocationMock).toHaveBeenCalledWith('/agent/productivity?tab=calendar&date=2026-12-14');
+  await user.click(screen.getByRole('button', { name: 'Book viewing' }));
+  expect(setLocationMock).toHaveBeenCalledWith('/agent/productivity?tab=calendar&book=1');
+});

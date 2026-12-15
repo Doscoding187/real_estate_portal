@@ -1,9 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq, sql } from 'drizzle-orm';
 
+import { leadsRouter } from '../leadsRouter';
+import { EmailService } from '../_core/emailService';
 import { agentRouter } from '../agentRouter';
 import { getDb } from '../db-connection';
-import { leads, listings, showings } from '../../drizzle/schema';
+import { leads, listings, properties, showings } from '../../drizzle/schema';
 import { grantAgentLaunchAccess, removeAgentLaunchAccess } from '../test-utils/paidAgentFixture';
 
 const describeWithDb = process.env.DATABASE_URL
@@ -26,29 +28,15 @@ describeWithDb('agent dashboard showings smoke', () => {
 
   beforeEach(() => {
     process.env.NODE_ENV = 'test';
+    vi.spyOn(EmailService, 'sendNewLeadNotificationEmail').mockResolvedValue(true);
   });
 
   function toDbTimestamp(value: Date): string {
     return value.toISOString().slice(0, 19).replace('T', ' ');
   }
 
-  async function getLeadColumnSet() {
-    const db = await getDb();
-    const [rows] = await db!.execute(sql`
-      SELECT column_name
-      FROM information_schema.columns
-      WHERE table_schema = DATABASE()
-        AND table_name = 'leads'
-    `);
-
-    return new Set(
-      (Array.isArray(rows) ? rows : []).map((row: any) =>
-        String(row.column_name ?? row.COLUMN_NAME),
-      ),
-    );
-  }
-
   afterEach(async () => {
+    vi.restoreAllMocks();
     const db = await getDb();
     if (!db) return;
 
@@ -107,7 +95,7 @@ describeWithDb('agent dashboard showings smoke', () => {
     }
   }, 30_000);
 
-  it('serves agent dashboard, showings, and lead follow-ups against the migrated schema', async () => {
+  it('routes a general enquiry to its agent and books one viewing after follow-up', async () => {
     const db = await getDb();
     expect(db).toBeTruthy();
 
@@ -264,58 +252,43 @@ describeWithDb('agent dashboard showings smoke', () => {
     });
     createdListingId = Number(listingInsert.insertId);
 
-    const leadColumns = await getLeadColumnSet();
-    const leadInsertColumns = [
-      sql.identifier('propertyId'),
-      sql.identifier('agentId'),
-      sql.identifier('name'),
-      sql.identifier('email'),
-      sql.identifier('phone'),
-      sql.identifier('message'),
-      sql.identifier('status'),
-    ];
-    const leadInsertValues = [
-      sql`${createdPropertyId}`,
-      sql`${createdAgentId}`,
-      sql`${buyerName}`,
-      sql`${buyerEmail}`,
-      sql`${'+27112223333'}`,
-      sql`${'Interested in viewing this property'}`,
-      sql`${'new'}`,
-    ];
+    await db!
+      .update(properties)
+      .set({ sourceListingId: createdListingId })
+      .where(eq(properties.id, createdPropertyId));
 
-    if (leadColumns.has('owner_type')) {
-      leadInsertColumns.push(sql.identifier('owner_type'));
-      leadInsertValues.push(sql`${'agent'}`);
-    }
-
-    if (leadColumns.has('visibility_scope')) {
-      leadInsertColumns.push(sql.identifier('visibility_scope'));
-      leadInsertValues.push(sql`${'private'}`);
-    }
-
-    if (leadColumns.has('governance_mode')) {
-      leadInsertColumns.push(sql.identifier('governance_mode'));
-      leadInsertValues.push(sql`${'solo'}`);
-    }
-
-    const [leadInsert] = await db!.execute(sql`
-      INSERT INTO leads (${sql.join(leadInsertColumns, sql`, `)})
-      VALUES (${sql.join(leadInsertValues, sql`, `)})
-    `);
-    createdLeadId = Number((leadInsert as any).insertId);
-
-    const [showingInsert] = await db!.insert(showings).values({
-      listingId: createdListingId,
-      propertyId: createdPropertyId,
-      leadId: createdLeadId,
+    // A general enquiry starts on the agent profile with no property selected.
+    // Only the subsequent viewing carries the property chosen by the agent.
+    const visitor = leadsRouter.createCaller({
+      req: { headers: {}, ip: '192.0.2.41' },
+      res: {},
+      user: null,
+      requestId: `profile-smoke-${suffix}`,
+    } as any);
+    const enquiry = {
       agentId: createdAgentId,
-      scheduledAt: toDbTimestamp(scheduledAt),
-      status: 'confirmed',
-      notes: showingNotes,
-      visitorName: buyerName,
+      name: buyerName,
+      email: buyerEmail,
+      phone: '+27 82 123 4567',
+      message: 'Please help me find a home.',
+      source: 'agent_profile',
+      leadSource: 'agent_profile',
+      sourceSurface: 'agent_profile_enquiry',
+      captureRequestId: `agent-dashboard-profile-${suffix}`,
+      consent: {
+        accepted: true as const,
+        version: 'launch-privacy-1',
+        source: 'agent_profile_enquiry',
+      },
+    };
+    const captured = await visitor.create(enquiry);
+    createdLeadId = captured.leadId;
+    expect(captured).toMatchObject({
+      recipientType: 'agent',
+      recipientId: createdAgentId,
+      delivered: true,
     });
-    createdShowingId = Number(showingInsert.insertId);
+    expect((await visitor.create(enquiry)).leadId).toBe(createdLeadId);
 
     const [commissionInsert] = await db!.execute(sql`
       INSERT INTO commissions (
@@ -355,6 +328,15 @@ describeWithDb('agent dashboard showings smoke', () => {
       requestId: `agent-dashboard-other-${suffix}`,
     } as any);
 
+    const inbox = await caller.getLeadsPipeline({ filters: {} });
+    expect(inbox.new).toMatchObject([
+      { id: createdLeadId, source: 'agent_profile', property: null },
+    ]);
+    expect((await otherCaller.getLeadsPipeline({ filters: {} })).new).toEqual([]);
+    await expect(otherCaller.getLeadActivities({ leadId: createdLeadId })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+
     const followUpAt = new Date(Date.now() + 60 * 60 * 1000);
     const scheduledFollowUp = await caller.setLeadFollowUp({
       leadId: createdLeadId,
@@ -374,7 +356,7 @@ describeWithDb('agent dashboard showings smoke', () => {
         name: buyerName,
         status: 'new',
         nextFollowUp: toDbTimestamp(followUpAt),
-        property: expect.objectContaining({ id: createdPropertyId }),
+        property: null,
       }),
     ]);
 
@@ -396,6 +378,7 @@ describeWithDb('agent dashboard showings smoke', () => {
     await expect(
       otherCaller.completeLeadFollowUp({
         leadId: createdLeadId,
+        expectedNextFollowUp: followUpAt.toISOString(),
         note: 'Attempted call; no answer. Try again tomorrow.',
       }),
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
@@ -411,10 +394,38 @@ describeWithDb('agent dashboard showings smoke', () => {
     await expect(
       caller.completeLeadFollowUp({
         leadId: createdLeadId,
+        expectedNextFollowUp: followUpAt.toISOString(),
         note: 'Attempted call; no answer. Try again tomorrow.',
       }),
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
     await db!.update(leads).set({ status: 'new' }).where(eq(leads.id, createdLeadId));
+
+    const booking = {
+      listingId: createdListingId,
+      leadId: createdLeadId,
+      visitorName: buyerName,
+      scheduledAt: scheduledAt.toISOString(),
+      notes: showingNotes,
+    };
+    const attempts = await Promise.allSettled([
+      caller.bookShowing(booking),
+      caller.bookShowing(booking),
+    ]);
+    for (const attempt of attempts) {
+      if (attempt.status === 'fulfilled') createdShowingId = attempt.value.showingId;
+    }
+    expect(attempts.filter(attempt => attempt.status === 'fulfilled')).toHaveLength(1);
+    expect(attempts).toContainEqual(
+      expect.objectContaining({
+        status: 'rejected',
+        reason: expect.objectContaining({ code: 'CONFLICT' }),
+      }),
+    );
+    const moved = await caller.getLeadsPipeline({ filters: {} });
+    expect(moved.viewing).toMatchObject([
+      { id: createdLeadId, property: null, source: 'agent_profile' },
+    ]);
+    expect(await otherCaller.getMyShowings({ status: 'all' })).toEqual([]);
 
     const showingsResult = await caller.getMyShowings({
       startDate: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
@@ -467,6 +478,7 @@ describeWithDb('agent dashboard showings smoke', () => {
 
     const completedFollowUp = await caller.completeLeadFollowUp({
       leadId: createdLeadId,
+      expectedNextFollowUp: followUpAt.toISOString(),
       note: 'Buyer called; viewing confirmed.',
     });
     expect(completedFollowUp).toEqual({ success: true });
@@ -488,7 +500,20 @@ describeWithDb('agent dashboard showings smoke', () => {
       }),
     );
 
+    await expect(
+      caller.completeLeadFollowUp({
+        leadId: createdLeadId,
+        expectedNextFollowUp: followUpAt.toISOString(),
+        note: 'Stale completion',
+      }),
+    ).rejects.toMatchObject({ code: 'CONFLICT' });
     const activities = await caller.getLeadActivities({ leadId: createdLeadId });
+    expect(
+      activities.filter(activity => activity.description?.startsWith('Showing booked for')),
+    ).toHaveLength(1);
+    expect(
+      activities.filter(activity => activity.description?.startsWith('Follow-up completed.')),
+    ).toHaveLength(1);
     expect(activities.map(activity => activity.description)).toEqual(
       expect.arrayContaining([
         expect.stringContaining('Follow-up scheduled for'),

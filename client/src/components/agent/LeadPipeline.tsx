@@ -1,4 +1,7 @@
 // @ts-nocheck
+import { ConversationList } from './ConversationList';
+import { WorkspaceRetry } from './WorkspaceHeader';
+import { calendarTimestamp } from '@/lib/agentCalendar';
 import { propertyEnquiryMessageText } from '@/lib/propertyEnquiryMessage';
 import { useState, useEffect } from 'react';
 import { OfferReadinessChecklist } from './OfferReadinessChecklist';
@@ -28,7 +31,6 @@ import {
 } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
 import {
-  Users,
   Mail,
   Phone,
   Home,
@@ -42,7 +44,6 @@ import {
   CheckCircle2,
   Clock3,
   GripVertical,
-  Flame,
   Lock,
   MessageCircle,
   MapPin,
@@ -88,7 +89,13 @@ interface Lead {
     city: string;
     price: number;
   } | null;
-  land?: { listingId: number; title: string; city: string | null; price: number; href: string } | null;
+  land?: {
+    listingId: number;
+    title: string;
+    city: string | null;
+    price: number;
+    href: string;
+  } | null;
   commercial?: {
     listingId: number;
     listingSlug: string;
@@ -200,37 +207,6 @@ function toDateTimeLocal(value?: string | null) {
 
   const localTime = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
   return localTime.toISOString().slice(0, 16);
-}
-
-function getLeadTemperature(lead: Lead) {
-  const ageDays = getLeadAgeDays(lead);
-  const highIntentSource = ['whatsapp', 'property_detail', 'agent_profile', 'referral'].includes(
-    lead.source || '',
-  );
-  const highIntentStage = ['viewing_scheduled', 'offer_sent', 'converted'].includes(lead.status);
-  const hasMessage = Boolean(lead.message?.trim());
-
-  if (highIntentStage || (highIntentSource && ageDays <= 3) || (hasMessage && ageDays <= 1)) {
-    return {
-      label: 'Hot',
-      className: 'border-rose-200 bg-rose-50 text-rose-700',
-      dotClassName: 'bg-rose-500',
-    };
-  }
-
-  if (ageDays <= 7 || lead.status === 'contacted' || lead.status === 'qualified') {
-    return {
-      label: 'Warm',
-      className: 'border-amber-200 bg-amber-50 text-amber-700',
-      dotClassName: 'bg-amber-500',
-    };
-  }
-
-  return {
-    label: 'Cold',
-    className: 'border-slate-200 bg-slate-50 text-slate-600',
-    dotClassName: 'bg-slate-400',
-  };
 }
 
 function getLeadInitials(name: string | null | undefined) {
@@ -363,6 +339,7 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
     lost: { id: 'lost', title: 'Lost', leads: [], color: 'bg-rose-500' },
   });
 
+  const [display, setDisplay] = useState<'List' | 'Board'>('List');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSource, setSelectedSource] = useState<string>('');
   const [showFilters, setShowFilters] = useState(false);
@@ -393,7 +370,13 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
 
   const utils = trpc.useUtils();
   const { data: availableListings = [] } = trpc.agent.getShowingListingOptions.useQuery();
-  const resolvedListings = availableListings;
+  const resolvedListings = availableListings.filter(listing =>
+    leadToSchedule?.property
+      ? listing.propertyId === leadToSchedule.property.id
+      : leadToSchedule?.land
+        ? listing.id === leadToSchedule.land.listingId
+        : true,
+  );
   const { data: leadActivities = [], isLoading: activitiesLoading } =
     trpc.agent.getLeadActivities.useQuery(
       { leadId: selectedLead?.id ?? 0 },
@@ -410,7 +393,12 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
     );
 
   // Fetch leads pipeline
-  const { data: pipelineData, isLoading } = trpc.agent.getLeadsPipeline.useQuery({
+  const {
+    data: pipelineData,
+    isLoading,
+    error: loadError,
+    refetch: reload,
+  } = trpc.agent.getLeadsPipeline.useQuery({
     filters: {
       propertyId,
       source: selectedSource || undefined,
@@ -438,8 +426,9 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
     },
   });
   const bookShowingMutation = trpc.agent.bookShowing.useMutation({
-    onSuccess: () => {
+    onSuccess: (_, input) => {
       toast.success('Showing booked from CRM');
+      void utils.agent.getLeadActivities.invalidate({ leadId: input.leadId });
       setLeadToSchedule(null);
       setBookingForm({
         listingId: '',
@@ -472,8 +461,19 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
   });
   const recordLeadContactAttemptMutation = trpc.agent.recordLeadContactAttempt.useMutation({
     onSuccess: async (_result, input) => {
-      toast.success('Contact activity recorded; lead stage unchanged');
-      setNewActivityNote('');
+      toast.success('Contact recorded. Lead stage unchanged.');
+      if (selectedLead?.id === input.leadId) {
+        setNewActivityNote('');
+        setContactNextFollowUp('');
+        if (input.nextFollowUp) {
+          setSelectedLead(current =>
+            current?.id === input.leadId
+              ? { ...current, nextFollowUp: input.nextFollowUp, nextAction: input.nextAction }
+              : current,
+          );
+          setFollowUpForm({ nextFollowUp: toDateTimeLocal(input.nextFollowUp), note: '' });
+        }
+      }
       await Promise.all([
         utils.agent.getLeadActivities.invalidate({ leadId: input.leadId }),
         utils.agent.getLeadsPipeline.invalidate(),
@@ -494,10 +494,13 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
     },
   });
   const setLeadFollowUpMutation = trpc.agent.setLeadFollowUp.useMutation({
-    onSuccess: result => {
+    onSuccess: (result, input) => {
       toast.success('Follow-up scheduled');
+      if (selectedLead?.id === input.leadId)
+        setFollowUpForm({ nextFollowUp: toDateTimeLocal(result.nextFollowUp), note: '' });
+      void utils.agent.getLeadActivities.invalidate({ leadId: input.leadId });
       setSelectedLead(current =>
-        current ? { ...current, nextFollowUp: result.nextFollowUp } : current,
+        current?.id === input.leadId ? { ...current, nextFollowUp: result.nextFollowUp } : current,
       );
       void utils.agent.getLeadsPipeline.invalidate();
       void utils.agent.getMyFollowUps.invalidate();
@@ -511,9 +514,11 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
     onSuccess: async (_result, input) => {
       toast.success('Follow-up completed');
       setSelectedLead(current =>
-        current ? { ...current, nextFollowUp: null, nextAction: input.note } : current,
+        current?.id === input.leadId
+          ? { ...current, nextFollowUp: null, nextAction: input.note }
+          : current,
       );
-      setFollowUpForm(current => ({ ...current, nextFollowUp: '' }));
+      if (selectedLead?.id === input.leadId) setFollowUpForm({ nextFollowUp: '', note: '' });
       await Promise.all([
         utils.agent.getLeadActivities.invalidate({ leadId: input.leadId }),
         utils.agent.getLeadsPipeline.invalidate(),
@@ -522,6 +527,10 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
       ]);
     },
     onError: error => {
+      if (error.data?.code === 'CONFLICT') {
+        void utils.agent.getLeadsPipeline.invalidate();
+        void utils.agent.getMyFollowUps.invalidate();
+      }
       toast.error(error.message || 'Failed to complete follow-up');
     },
   });
@@ -593,11 +602,8 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
     const defaultDateTime = new Date();
     defaultDateTime.setHours(defaultDateTime.getHours() + 1, 0, 0, 0);
 
-    const matchedListing = availableListings.find(
-      (listing: any) =>
-        lead.property &&
-        ((listing.propertyId && listing.propertyId === lead.property.id) ||
-          listing.title?.trim().toLowerCase() === lead.property.title?.trim().toLowerCase()),
+    const matchedListing = availableListings.find(listing =>
+      lead.property ? listing.propertyId === lead.property.id : listing.id === lead.land?.listingId,
     );
 
     setLeadToSchedule(lead);
@@ -612,12 +618,24 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
 
   const openLeadDetail = (lead: Lead) => {
     setSelectedLead(lead);
+    setContactChannel('call');
+    setContactOutcome('no_answer');
+    setContactNextAction('Try again or use another channel');
+    setContactNextFollowUp('');
     setNewActivityNote('');
     setFollowUpForm({ nextFollowUp: toDateTimeLocal(lead.nextFollowUp), note: '' });
   };
 
   useEffect(() => {
-    if (!selectedLeadId || openedSearchLeadId === selectedLeadId) return;
+    if (!selectedLeadId) {
+      setOpenedSearchLeadId(null);
+      return;
+    }
+    if (openedSearchLeadId === selectedLeadId) return;
+    if (selectedSource) {
+      setSelectedSource('');
+      return;
+    }
 
     const matchingLead = Object.values(pipeline)
       .flatMap(column => column.leads)
@@ -627,7 +645,7 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
 
     openLeadDetail(matchingLead);
     setOpenedSearchLeadId(selectedLeadId);
-  }, [openedSearchLeadId, pipeline, selectedLeadId]);
+  }, [openedSearchLeadId, pipeline, selectedLeadId, selectedSource]);
 
   const runLeadNextMove = (lead: Lead) => {
     const nextMove = getLeadNextMove(lead);
@@ -807,6 +825,8 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
   const selectedOfferCanMove = Boolean(offerReadiness?.canMoveToOffer);
   const selectedOfferBlockers = offerReadiness?.blockers || [];
 
+  if (loadError) return <WorkspaceRetry label="conversations" retry={() => void reload()} />;
+
   if (isLoading) {
     return (
       <div className={`space-y-4 ${className}`}>
@@ -826,13 +846,17 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
     <div className={`space-y-4 ${className}`}>
       {/* Header */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex items-center gap-3">
-          <Users className="h-6 w-6 text-primary" />
-          <h2 className="text-2xl font-bold">Lead Pipeline</h2>
-          <Badge variant="secondary">
-            {Object.values(pipeline).reduce((sum, col) => sum + col.leads.length, 0)} leads
-          </Badge>
-          {propertyId ? <Badge variant="outline">Property #{propertyId}</Badge> : null}
+        <div className="flex w-fit items-center gap-1 rounded-xl bg-slate-200/60 p-1">
+          {['List', 'Board'].map(view => (
+            <button
+              key={view}
+              aria-pressed={display === view}
+              className="rounded-lg px-4 py-2 text-[13px] font-medium text-slate-600 aria-pressed:bg-white aria-pressed:text-primary aria-pressed:shadow-sm"
+              onClick={() => setDisplay(view)}
+            >
+              {view}
+            </button>
+          ))}
         </div>
         <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
           <div className="relative w-full sm:w-64">
@@ -881,35 +905,61 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
         </Card>
       )}
 
-      <div className="flex flex-col gap-1">
-        <p className="text-xs text-slate-500">
-          Record outreach outcomes separately. Move a lead to Connected only after a buyer replies
-          or a two-way conversation happens. Use the grip to change stages; Lost requires a reason.
-        </p>
-        <DndContext sensors={sensors} collisionDetection={closestCorners} onDragEnd={handleDragEnd}>
-          {/* The board owns horizontal scrolling; the page and CRM summary do not. */}
-          <div
-            className="max-w-full overflow-x-auto overscroll-x-contain pb-3"
-            aria-label="Lead pipeline board"
+      {selectedLeadId &&
+        !selectedSource &&
+        pipelineData &&
+        !Object.values(pipelineData)
+          .flat()
+          .some(lead => lead.id === selectedLeadId) && (
+          <p role="status" className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
+            This conversation is no longer available in your workspace.
+          </p>
+        )}
+      {display === 'List' ? (
+        <ConversationList
+          filtered={Boolean(searchQuery || selectedSource || propertyId)}
+          groups={PIPELINE_STAGES.map(stage => ({
+            ...stage,
+            leads: filteredLeads(pipeline[stage.id].leads),
+          }))}
+          onOpen={openLeadDetail}
+        />
+      ) : (
+        <div className="flex flex-col gap-1">
+          <p className="text-xs text-slate-500">
+            Record outreach outcomes separately. Move a lead to Connected only after a buyer replies
+            or a two-way conversation happens. Use the grip to change stages; Lost requires a
+            reason.
+          </p>
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCorners}
+            onDragEnd={handleDragEnd}
           >
-            <div className="grid min-w-[1900px] grid-cols-7 gap-4 pr-1">
-              {PIPELINE_STAGES.map(stage => {
-                const column = pipeline[stage.id];
-                const leads = filteredLeads(column.leads);
+            {/* The board owns horizontal scrolling; the page and CRM summary do not. */}
+            <div
+              className="max-w-full overflow-x-auto overscroll-x-contain pb-3"
+              aria-label="Lead pipeline board"
+            >
+              <div className="grid min-w-[1900px] grid-cols-7 gap-4 pr-1">
+                {PIPELINE_STAGES.map(stage => {
+                  const column = pipeline[stage.id];
+                  const leads = filteredLeads(column.leads);
 
-                return (
-                  <PipelineColumn
-                    key={stage.id}
-                    stage={stage}
-                    leads={leads}
-                    onOpenLead={openLeadDetail}
-                  />
-                );
-              })}
+                  return (
+                    <PipelineColumn
+                      key={stage.id}
+                      stage={stage}
+                      leads={leads}
+                      onOpenLead={openLeadDetail}
+                    />
+                  );
+                })}
+              </div>
             </div>
-          </div>
-        </DndContext>
-      </div>
+          </DndContext>
+        </div>
+      )}
 
       <Dialog
         open={!!leadToSchedule}
@@ -925,7 +975,7 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
           }
         }}
       >
-        <DialogContent className="sm:max-w-xl">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
           <DialogHeader>
             <DialogTitle>Book Showing From CRM</DialogTitle>
             <DialogDescription>
@@ -948,10 +998,9 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
 
             <div className="space-y-2">
               <label className="text-sm font-medium">Listing</label>
-              {availableListings.length === 0 ? (
+              {resolvedListings.length === 0 ? (
                 <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-                  No schedulable inventory is currently available. Publish the listing so its
-                  canonical property projection exists before booking from CRM.
+                  No matching property is available to book. Check the listing’s publication status.
                 </div>
               ) : null}
               <select
@@ -1015,7 +1064,7 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
               <Button
                 disabled={
                   bookShowingMutation.isPending ||
-                  availableListings.length === 0 ||
+                  resolvedListings.length === 0 ||
                   !leadToSchedule ||
                   !bookingForm.listingId ||
                   !bookingForm.scheduledAt
@@ -1107,10 +1156,13 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
                       {selectedLeadStage?.title || 'New Leads'}
                     </div>
                     <div className="mt-3 flex items-center gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500">
-                      <Flame
-                        className={`h-3.5 w-3.5 ${getLeadTemperature(selectedLead).label === 'Hot' ? 'text-rose-500' : 'text-amber-500'}`}
-                      />
-                      {getLeadTemperature(selectedLead).label} intent
+                      {selectedLead.nextFollowUp &&
+                      !['converted', 'lost', 'closed'].includes(selectedLead.status)
+                        ? 'Follow-up · ' +
+                          calendarTimestamp(selectedLead.nextFollowUp)?.toLocaleString('en-ZA')
+                        : 'Received ' +
+                          getLeadAgeDays(selectedLead) +
+                          (getLeadAgeDays(selectedLead) === 1 ? ' day ago' : ' days ago')}
                     </div>
                   </div>
                 </div>
@@ -1360,6 +1412,7 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
                       </select>
                       <Input
                         aria-label="Next buyer action"
+                        maxLength={255}
                         value={contactNextAction}
                         onChange={event => setContactNextAction(event.target.value)}
                         placeholder="What should happen next?"
@@ -1486,15 +1539,20 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
                       <Textarea
                         rows={2}
                         className="border-slate-200 bg-slate-50/60"
+                        maxLength={1000}
                         value={followUpForm.note}
                         onChange={event =>
                           setFollowUpForm(current => ({ ...current, note: event.target.value }))
                         }
-                        placeholder="When completing: what happened and what should happen next?"
+                        placeholder="Add the next action when scheduling, or the outcome when completing"
                       />
                       <Button
                         className="w-full"
-                        disabled={setLeadFollowUpMutation.isPending || !followUpForm.nextFollowUp}
+                        disabled={
+                          setLeadFollowUpMutation.isPending ||
+                          completeLeadFollowUpMutation.isPending ||
+                          !followUpForm.nextFollowUp
+                        }
                         onClick={() =>
                           setLeadFollowUpMutation.mutate({
                             leadId: selectedLead.id,
@@ -1515,11 +1573,17 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
                           variant="outline"
                           className="w-full border-slate-200"
                           disabled={
-                            completeLeadFollowUpMutation.isPending || !followUpForm.note.trim()
+                            completeLeadFollowUpMutation.isPending ||
+                            setLeadFollowUpMutation.isPending ||
+                            !calendarTimestamp(selectedLead.nextFollowUp) ||
+                            !followUpForm.note.trim()
                           }
                           onClick={() =>
                             completeLeadFollowUpMutation.mutate({
                               leadId: selectedLead.id,
+                              expectedNextFollowUp: calendarTimestamp(
+                                selectedLead.nextFollowUp,
+                              ).toISOString(),
                               note: followUpForm.note.trim() || undefined,
                             })
                           }
@@ -1725,7 +1789,7 @@ function LeadCard({
   stageId: PipelineStageId;
   onOpenDetail: () => void;
 }) {
-  const temperature = getLeadTemperature(lead);
+  const followUp = calendarTimestamp(lead.nextFollowUp);
   const ageDays = getLeadAgeDays(lead);
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useDraggable({
     id: `lead-${lead.id}`,
@@ -1778,15 +1842,14 @@ function LeadCard({
                     <span aria-hidden="true">·</span>
                     <span>{ageDays === 0 ? 'Today' : `${ageDays}d old`}</span>
                   </div>
-                  <Badge
-                    variant="outline"
-                    className={`shrink-0 text-[10px] ${temperature.className}`}
-                  >
-                    <span
-                      className={`mr-1.5 inline-block h-1.5 w-1.5 rounded-full ${temperature.dotClassName}`}
-                    />
-                    {temperature.label}
-                  </Badge>
+                  {followUp && !['converted', 'lost', 'closed'].includes(lead.status) && (
+                    <Badge
+                      variant="outline"
+                      className={followUp < new Date() ? 'text-rose-700' : 'text-primary'}
+                    >
+                      {followUp < new Date() ? 'Overdue' : 'Scheduled'}
+                    </Badge>
+                  )}
                 </div>
               </div>
               <span
@@ -1848,7 +1911,10 @@ function LeadCard({
                     {lead.land.title}
                   </a>
                   <p className="mt-0.5 truncate text-slate-500">
-                    {[lead.land.city, lead.land.price > 0 ? `R${lead.land.price.toLocaleString()}` : null]
+                    {[
+                      lead.land.city,
+                      lead.land.price > 0 ? `R${lead.land.price.toLocaleString()}` : null,
+                    ]
                       .filter(Boolean)
                       .join(' · ')}
                   </p>

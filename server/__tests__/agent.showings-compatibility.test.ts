@@ -8,8 +8,6 @@ vi.mock('../db', () => ({
   getDb: mockGetDb,
 }));
 
-
-
 vi.mock('../services/agentEntitlementService', () => ({
   getAgentEntitlementsForUserId: vi.fn(async () => ({
     hasCommercialAccess: true,
@@ -101,7 +99,6 @@ function createSelectDbMock(data: {
   };
 }
 
-
 describe('agent canonical showings authority', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -114,6 +111,7 @@ describe('agent canonical showings authority', () => {
         listingId: 401,
         propertyId: 401,
         leadId: 33,
+        visitorName: 'Restricted CRM name',
         agentId: 77,
         scheduledAt: '2026-04-04T09:00:00.000Z',
         status: 'confirmed',
@@ -149,6 +147,19 @@ describe('agent canonical showings authority', () => {
         client: null,
       }),
     ]);
+  });
+
+  it('retains the visitor name on an unlinked agent booking', async () => {
+    const execute = vi
+      .fn()
+      .mockResolvedValue([
+        { id: 92, agentId: 77, leadId: null, visitorName: 'Sample visitor', status: 'confirmed' },
+      ]);
+    mockGetDb.mockResolvedValue(
+      createSelectDbMock({ agents: [{ id: 77, userId: 55, status: 'approved' }], execute }),
+    );
+    const result = await createAgentCaller().getMyShowings({ status: 'all' });
+    expect(result[0].client).toEqual({ name: 'Sample visitor' });
   });
 
   it('uses the canonical showings table for dashboard stats counts', async () => {

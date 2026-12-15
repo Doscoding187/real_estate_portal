@@ -1,5 +1,5 @@
-import { useMemo } from 'react';
-import { useLocation } from 'wouter';
+import { productivitySection } from '@/lib/agentCalendar';
+import { useLocation, useSearch } from 'wouter';
 import { useAuth } from '@/_core/hooks/useAuth';
 import { useAgentOnboardingStatus } from '@/hooks/useAgentOnboardingStatus';
 import { isAgentPlanEntitled } from '@/lib/agentJourney';
@@ -9,6 +9,7 @@ import {
   BarChart3,
   Building2,
   CalendarDays,
+  ListChecks,
   CircleHelp,
   DollarSign,
   Home,
@@ -33,15 +34,6 @@ type NavItem = {
   badge?: number;
 };
 
-const OPERATE_LINKS = [
-  { label: 'Overview', href: '/agent/dashboard', icon: Home },
-  { label: 'Listings', href: '/agent/listings', icon: Building2 },
-  { label: 'Shared Living', href: '/shared-living/list', icon: Home },
-  { label: 'Leads & CRM', href: '/agent/leads', icon: Users },
-  { label: 'Seller Growth', href: '/agent/canvassing', icon: MapPinned },
-  { label: 'Calendar', href: '/agent/productivity?tab=calendar', icon: CalendarDays },
-] as const;
-
 const GROW_LINKS = [
   { label: 'Analytics', href: '/agent/analytics', icon: BarChart3 },
   { label: 'Earnings', href: '/agent/earnings', icon: DollarSign },
@@ -58,16 +50,16 @@ const MANAGE_LINKS = [
 export function AgentSidebar({ mode = 'desktop' }: SidebarProps) {
   const [location, setLocation] = useLocation();
   const { user, logout } = useAuth();
-  const { status, isLoading: statusLoading } = useAgentOnboardingStatus();
+  const { status, isLoading: statusLoading, error: statusError } = useAgentOnboardingStatus();
   const operationalDataEnabled =
-    user?.role === 'agent' && !statusLoading && isAgentPlanEntitled(status);
+    user?.role === 'agent' && !statusLoading && !statusError && isAgentPlanEntitled(status);
 
-  const { data: stats } = trpc.agent.getDashboardStats.useQuery(undefined, {
+  const { data: stats, isError: statsFailed } = trpc.agent.getDashboardStats.useQuery(undefined, {
     enabled: operationalDataEnabled,
     retry: false,
   });
 
-  const { data: pipelineData } = trpc.agent.getLeadsPipeline.useQuery(
+  const { data: pipelineData, isError: leadsFailed } = trpc.agent.getLeadsPipeline.useQuery(
     { filters: {} },
     {
       enabled: operationalDataEnabled,
@@ -75,15 +67,10 @@ export function AgentSidebar({ mode = 'desktop' }: SidebarProps) {
     },
   );
 
-  const activeLeadCount = useMemo(() => {
-    if (!pipelineData) return 0;
-    return (
-      pipelineData.new.length +
-      pipelineData.contacted.length +
-      pipelineData.viewing.length +
-      pipelineData.offer.length
-    );
-  }, [pipelineData]);
+  const activeLeadCount =
+    operationalDataEnabled && !leadsFailed
+      ? pipelineData?.new.filter(lead => lead.status === 'new').length
+      : undefined;
 
   const initials = user?.name
     ? user.name
@@ -94,29 +81,33 @@ export function AgentSidebar({ mode = 'desktop' }: SidebarProps) {
         .slice(0, 2)
     : 'AG';
 
-  const currentPath = location.split('?')[0];
+  const search = useSearch();
+  const currentPath =
+    location === '/agent/productivity'
+      ? location + '?tab=' + productivitySection(search)
+      : location.split('?')[0];
 
   const operateLinks: NavItem[] = [
+    { label: 'Today', href: '/agent/dashboard', icon: Home },
     {
-      ...OPERATE_LINKS[0],
-    },
-    {
-      ...OPERATE_LINKS[1],
-      badge: stats?.activeListings || undefined,
-    },
-    {
-      ...OPERATE_LINKS[2],
-    },
-    {
-      ...OPERATE_LINKS[3],
+      label: 'Leads & CRM',
+      href: '/agent/leads',
+      icon: Users,
       badge: activeLeadCount || undefined,
     },
+    { label: 'Calendar', href: '/agent/productivity?tab=calendar', icon: CalendarDays },
+    { label: 'Tasks & follow-ups', href: '/agent/productivity?tab=tasks', icon: ListChecks },
+  ];
+  const listings: NavItem[] = [
     {
-      ...OPERATE_LINKS[4],
+      label: 'Listings',
+      href: '/agent/listings',
+      icon: Building2,
+      badge:
+        operationalDataEnabled && !statsFailed ? stats?.activeListings || undefined : undefined,
     },
-    {
-      ...OPERATE_LINKS[5],
-    },
+    { label: 'Shared Living', href: '/shared-living/list', icon: Home },
+    { label: 'Seller Growth', href: '/agent/canvassing', icon: MapPinned },
   ];
 
   const handleLogout = async () => {
@@ -133,73 +124,73 @@ export function AgentSidebar({ mode = 'desktop' }: SidebarProps) {
           : 'flex h-full w-[232px] flex-col',
       )}
     >
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(0,92,168,0.07),transparent_34%)]" />
-
-      <div className="relative z-10 flex h-full min-h-0 flex-col">
-        <div className="px-4 pt-4">
-          <button
-            type="button"
-            onClick={() => setLocation('/agent/settings')}
-            className="w-full rounded-[10px] border border-[color:color-mix(in_oklab,var(--primary)_20%,white)] bg-[color:color-mix(in_oklab,var(--primary)_6%,white)] px-[14px] py-[14px] text-left transition hover:bg-[color:color-mix(in_oklab,var(--primary)_10%,white)]"
-          >
-            <div className="flex items-center gap-3">
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-[#5a9bd6] to-[var(--primary)] text-[13px] font-semibold text-white shadow-[0_10px_28px_rgba(0,92,168,0.24)]">
-                {initials}
-              </span>
-              <div className="min-w-0">
-                <p className="truncate text-[12.5px] font-semibold leading-[1.25] text-slate-900">
-                  {user?.name || 'Agent'}
-                </p>
-                <p className="truncate text-[10.5px] text-slate-500">
-                  {user?.email || 'No email on file'}
-                </p>
-              </div>
-            </div>
-            <span className="mt-[9px] inline-flex rounded-[4px] bg-[var(--primary)] px-[9px] py-[2.5px] text-[9.5px] font-bold uppercase tracking-[0.14em] text-white">
-              Real Estate Agent
-            </span>
-          </button>
-        </div>
-
-        <nav className="flex-1 overflow-y-auto px-3 py-[10px]">
+      <div className="flex h-full min-h-0 flex-col">
+        <button
+          type="button"
+          onClick={() => setLocation('/agent/dashboard')}
+          className="flex h-[76px] shrink-0 items-center px-6"
+          aria-label="Property Listify home"
+        >
+          <img alt="Property Listify" className="w-[150px]" src="/brand/logo-full-blue.svg" />
+        </button>
+        <nav aria-label="Agent workspace" className="flex-1 overflow-y-auto px-3 py-[10px]">
           <SidebarSection
-            title="Operate"
+            title="Workspace"
             items={operateLinks}
             currentPath={currentPath}
             onNavigate={setLocation}
           />
           <SidebarSection
-            title="Grow"
+            title="Property"
+            items={listings}
+            currentPath={currentPath}
+            onNavigate={setLocation}
+            className="mt-5"
+          />
+          <SidebarSection
+            title="Business"
             items={GROW_LINKS}
             currentPath={currentPath}
             onNavigate={setLocation}
-            className="mt-3"
+            className="mt-5"
           />
         </nav>
 
-        <div className="relative z-10 border-t border-slate-200 px-4 py-[14px]">
-          <p className="px-2 pb-[6px] text-[9px] font-semibold uppercase tracking-[0.18em] text-slate-400">
-            Manage
-          </p>
-          <div className="space-y-1">
-            {MANAGE_LINKS.map(item => (
-              <button
-                key={item.label}
-                type="button"
-                onClick={() => setLocation(item.href)}
-                className="flex w-full items-center gap-3 rounded-[10px] px-[10px] py-2 text-[12.5px] text-slate-500 transition hover:bg-[color:color-mix(in_oklab,var(--primary)_6%,white)] hover:text-slate-900"
-              >
-                <item.icon className="h-[15px] w-[15px]" />
-                <span>{item.label}</span>
-              </button>
-            ))}
+        <div className="shrink-0 border-t border-slate-100 p-3">
+          {MANAGE_LINKS.map(item => (
+            <button
+              key={item.href}
+              type="button"
+              onClick={() => setLocation(item.href)}
+              className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium text-slate-600 hover:bg-slate-50"
+            >
+              <item.icon size={17} />
+              {item.label}
+            </button>
+          ))}
+          <div className="mt-3 flex items-center gap-2 rounded-xl bg-slate-50 px-2 py-2">
             <button
               type="button"
-              onClick={() => void handleLogout()}
-              className="flex w-full items-center gap-3 rounded-[10px] px-[10px] py-2 text-[12.5px] text-slate-500 transition hover:bg-rose-50 hover:text-rose-700"
+              className="flex min-w-0 flex-1 items-center gap-2 text-left"
+              onClick={() => setLocation('/agent/settings')}
             >
-              <LogOut className="h-[15px] w-[15px]" />
-              <span>Logout</span>
+              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#d8eafd] text-sm font-semibold text-primary">
+                {initials}
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate text-[13px] font-semibold text-slate-900">
+                  {user?.name || 'Agent'}
+                </span>
+                <span className="block text-xs text-slate-500">Agent workspace</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              aria-label="Logout"
+              className="rounded-lg p-2 text-slate-500 hover:bg-rose-50 hover:text-rose-700"
+              onClick={() => void handleLogout()}
+            >
+              <LogOut size={16} />
             </button>
           </div>
         </div>
@@ -223,29 +214,30 @@ function SidebarSection({
 }) {
   return (
     <div className={className}>
-      <p className="px-3 pb-[6px] text-[9px] font-semibold uppercase tracking-[0.18em] text-slate-400">
+      <p className="px-3 pb-[6px] text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
         {title}
       </p>
       <div className="space-y-1">
         {items.map(item => {
           const isActive =
-            currentPath === item.href.split('?')[0] ||
+            currentPath === item.href ||
             (item.href === AGENT_ADVERTISING_HREF && currentPath.startsWith(`${item.href}/`));
 
           return (
             <button
               key={item.label}
               type="button"
+              aria-current={isActive ? 'page' : undefined}
               onClick={() => onNavigate(item.href)}
               className={cn(
-                'flex w-full items-center gap-[11px] rounded-[10px] border px-[10px] py-[9.5px] text-left text-[13px] transition',
+                'flex w-full items-center gap-[11px] rounded-[10px] border px-[10px] py-2 text-left text-[13px] font-medium transition',
                 isActive
-                  ? 'border-[color:color-mix(in_oklab,var(--primary)_20%,white)] bg-[color:color-mix(in_oklab,var(--primary)_6%,white)] font-semibold text-[var(--primary)]'
-                  : 'border-transparent text-slate-500 hover:bg-[color:color-mix(in_oklab,var(--primary)_6%,white)] hover:text-slate-900',
+                  ? 'border-primary bg-primary font-semibold text-white shadow-sm'
+                  : 'border-transparent text-slate-600 hover:bg-[color:color-mix(in_oklab,var(--primary)_6%,white)] hover:text-slate-900',
               )}
             >
               <item.icon
-                className={cn('h-4 w-4', isActive ? 'text-[var(--primary)]' : 'text-slate-400')}
+                className={cn('h-[17px] w-[17px]', isActive ? 'text-white' : 'text-slate-500')}
               />
               <span className="min-w-0 flex-1 truncate">{item.label}</span>
               {item.badge ? (

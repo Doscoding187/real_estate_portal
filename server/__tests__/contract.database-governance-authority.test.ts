@@ -227,24 +227,19 @@ describe('database governance authority', () => {
       'Returning safe defaults due to error',
     );
 
-    expect(source).toContain(
-      "sql.identifier('scheduledAt')",
-    );
-    expect(source).toContain(
-      "sql.identifier('listingId')",
-    );
-    expect(source).toContain(
-      "sql.identifier('propertyId')",
-    );
-    expect(source).toContain(
-      "sql.identifier('notes')",
-    );
-    expect(source).toContain(
-      "sql.identifier('feedback')",
-    );
-    expect(source).toContain(
-      "status: 'confirmed'",
-    );
+    // Require the canonical typed insert, including its nullable feedback
+    // column, inside the same transaction as the CRM change.
+    const booking = source.slice(source.indexOf('bookShowing: agentLeadProcedure'), source.indexOf('updateShowingStatus: agentLeadProcedure'));
+    expect(booking).toContain('db.transaction(async tx =>');
+    expect(booking).toContain('tx.insert(showings).values({');
+    expect(booking).toContain('scheduledAt,');
+    expect(booking).toContain('listingId: listingRecord.id');
+    expect(booking).toContain('propertyId: canonicalPropertyId');
+    expect(booking).toContain('notes: input.notes || null');
+    expect(booking).toContain('feedback: null');
+    expect(booking).toContain("status: 'confirmed'");
+    expect(booking).toContain('tx.insert(leadActivities)');
+    expect(booking).not.toContain('INSERT INTO showings');
     expect(source).toContain(
       "return status === 'scheduled' ? 'confirmed' : status",
     );

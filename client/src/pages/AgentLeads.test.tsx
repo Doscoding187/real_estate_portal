@@ -18,7 +18,9 @@ const {
   useOnboardingStatusMock: vi.fn(),
 }));
 
+const search = vi.hoisted(() => vi.fn(() => ''));
 vi.mock('wouter', () => ({
+  useSearch: search,
   useLocation: () => ['/agent/leads', setLocationMock],
 }));
 
@@ -27,7 +29,17 @@ vi.mock('@/components/agent/AgentAppShell', () => ({
 }));
 
 vi.mock('@/components/agent/LeadPipeline', () => ({
-  LeadPipeline: () => <div>Lead pipeline</div>,
+  LeadPipeline: ({
+    selectedLeadId,
+    propertyId,
+  }: {
+    selectedLeadId?: number;
+    propertyId?: number;
+  }) => (
+    <div data-lead={selectedLeadId} data-property={propertyId}>
+      Lead pipeline
+    </div>
+  ),
 }));
 
 vi.mock('@/hooks/useAgentOnboardingStatus', () => ({
@@ -103,6 +115,7 @@ function setOnboardingStatus(canAccessExistingLeads: boolean, canReceiveLeads: b
 
 beforeEach(() => {
   vi.clearAllMocks();
+  search.mockReturnValue('');
   getLeadResponseSummaryQueryMock.mockReturnValue({ data: undefined, isLoading: false });
   getDashboardStatsQueryMock.mockReturnValue({ data: undefined, isLoading: false });
   getLeadsPipelineQueryMock.mockReturnValue({ data: emptyPipeline, isLoading: false });
@@ -185,7 +198,9 @@ describe('AgentLeads', () => {
     expect(screen.getByText('Two-way connections')).toBeInTheDocument();
     expect(screen.getByText('1 awaiting first outreach')).toBeInTheDocument();
     expect(screen.getByText('3 awaiting connection')).toBeInTheDocument();
-    expect(screen.getByText(/An outreach attempt includes calls or messages logged without a reply/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/An outreach attempt includes calls or messages logged without a reply/),
+    ).toBeInTheDocument();
   });
 
   it('fires no lead, showing or notification query and mounts no pipeline for an unpaid agent', () => {
@@ -193,7 +208,11 @@ describe('AgentLeads', () => {
       status: {
         recommendedNextStep: 'select_package',
         fullFeaturesUnlocked: false,
-        entitlements: { canAccessExistingLeads: true, canReceiveLeads: true, canPublishListings: false },
+        entitlements: {
+          canAccessExistingLeads: true,
+          canReceiveLeads: true,
+          canPublishListings: false,
+        },
       },
       isLoading: false,
       error: null,
@@ -251,4 +270,41 @@ describe('AgentLeads', () => {
     expect(screen.getByText('Lead pipeline')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Get access' })).not.toBeInTheDocument();
   });
+});
+
+it('updates dashboard handoffs when only the query string changes', async () => {
+  setOnboardingStatus(true, true);
+  search.mockReturnValue('propertyId=123');
+  const page = render(<AgentLeads />);
+  expect(screen.getByText('Lead pipeline')).toHaveAttribute('data-property', '123');
+  await userEvent.setup().click(screen.getByRole('tab', { name: /insights/i }));
+  expect(screen.queryByText('Lead pipeline')).toBeNull();
+  search.mockReturnValue('leadId=45');
+  page.rerender(<AgentLeads />);
+  expect(screen.getByText('Lead pipeline')).toHaveAttribute('data-lead', '45');
+  expect(screen.getByText('Lead pipeline')).not.toHaveAttribute('data-property');
+  search.mockReturnValue('leadId=4.5&propertyId=-1');
+  page.rerender(<AgentLeads />);
+  expect(screen.getByText('Lead pipeline')).not.toHaveAttribute('data-lead');
+  expect(screen.getByText('Lead pipeline')).not.toHaveAttribute('data-property');
+});
+
+it('names the selected property from the authorised conversation and links back to inventory', async () => {
+  setOnboardingStatus(true, true);
+  search.mockReturnValue('propertyId=996101');
+  getLeadsPipelineQueryMock.mockReturnValue({
+    data: {
+      new: [makeLead('new', 5)],
+      contacted: [],
+      viewing: [],
+      offer: [],
+      won: [],
+      closed: [],
+      lost: [],
+    },
+  });
+  render(<AgentLeads />);
+  expect(screen.getByText('Enquiries for Sample Sandton home')).toBeVisible();
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Listings' }));
+  expect(setLocationMock).toHaveBeenCalledWith('/agent/listings');
 });

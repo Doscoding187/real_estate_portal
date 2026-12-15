@@ -7,15 +7,14 @@ const {
   mockCommercialLeadContextCandidateIds,
   mockLoadCommercialLeadContext,
   mockResolveCurrentAgencyMembershipForAgent,
-} =
-  vi.hoisted(() => ({
-    mockGetDb: vi.fn(),
-    mockGetAgentInventorySchedulingOptions: vi.fn(),
-    mockResolvePropertyForListing: vi.fn(),
-    mockCommercialLeadContextCandidateIds: vi.fn(),
-    mockLoadCommercialLeadContext: vi.fn(),
-    mockResolveCurrentAgencyMembershipForAgent: vi.fn(),
-  }));
+} = vi.hoisted(() => ({
+  mockGetDb: vi.fn(),
+  mockGetAgentInventorySchedulingOptions: vi.fn(),
+  mockResolvePropertyForListing: vi.fn(),
+  mockCommercialLeadContextCandidateIds: vi.fn(),
+  mockLoadCommercialLeadContext: vi.fn(),
+  mockResolveCurrentAgencyMembershipForAgent: vi.fn(),
+}));
 
 vi.mock('../db', () => ({
   getDb: mockGetDb,
@@ -78,6 +77,30 @@ function createSelectSequence(results: unknown[]) {
   }));
 }
 
+// Keep the workspace read outside the booking transaction. Only the transaction
+// handle may lock inventory and write appointments, stages and activities.
+function bookingDb(
+  select: ReturnType<typeof createSelectSequence>,
+  insert: ReturnType<typeof vi.fn>,
+  affectedRows = 1,
+) {
+  const update = vi.fn(() => ({
+    set: vi.fn(() => ({ where: vi.fn(async () => [{ affectedRows }]) })),
+  }));
+  const lock = vi.fn(() => select().from().where().limit());
+  const tx = {
+    select: () => ({ from: () => ({ where: () => ({ limit: () => ({ for: lock }) }) }) }),
+    update,
+    insert,
+  };
+  return {
+    select,
+    transaction: vi.fn(async (run: (db: typeof tx) => Promise<unknown>) => run(tx)),
+    lock,
+    update,
+  };
+}
+
 function createOrderedSelectSequence(results: unknown[]) {
   const queue = [...results];
 
@@ -132,10 +155,7 @@ describe('agent canonical inventory authority', () => {
       values: vi.fn(async () => [{ insertId: 99 }]),
     }));
 
-    mockGetDb.mockResolvedValue({
-      select,
-      insert,
-    } as any);
+    mockGetDb.mockResolvedValue(bookingDb(select, insert));
     mockResolvePropertyForListing.mockResolvedValue({
       listingId: 55,
       propertyId: null,
@@ -177,10 +197,7 @@ describe('agent canonical inventory authority', () => {
       values: insertValues,
     }));
 
-    mockGetDb.mockResolvedValue({
-      select,
-      insert,
-    } as any);
+    mockGetDb.mockResolvedValue(bookingDb(select, insert));
     mockResolvePropertyForListing.mockResolvedValue({
       listingId: 55,
       propertyId: 5001,
@@ -235,7 +252,7 @@ describe('agent canonical inventory authority', () => {
       ],
     ]);
     const insert = vi.fn(() => ({ values: vi.fn() }));
-    mockGetDb.mockResolvedValue({ select, insert } as any);
+    mockGetDb.mockResolvedValue(bookingDb(select, insert));
     mockResolvePropertyForListing.mockResolvedValue({
       listingId: 55,
       propertyId: 5001,
@@ -261,6 +278,105 @@ describe('agent canonical inventory authority', () => {
     });
 
     expect(insert).not.toHaveBeenCalled();
+  });
+
+  describe('booking from an open conversation', () => {
+    const request = {
+      listingId: 55,
+      leadId: 88,
+      visitorName: 'Client',
+      scheduledAt: '2026-12-16T10:00:00.000Z',
+    };
+    const general = { id: 88, status: 'contacted', agentId: 7, propertyId: null, listingId: null };
+
+    function setup(
+      lead: unknown,
+      options: { duplicate?: boolean; affected?: number; status?: string } = {},
+    ) {
+      const select = createSelectSequence([
+        [{ id: 7, status: 'approved' }],
+        [{ id: 55, ownerId: 1, agentId: 7, status: options.status ?? 'published' }],
+        lead ? [lead] : [],
+        options.duplicate ? [{ id: 99 }] : [],
+      ]);
+      const values = vi
+        .fn()
+        .mockResolvedValueOnce([{ insertId: 99 }])
+        .mockResolvedValue([{ insertId: 101 }]);
+      const db = bookingDb(
+        select,
+        vi.fn(() => ({ values })),
+        options.affected,
+      );
+      mockGetDb.mockResolvedValue(db);
+      mockResolvePropertyForListing.mockResolvedValue({
+        listingId: 55,
+        propertyId: 5001,
+        isResolved: true,
+      });
+      return { db, values };
+    }
+
+    it.each([general, { ...general, propertyId: 5001 }])(
+      'books a general or matching property enquiry in one transaction',
+      async lead => {
+        const { db, values } = setup(lead);
+        await expect(createAgentCaller().bookShowing(request)).resolves.toEqual({
+          success: true,
+          showingId: 99,
+        });
+        expect(db.transaction).toHaveBeenCalledOnce();
+        expect(db.lock).toHaveBeenCalledTimes(3);
+        expect(db.lock).toHaveBeenCalledWith('update');
+        expect(db.update).toHaveBeenCalledOnce();
+        expect(values).toHaveBeenNthCalledWith(
+          1,
+          expect.objectContaining({ propertyId: 5001, leadId: 88, agentId: 7, createdByUserId: 1 }),
+        );
+        expect(values).toHaveBeenNthCalledWith(
+          2,
+          expect.objectContaining({ leadId: 88, type: 'status_change' }),
+        );
+      },
+    );
+
+    it.each([
+      [null, {}, 'NOT_FOUND'],
+      [{ ...general, propertyId: 11 }, {}, 'BAD_REQUEST'],
+      [{ ...general, listingId: 11 }, {}, 'BAD_REQUEST'],
+      [{ ...general, status: 'lost' }, {}, 'BAD_REQUEST'],
+      [general, { status: 'archived' }, 'PRECONDITION_FAILED'],
+      [general, { duplicate: true }, 'CONFLICT'],
+    ] as const)(
+      'rejects inaccessible, mismatched, closed or duplicate bookings before writing %#',
+      async (lead, options, code) => {
+        const { db, values } = setup(lead, options);
+        await expect(createAgentCaller().bookShowing(request)).rejects.toMatchObject({ code });
+        expect(values).not.toHaveBeenCalled();
+        expect(db.update).not.toHaveBeenCalled();
+      },
+    );
+
+    it('aborts the transaction if custody is lost before the stage update', async () => {
+      const { db, values } = setup(general, { affected: 0 });
+      await expect(createAgentCaller().bookShowing(request)).rejects.toMatchObject({
+        code: 'CONFLICT',
+      });
+      await expect(db.transaction.mock.results[0].value).rejects.toMatchObject({
+        code: 'CONFLICT',
+      });
+      expect(values).toHaveBeenCalledOnce();
+    });
+
+    it('propagates activity failures through the same transaction as the viewing', async () => {
+      const { db, values } = setup(general);
+      values.mockRejectedValueOnce(new Error('Activity unavailable'));
+      await expect(createAgentCaller().bookShowing(request)).rejects.toThrow(
+        'Activity unavailable',
+      );
+      await expect(db.transaction.mock.results[0].value).rejects.toThrow('Activity unavailable');
+      expect(values).toHaveBeenCalledTimes(2);
+    });
   });
 
   it('keeps Commercial property records out of generic agent inventory', async () => {

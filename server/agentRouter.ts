@@ -241,6 +241,12 @@ async function requireAgentCustodiedLead(
   return { workspace, lead };
 }
 
+// The activity holds the full note. The next-action field is VARCHAR(255).
+function followUpSummary(note: string) {
+  const characters = Array.from(note);
+  return characters.length <= 255 ? note : characters.slice(0, 254).join('') + '…';
+}
+
 function rejectGenericCommercialPropertyWorkflow(propertyType: unknown): void {
   if (!isCommercialMarketingPropertyType(propertyType)) return;
   throw new TRPCError({
@@ -384,6 +390,7 @@ type RawAgentShowingRow = {
   leadId?: number | string | null;
   agentId?: number | string | null;
   scheduledAt?: string | Date | null;
+  visitorName?: string | null;
   status?: string | null;
   notes?: string | null;
   feedback?: string | null;
@@ -462,7 +469,8 @@ function normalizeAgentShowingRow(row: RawAgentShowingRow): AgentShowingRecord {
     createdAt: row.createdAt ?? null,
     updatedAt: row.updatedAt ?? null,
     property: null,
-    client: null,
+    // Linked clients are resolved only through the current agent's CRM custody.
+    client: row.leadId == null && row.visitorName ? { name: row.visitorName } : null,
   };
 }
 
@@ -476,8 +484,8 @@ async function countAgentShowingsInRange(params: {
     SELECT COUNT(*) AS count_value
     FROM showings
     WHERE agentId = ${params.agentId}
-      AND scheduledAt >= ${params.startIso}
-      AND scheduledAt <= ${params.endIso}
+      AND scheduledAt >= ${toDbTimestampRequired(new Date(params.startIso))}
+      AND scheduledAt < ${toDbTimestampRequired(new Date(params.endIso))}
   `);
 
   return readCountValue(result);
@@ -491,10 +499,10 @@ async function listAgentShowings(params: {
   status?: 'all' | AgentShowingStatus;
 }): Promise<AgentShowingRecord[]> {
   const startCondition = params.startDate
-    ? sql` AND scheduledAt >= ${new Date(params.startDate).toISOString()}`
+    ? sql` AND scheduledAt >= ${toDbTimestampRequired(new Date(params.startDate))}`
     : sql``;
   const endCondition = params.endDate
-    ? sql` AND scheduledAt <= ${new Date(params.endDate).toISOString()}`
+    ? sql` AND scheduledAt <= ${toDbTimestampRequired(new Date(params.endDate))}`
     : sql``;
   const statusValue =
     params.status && params.status !== 'all'
@@ -509,6 +517,7 @@ async function listAgentShowings(params: {
       propertyId,
       leadId,
       agentId,
+      visitorName,
       scheduledAt,
       status,
       notes,
@@ -1072,6 +1081,7 @@ export const agentRouter = router({
         };
         notes: string | null;
         nextFollowUp: string | Date | null;
+        nextAction: string | null;
         createdAt: string | Date;
         property: {
           id: number;
@@ -1151,6 +1161,7 @@ export const agentRouter = router({
           },
           notes: lead.notes,
           nextFollowUp: lead.nextFollowUp,
+          nextAction: lead.nextAction,
           createdAt: lead.createdAt || new Date(),
           property: property
             ? {
@@ -1839,7 +1850,9 @@ export const agentRouter = router({
           .update(leads)
           .set({
             nextFollowUp,
-            nextAction: input.note?.trim() || lead.nextAction || 'Follow up with buyer',
+            nextAction: input.note
+              ? followUpSummary(input.note)
+              : (lead.nextFollowUp && lead.nextAction) || 'Follow up with client',
             updatedAt: now,
           })
           .where(
@@ -1886,6 +1899,7 @@ export const agentRouter = router({
     .input(
       z.object({
         leadId: z.number().int().positive(),
+        expectedNextFollowUp: z.string().datetime(),
         note: z.string().trim().min(1).max(1000),
       }),
     )
@@ -1901,18 +1915,22 @@ export const agentRouter = router({
         });
       }
 
+      // Compare inside the write. A stale CRM tab must not clear a rescheduled
+      // callback or append another completion to its history.
+      const expected = toDbTimestampRequired(new Date(input.expectedNextFollowUp));
       const now = nowAsDbTimestamp();
       await db.transaction(async tx => {
         const result = await tx
           .update(leads)
           .set({
             nextFollowUp: null,
-            nextAction: input.note,
+            nextAction: followUpSummary(input.note),
             updatedAt: now,
           })
           .where(
             and(
               eq(leads.id, lead.id),
+              eq(leads.nextFollowUp, expected),
               ...buildAgentLeadCustodyConditions(workspace),
               notInArray(leads.status, TERMINAL_FOLLOW_UP_STATUSES as any),
             ),
@@ -1921,7 +1939,10 @@ export const agentRouter = router({
           (result as any)?.affectedRows ?? (result as any)?.[0]?.affectedRows ?? 0,
         );
         if (affectedRows === 0) {
-          throw new TRPCError({ code: 'NOT_FOUND', message: 'Lead is no longer available' });
+          throw new TRPCError({
+            code: 'CONFLICT',
+            message: 'This follow-up has changed or is no longer available. Reopen the lead to check its latest details.',
+          });
         }
 
         await tx.insert(leadActivities).values({
@@ -2000,7 +2021,8 @@ export const agentRouter = router({
         await tx
           .update(leads)
           .set({
-            nextFollowUp,
+            // An unrelated contact log must not restore a completed callback.
+            ...(input.nextFollowUp === undefined ? {} : { nextFollowUp }),
             nextAction: input.nextAction,
             ...(connected
               ? {
@@ -2351,12 +2373,12 @@ export const agentRouter = router({
   bookShowing: agentLeadProcedure
     .input(
       z.object({
-        listingId: z.number(),
+        listingId: z.number().int().positive(),
         scheduledAt: z.string().min(10),
-        durationMinutes: z.number().min(15).max(240).optional(),
-        visitorName: z.string().min(2).max(150),
+        durationMinutes: z.number().int().min(15).max(240).optional(),
+        visitorName: z.string().trim().min(2).max(150),
         notes: z.string().max(2000).optional(),
-        leadId: z.number().optional(),
+        leadId: z.number().int().positive().optional(),
       }),
     )
     .mutation(async ({ ctx, input }): Promise<{ success: boolean; showingId: number }> => {
@@ -2364,54 +2386,6 @@ export const agentRouter = router({
       const userId = requireUser(ctx).id;
       const workspace = await requireAgentLeadWorkspace(db, userId);
       const agentRecord = workspace.agent;
-
-      const [listingRecord] = await db
-        .select({
-          id: listings.id,
-          ownerId: listings.ownerId,
-          agentId: listings.agentId,
-          title: listings.title,
-          address: listings.address,
-          city: listings.city,
-          province: listings.province,
-          propertyType: listings.propertyType,
-          status: listings.status,
-        })
-        .from(listings)
-        .where(eq(listings.id, input.listingId))
-        .limit(1);
-
-      if (!listingRecord) {
-        throw new Error('Listing not found');
-      }
-
-      rejectGenericCommercialPropertyWorkflow(listingRecord.propertyType);
-
-      const isOwner = listingRecord.ownerId === userId;
-      const isAssignedAgent = listingRecord.agentId === agentRecord.id;
-      if (!isOwner && !isAssignedAgent) {
-        throw new Error('Not authorized to book showings for this listing');
-      }
-
-      const resolvedInventory = await resolvePropertyForListing(db, {
-        id: listingRecord.id,
-        ownerId: listingRecord.ownerId,
-        agentId: listingRecord.agentId ?? null,
-        title: listingRecord.title,
-        address: listingRecord.address,
-        city: listingRecord.city,
-        province: listingRecord.province,
-        status: listingRecord.status,
-      });
-
-      const canonicalPropertyId = resolvedInventory.propertyId;
-      if (canonicalPropertyId == null) {
-        throw new TRPCError({
-          code: 'PRECONDITION_FAILED',
-          message:
-            'This listing is not linked to canonical property inventory. Publish or repair its property projection before booking a showing.',
-        });
-      }
 
       // Browser clients submit ISO-8601 values. The canonical MySQL schema
       // stores timestamp strings, so normalize at the API boundary rather
@@ -2422,118 +2396,184 @@ export const agentRouter = router({
       }
       const scheduledAt = toDbTimestampRequired(scheduledAtDate);
 
-      let leadRecord: typeof leads.$inferSelect | null = null;
-      if (input.leadId) {
-        const [persistedLead] = await db
-          .select()
-          .from(leads)
-          .where(and(eq(leads.id, input.leadId), ...buildAgentLeadCustodyConditions(workspace)))
-          .limit(1);
-        if (!persistedLead) {
-          throw new TRPCError({ code: 'NOT_FOUND', message: 'Lead not found or unauthorized' });
-        }
-        leadRecord = persistedLead;
+      // Lock in listing → lead order. Concurrent requests for the same viewing
+      // must observe the first commit before checking the calendar.
+      const { showingId, propertyId } = await db.transaction(async tx => {
+        const [listingRecord] = await tx
+          .select({
+            id: listings.id,
+            ownerId: listings.ownerId,
+            agentId: listings.agentId,
+            title: listings.title,
+            address: listings.address,
+            city: listings.city,
+            province: listings.province,
+            propertyType: listings.propertyType,
+            status: listings.status,
+          })
+          .from(listings)
+          .where(eq(listings.id, input.listingId))
+          .limit(1)
+          .for('update');
 
-        if (
-          commercialLeadContextCandidateIds([persistedLead]).length > 0 &&
-          (await loadCommercialLeadContext(db, persistedLead.id))
-        ) {
+        if (!listingRecord) {
+          throw new Error('Listing not found');
+        }
+
+        rejectGenericCommercialPropertyWorkflow(listingRecord.propertyType);
+
+        const isOwner = listingRecord.ownerId === userId;
+        const isAssignedAgent = listingRecord.agentId === agentRecord.id;
+        if (!isOwner && !isAssignedAgent) {
+          throw new Error('Not authorized to book showings for this listing');
+        }
+
+        if (!['approved', 'published'].includes(listingRecord.status)) {
           throw new TRPCError({
             code: 'PRECONDITION_FAILED',
-            message: COMMERCIAL_LEAD_DEDICATED_WORKFLOW_MESSAGE,
+            message: 'This listing is no longer available for viewings.',
           });
         }
 
-        if (
-          persistedLead.propertyId != null &&
-          Number(persistedLead.propertyId) !== Number(canonicalPropertyId)
-        ) {
-          throw new Error('Selected listing does not match the lead inventory');
-        }
-      }
-
-      const showingColumns = [
-        sql.identifier('listingId'),
-        sql.identifier('propertyId'),
-        sql.identifier('leadId'),
-        sql.identifier('agentId'),
-        sql.identifier('visitorName'),
-        sql.identifier('scheduledAt'),
-        sql.identifier('durationMinutes'),
-        sql.identifier('status'),
-        sql.identifier('notes'),
-        sql.identifier('feedback'),
-      ];
-      const showingValues = [
-        sql`${input.listingId}`,
-        sql`${canonicalPropertyId}`,
-        sql`${leadRecord?.id ?? null}`,
-        sql`${agentRecord.id}`,
-        sql`${input.visitorName}`,
-        sql`${scheduledAt}`,
-        sql`${input.durationMinutes ?? 30}`,
-        sql`${'confirmed'}`,
-        sql`${input.notes || null}`,
-        sql`${null}`,
-      ];
-
-      const insertResult =
-        typeof (db as { execute?: unknown }).execute === 'function'
-          ? await db.execute(sql`
-                INSERT INTO showings (
-                  ${sql.join(showingColumns, sql`, `)}
-                )
-                VALUES (
-                  ${sql.join(showingValues, sql`, `)}
-                )
-              `)
-          : await db.insert(showings).values({
-              listingId: input.listingId,
-              propertyId: canonicalPropertyId,
-              leadId: leadRecord?.id ?? null,
-              agentId: agentRecord.id,
-              visitorName: input.visitorName,
-              scheduledAt,
-              durationMinutes: input.durationMinutes ?? 30,
-              status: 'confirmed',
-              notes: input.notes || null,
-              feedback: null,
-            } satisfies typeof showings.$inferInsert);
-
-      const insertRows = Array.isArray(insertResult) ? insertResult : [insertResult];
-      const showingId = Number(
-        (insertRows[0] as any)?.insertId ??
-          (insertRows[0] as any)?.lastInsertRowid ??
-          (insertResult as any)?.insertId,
-      );
-
-      if (leadRecord) {
-        const persistedLead = leadRecord;
-        const stageUpdatedAt = nowAsDbTimestamp();
-
-        await db
-          .update(leads)
-          .set({
-            status: 'viewing_scheduled',
-            updatedAt: stageUpdatedAt,
-            ...leadStatusTimestamps(persistedLead, 'viewing_scheduled', stageUpdatedAt),
-          })
-          .where(
-            and(eq(leads.id, persistedLead.id), ...buildAgentLeadCustodyConditions(workspace)),
-          );
-
-        await db.insert(leadActivities).values({
-          leadId: persistedLead.id,
-          userId,
-          type: 'status_change',
-          description: `Showing booked for ${new Date(input.scheduledAt).toLocaleString()}`,
+        const resolvedInventory = await resolvePropertyForListing(tx, {
+          id: listingRecord.id,
+          ownerId: listingRecord.ownerId,
+          agentId: listingRecord.agentId ?? null,
+          title: listingRecord.title,
+          address: listingRecord.address,
+          city: listingRecord.city,
+          province: listingRecord.province,
+          status: listingRecord.status,
         });
 
+        const canonicalPropertyId = resolvedInventory.propertyId;
+        if (canonicalPropertyId == null) {
+          throw new TRPCError({
+            code: 'PRECONDITION_FAILED',
+            message:
+              'This listing is not linked to canonical property inventory. Publish or repair its property projection before booking a showing.',
+          });
+        }
+
+        let leadRecord: typeof leads.$inferSelect | null = null;
+        if (input.leadId) {
+          const [persistedLead] = await tx
+            .select()
+            .from(leads)
+            .where(and(eq(leads.id, input.leadId), ...buildAgentLeadCustodyConditions(workspace)))
+            .limit(1)
+            .for('update');
+          if (!persistedLead) {
+            throw new TRPCError({ code: 'NOT_FOUND', message: 'Lead not found or unauthorized' });
+          }
+          if (TERMINAL_FOLLOW_UP_STATUSES.some(status => status === persistedLead.status)) {
+            throw new TRPCError({
+              code: 'BAD_REQUEST',
+              message: 'Cannot book a viewing for a closed lead.',
+            });
+          }
+          leadRecord = persistedLead;
+
+          if (
+            commercialLeadContextCandidateIds([persistedLead]).length > 0 &&
+            (await loadCommercialLeadContext(tx, persistedLead.id))
+          ) {
+            throw new TRPCError({
+              code: 'PRECONDITION_FAILED',
+              message: COMMERCIAL_LEAD_DEDICATED_WORKFLOW_MESSAGE,
+            });
+          }
+
+          if (
+            (persistedLead.propertyId != null &&
+              persistedLead.propertyId !== canonicalPropertyId) ||
+            (persistedLead.listingId != null && persistedLead.listingId !== listingRecord.id)
+          ) {
+            throw new TRPCError({
+              code: 'BAD_REQUEST',
+              message: 'Selected listing does not match the lead inventory',
+            });
+          }
+          const [existing] = await tx
+            .select({ id: showings.id })
+            .from(showings)
+            .where(
+              and(
+                eq(showings.agentId, agentRecord.id),
+                eq(showings.listingId, listingRecord.id),
+                eq(showings.leadId, persistedLead.id),
+                eq(showings.scheduledAt, scheduledAt),
+                eq(showings.status, 'confirmed'),
+              ),
+            )
+            .limit(1)
+            .for('update');
+          if (existing) {
+            throw new TRPCError({
+              code: 'CONFLICT',
+              message: 'This viewing is already on your calendar.',
+            });
+          }
+        }
+
+        const [inserted] = await tx.insert(showings).values({
+          listingId: listingRecord.id,
+          propertyId: canonicalPropertyId,
+          leadId: leadRecord?.id ?? null,
+          agentId: agentRecord.id,
+          createdByUserId: userId,
+          visitorName: input.visitorName,
+          scheduledAt,
+          durationMinutes: input.durationMinutes ?? 30,
+          status: 'confirmed',
+          notes: input.notes || null,
+          feedback: null,
+        });
+        if (!Number.isSafeInteger(inserted.insertId) || inserted.insertId <= 0) {
+          throw new TRPCError({
+            code: 'INTERNAL_SERVER_ERROR',
+            message: 'Could not confirm the viewing.',
+          });
+        }
+
+        if (leadRecord) {
+          const persistedLead = leadRecord;
+          const stageUpdatedAt = nowAsDbTimestamp();
+
+          const [changed] = await tx
+            .update(leads)
+            .set({
+              status: 'viewing_scheduled',
+              updatedAt: stageUpdatedAt,
+              ...leadStatusTimestamps(persistedLead, 'viewing_scheduled', stageUpdatedAt),
+            })
+            .where(
+              and(eq(leads.id, persistedLead.id), ...buildAgentLeadCustodyConditions(workspace)),
+            );
+
+          if (changed.affectedRows !== 1) {
+            throw new TRPCError({
+              code: 'CONFLICT',
+              message: 'This lead has changed. Reopen the conversation.',
+            });
+          }
+
+          await tx.insert(leadActivities).values({
+            leadId: persistedLead.id,
+            userId,
+            type: 'status_change',
+            description: `Showing booked for ${new Date(input.scheduledAt).toLocaleString()}`,
+          });
+        }
+        return { showingId: inserted.insertId, propertyId: canonicalPropertyId };
+      });
+
+      if (input.leadId) {
         await recordAgentOsEvent({
           userId,
           eventType: 'agent_crm_action_logged',
           eventData: {
-            leadId: persistedLead.id,
+            leadId: input.leadId,
             activityType: 'viewing_scheduled',
             showingId,
           },
@@ -2548,7 +2588,7 @@ export const agentRouter = router({
         eventData: {
           showingId,
           listingId: input.listingId,
-          propertyId: resolvedInventory.propertyId,
+          propertyId,
           leadId: input.leadId ?? null,
         },
         req: ctx.req,

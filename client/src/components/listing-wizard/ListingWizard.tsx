@@ -4,6 +4,8 @@
  * Orchestrates the multi-step listing creation process
  */
 
+import { ListingReviewFeedback } from './ListingReviewFeedback';
+import { listingReviewHref } from '@/lib/agentListingActionIds';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   canOpenWizardStep,
@@ -836,7 +838,7 @@ const ListingWizard: React.FC = () => {
         // A completed submission belongs in private pending inventory, rather
         // than whichever page happened to precede the wizard in browser history.
         if (user?.role === 'agent') {
-          setLocation('/agent/listings?tab=pending');
+          setLocation(listingReviewHref('pending', result.id));
           return;
         }
 
@@ -1244,12 +1246,24 @@ const ListingWizard: React.FC = () => {
                 ? 'Device recovery copy could not be saved.'
                 : isAutoSaving
                   ? 'Saving progress on this device...'
-                  : 'Device recovery stays in this browser. Use Save private draft to save to your account.'}
+                  : canSavePrivateDraft
+                    ? 'Device recovery stays in this browser. Use Save private draft to save to your account.'
+                    : 'Changes stay in this browser until you submit the updated listing.'}
             </p>
             {/* Step Indicator */}
             <div className="mb-8">
               <ProgressIndicator steps={progressSteps} onStepClick={navigateEditorStep} />
             </div>
+
+            {canReviewLoadedListing &&
+              currentListingStatus === 'rejected' &&
+              user?.role === 'agent' && (
+                <ListingReviewFeedback
+                  listing={existingListing.property}
+                  onSection={navigateEditorStep}
+                  className="mb-4"
+                />
+              )}
 
             {canReviewLoadedListing && (
               <div className="mb-5 flex flex-col gap-3 rounded-xl border border-blue-100 bg-blue-50/60 p-4 sm:flex-row sm:items-center sm:justify-between">
