@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -167,19 +167,140 @@ describe('HomeTrendingSection', () => {
     expect(screen.getByText('To rent')).toBeInTheDocument();
   });
 
-  it('hands Developments to the released province search instead of a future-launch promise', () => {
+  const unitCard = {
+    kind: 'development',
+    id: '5:u1',
+    title: '2-bed Apartment',
+    image: 'https://cdn.example.com/dev.jpg',
+    href: '/development/sample/unit/u1',
+    price: 1250000,
+    locationLabels: ['Sandton'],
+    propertyType: 'house',
+    unitType: {
+      id: 'u1',
+      label: 'Apartment',
+      developmentId: 5,
+      developmentName: 'Sample Heights',
+      bedrooms: 2,
+      bathrooms: 1,
+      unitSizeM2: 64,
+      priceFrom: 1250000,
+      availableUnits: 3,
+    },
+  };
+
+  it('shows New Developments in the same discovery shell with a development-only query', () => {
+    useQuery.mockReturnValue({
+      data: { cards: [unitCard] },
+      isLoading: false,
+      isError: false,
+      refetch,
+    });
     renderSection({ activeHeroTab: 'developments' });
 
-    expect(screen.getByRole('heading', { level: 2, name: 'New developments' })).toBeInTheDocument();
-    expect(screen.getByText('Browse new developments in Gauteng.')).toBeInTheDocument();
-    const action = screen.getByRole('link', { name: 'View developments' });
-    const url = new URL(action.getAttribute('href') as string, 'https://x.test');
-    expect(url.pathname).toBe('/new-developments');
-    expect(url.searchParams.get('canonicalPlaceId')).toBe(
-      HOME_PROVINCES.find(province => province.name === 'Gauteng')?.placeId,
+    // Same shell as Buy/Rent: eyebrow, province heading, pills, carousel card.
+    expect(screen.getByText('Explore property')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'New homes for sale in Gauteng' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Discover brand-new homes in residential developments.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Gauteng' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('New development')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /2-bed Apartment/ })).toHaveAttribute(
+      'href',
+      '/development/sample/unit/u1',
     );
-    expect(screen.queryByRole('button', { name: 'Gauteng' })).not.toBeInTheDocument();
-    expect(useQuery.mock.calls.every(call => call[1]?.enabled === false)).toBe(true);
+
+    // Development-only, sale, unit-type inventory for the canonical province.
+    expect(useQuery.mock.calls[0][0]).toMatchObject({
+      listingType: 'sale',
+      listingSource: 'development',
+      canonicalPlaceId: HOME_PROVINCES[0].placeId,
+      sortOption: 'trending',
+      requirePhoto: true,
+      developmentResultShape: 'unit_type',
+      pageSize: 10,
+    });
+    expect(useQuery.mock.calls[0][1]).toMatchObject({ enabled: true });
+
+    // View All stays development-only with the province preserved.
+    const viewAll = screen.getByRole('link', { name: 'View all new homes in Gauteng' });
+    const url = new URL(viewAll.getAttribute('href') as string, 'https://x.test');
+    expect(url.pathname).toBe('/property-for-sale');
+    expect(url.searchParams.get('canonicalPlaceId')).toBe(HOME_PROVINCES[0].placeId);
+    expect(url.searchParams.get('listingSource')).toBe('development');
+  });
+
+  it('never renders manual listings in New Developments, even if returned', () => {
+    // Default mock returns an ordinary listing card (no unitType).
+    renderSection({ activeHeroTab: 'developments' });
+
+    expect(screen.queryByText('Sunny family home')).not.toBeInTheDocument();
+    expect(screen.getByText('No new homes for sale in Gauteng yet')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Gauteng' })).toBeInTheDocument();
+    const browse = screen.getByRole('link', { name: 'Browse developments' });
+    const url = new URL(browse.getAttribute('href') as string, 'https://x.test');
+    expect(url.pathname).toBe('/new-developments');
+    expect(url.searchParams.get('canonicalPlaceId')).toBe(HOME_PROVINCES[0].placeId);
+  });
+
+  it('shows an honest unavailable state (not empty, not manual) when the API is legacy', async () => {
+    const badRequest = Object.assign(new Error('Unrecognized key'), {
+      data: { code: 'BAD_REQUEST' },
+    });
+    useQuery.mockImplementation((input: { sortOption?: string }) =>
+      input.sortOption === 'trending'
+        ? { data: undefined, isLoading: false, isError: true, isFetching: false, error: badRequest, refetch }
+        : { data: { cards: [card] }, isLoading: false, isError: false, isFetching: false, refetch },
+    );
+    renderSection({ activeHeroTab: 'developments' });
+
+    expect(await screen.findByText('New homes are temporarily unavailable')).toBeInTheDocument();
+    expect(screen.queryByText('No new homes for sale in Gauteng yet')).not.toBeInTheDocument();
+    expect(screen.queryByText('Sunny family home')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Gauteng' })).toBeInTheDocument();
+    const browse = screen.getByRole('link', { name: 'Browse developments' });
+    expect(browse.getAttribute('href')).toContain('/new-developments');
+    expect(screen.queryByRole('link', { name: 'View all new homes in Gauteng' })).not.toBeInTheDocument();
+  });
+
+  it('renders labelled preview unit types for New Developments without saving', () => {
+    window.history.replaceState({}, '', '/?preview=populated');
+    try {
+      renderSection({ activeHeroTab: 'developments' });
+
+      expect(screen.getByText('Preview data')).toBeInTheDocument();
+      expect(
+        screen.getByRole('heading', { level: 2, name: 'New homes for sale in Gauteng' }),
+      ).toBeInTheDocument();
+      expect(screen.getByText('2-bed Apartment')).toBeInTheDocument();
+      expect(screen.getAllByText('Sample Amberfield Heights · Midrand')).toHaveLength(2);
+      expect(screen.getAllByText('New development')).toHaveLength(4);
+      expect(screen.getByRole('button', { name: 'Gauteng' })).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: /Save 2-bed Apartment/ }));
+      expect(window.localStorage.getItem('pl.savedUnitTypes.v1')).toBeNull();
+    } finally {
+      window.history.replaceState({}, '', '/');
+    }
+  });
+
+  it('renders sparse preview units and the empty preview state for New Developments', () => {
+    window.history.replaceState({}, '', '/?preview=sparse');
+    const sparse = renderSection({ activeHeroTab: 'developments' });
+    expect(screen.getAllByText('New development')).toHaveLength(2);
+    sparse.unmount();
+
+    window.history.replaceState({}, '', '/?preview=empty');
+    try {
+      renderSection({ activeHeroTab: 'developments' });
+      expect(screen.getByText('No new homes for sale in Gauteng yet')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'KwaZulu-Natal' })).toBeInTheDocument();
+    } finally {
+      window.history.replaceState({}, '', '/');
+    }
   });
 
   it.each([

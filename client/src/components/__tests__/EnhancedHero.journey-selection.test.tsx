@@ -398,6 +398,30 @@ describe('EnhancedHero explicit journey selection', () => {
     );
   });
 
+  it('does not carry invisible Buy price filters into a New Developments search', async () => {
+    render(<EnhancedHero />);
+
+    // Choose a Buy price ceiling (visible only on the Buy journey)…
+    fireEvent.click(screen.getByRole('button', { name: 'Buy' }));
+    fireEvent.click(screen.getByRole('button', { name: /Any price/ }));
+    fireEvent.click(screen.getByLabelText('Maximum price'));
+    fireEvent.click(await screen.findByRole('option', { name: 'R2m' }));
+
+    // …then switch to New Developments, whose composer has no price filter.
+    fireEvent.click(screen.getByRole('button', { name: 'New Developments' }));
+    fireEvent.click(screen.getByTestId('select-development-place'));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Search', exact: true })[0]);
+
+    const submittedUrl = new URL(
+      String(setLocation.mock.calls.at(-1)?.[0]),
+      'https://listify.test',
+    );
+    expect(submittedUrl.pathname).toBe('/new-developments');
+    expect(submittedUrl.searchParams.get('canonicalPlaceId')).toBe(johannesburgId);
+    expect(submittedUrl.searchParams.get('minPrice')).toBeNull();
+    expect(submittedUrl.searchParams.get('maxPrice')).toBeNull();
+  });
+
   it('submits a canonical location through the Commercial Leasing journey', () => {
     render(<EnhancedHero activeTab="commercial" />);
 

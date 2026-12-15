@@ -724,14 +724,15 @@ export function EnhancedHero({
   const runSearch = (locations = selectedLocations) => {
     setPriceRangeOpen(false);
     if (journey === 'developments') {
-      if (!developmentPlace?.canonicalPlaceId || priceRangeError) return;
+      // The New Developments composer has no price filter, so Buy's shared
+      // price range must neither restrict nor block this search. Only the
+      // journey's own visible filters (type, status) travel to the directory.
+      if (!developmentPlace?.canonicalPlaceId) return;
       setLocation(
         buildDevelopmentsSearchUrl({
           canonicalPlaceId: developmentPlace.canonicalPlaceId,
           developmentType: filters.developmentType,
           developmentStatus: filters.developmentStatus,
-          minPrice: filters.priceMin,
-          maxPrice: filters.priceMax,
         }),
       );
       return;
@@ -880,7 +881,9 @@ export function EnhancedHero({
   };
   const categories = getHomepageHeroJourneys();
   const submitSearch = () => {
-    if (!canSubmitSearch || priceRangeError) return;
+    // A stale Buy price range (invisible on other journeys) must not block
+    // a New Developments search; runSearch only forwards visible filters.
+    if (!canSubmitSearch || (journey !== 'developments' && priceRangeError)) return;
     runSearch();
   };
 
@@ -1042,7 +1045,7 @@ export function EnhancedHero({
               </div>
               <Button
                 type="submit"
-                disabled={!canSubmitSearch || Boolean(priceRangeError)}
+                disabled={!canSubmitSearch || (journey !== 'developments' && Boolean(priceRangeError))}
                 onFocus={() => setPriceRangeOpen(false)}
                 className="h-14 min-w-[150px] rounded-xl bg-blue-700 px-7 text-base font-semibold text-white shadow-md shadow-blue-700/25 transition-all hover:-translate-y-px hover:bg-blue-800 hover:shadow-lg hover:shadow-blue-700/25 active:translate-y-0 active:shadow-sm disabled:bg-slate-200 disabled:text-slate-500"
               >

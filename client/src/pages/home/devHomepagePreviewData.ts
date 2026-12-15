@@ -154,6 +154,122 @@ export function devPreviewListings(listingType: 'sale' | 'rent', sparse: boolean
   return sparse ? all.slice(0, 2) : all;
 }
 
+/**
+ * Sample development unit types for the New Developments rail preview.
+ * Shaped like live unit-type cards (title, price and unit facts) so the
+ * populated/sparse composition can be reviewed through the same card the
+ * live rail renders. Fictional developments; hrefs stay on the public
+ * developments directory so preview cards never point at fake detail pages.
+ */
+export type DevPreviewDevelopmentUnit = {
+  id: string;
+  title: string;
+  image: string;
+  href: string;
+  price: number;
+  locationLabels: string[];
+  unitType: {
+    id: string;
+    label: string;
+    developmentId: number;
+    developmentName: string;
+    bedrooms: number;
+    bathrooms: number;
+    unitSizeM2: number;
+    priceFrom: number;
+    availableUnits: number;
+    yardSizeM2?: number;
+    parking?: number;
+  };
+};
+
+const PREVIEW_DEVELOPMENT_UNITS: DevPreviewDevelopmentUnit[] = [
+  {
+    id: 'preview-dev-unit-1',
+    title: '2-bed Apartment',
+    image: '/properties/ZcWGSahwTdDK.jpg',
+    href: '/new-developments',
+    price: 1_295_000,
+    locationLabels: ['Midrand'],
+    unitType: {
+      id: 'preview-unit-1',
+      label: 'Apartment',
+      developmentId: -1,
+      developmentName: 'Sample Amberfield Heights',
+      bedrooms: 2,
+      bathrooms: 2,
+      unitSizeM2: 84,
+      priceFrom: 1_295_000,
+      availableUnits: 6,
+      parking: 1,
+    },
+  },
+  {
+    id: 'preview-dev-unit-2',
+    title: '3-bed Cluster home',
+    image: '/properties/35t5znQJ1v9V.jpg',
+    href: '/new-developments',
+    price: 2_150_000,
+    locationLabels: ['Alberton'],
+    unitType: {
+      id: 'preview-unit-2',
+      label: 'Cluster home',
+      developmentId: -2,
+      developmentName: 'Sample Sapphire Residences',
+      bedrooms: 3,
+      bathrooms: 2,
+      unitSizeM2: 148,
+      priceFrom: 2_150_000,
+      availableUnits: 4,
+      yardSizeM2: 220,
+    },
+  },
+  {
+    id: 'preview-dev-unit-3',
+    title: '1-bed Apartment',
+    image: '/properties/property-detail-preview-v1/arrival-exterior.webp',
+    href: '/new-developments',
+    price: 895_000,
+    locationLabels: ['Midrand'],
+    unitType: {
+      id: 'preview-unit-3',
+      label: 'Apartment',
+      developmentId: -1,
+      developmentName: 'Sample Amberfield Heights',
+      bedrooms: 1,
+      bathrooms: 1,
+      unitSizeM2: 52,
+      priceFrom: 895_000,
+      availableUnits: 9,
+      parking: 1,
+    },
+  },
+  {
+    id: 'preview-dev-unit-4',
+    title: '4-bed House',
+    image: '/properties/OSNX9i1Pc92d.jpg',
+    href: '/new-developments',
+    price: 3_400_000,
+    locationLabels: ['Alberton'],
+    unitType: {
+      id: 'preview-unit-4',
+      label: 'House',
+      developmentId: -2,
+      developmentName: 'Sample Sapphire Residences',
+      bedrooms: 4,
+      bathrooms: 3,
+      unitSizeM2: 196,
+      priceFrom: 3_400_000,
+      availableUnits: 2,
+      yardSizeM2: 420,
+    },
+  },
+];
+
+export function devPreviewDevelopmentUnits(sparse: boolean): DevPreviewDevelopmentUnit[] {
+  return sparse ? PREVIEW_DEVELOPMENT_UNITS.slice(0, 2) : PREVIEW_DEVELOPMENT_UNITS;
+}
+
 export type DevPreviewDeveloper = {
   id: string;
   slug: string;
