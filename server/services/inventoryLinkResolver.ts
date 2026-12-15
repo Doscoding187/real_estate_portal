@@ -22,7 +22,7 @@ export type ResolvedInventoryLink = {
 };
 
 export async function resolvePropertyForListing(
-  db: DbLike,
+  db: Pick<NonNullable<DbLike>, 'select'>,
   listing: ListingInventoryRecord,
 ): Promise<ResolvedInventoryLink> {
   const matches = await db
