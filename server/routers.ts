@@ -360,6 +360,10 @@ const appRouterConfig = {
               .optional(),
             page: z.number().int().min(0).max(PUBLIC_SEARCH_MAX_PAGE_INDEX).optional(),
             pageSize: z.number().int().min(1).max(50).optional(),
+            // Opt-in (homepage development rail): attach each unit type's own
+            // structural type so property offerings can be stated from unit
+            // records instead of inferred. Service support already exists.
+            includeUnitSize: z.boolean().optional(),
           })
           .strict()
           .superRefine((input, context) => {

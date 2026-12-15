@@ -33,6 +33,14 @@ describe('developments search validation contract', () => {
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
   });
 
+  it('accepts the opt-in unit-size flag on the developments search boundary', () => {
+    // Additive optional field: the homepage rail requests unit structural
+    // types through the service's existing includeUnitSize support.
+    expect(procedureSource('searchDevelopments')).toContain(
+      'includeUnitSize: z.boolean().optional()',
+    );
+  });
+
   it('keeps shared public-search validation on the property inventory journey', () => {
     expect(procedureSource('searchPublicInventory')).toContain(
       'const issue = validatePublicSearchInput(input);',

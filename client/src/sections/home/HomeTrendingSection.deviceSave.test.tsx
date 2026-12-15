@@ -15,6 +15,9 @@ vi.mock('@/lib/trpc', () => ({
     useUtils: () => ({ properties: { getFavorites: { invalidate: vi.fn() } } }),
     properties: {
       searchPublicInventory: { useQuery },
+      searchDevelopments: {
+        useQuery: () => ({ data: { items: [] }, isLoading: false, isError: false, refetch }),
+      },
       getFavorites: { useQuery: () => ({ data: [] }) },
       setFavorite: { useMutation: () => ({ isPending: false, mutate: setFavorite }) },
     },

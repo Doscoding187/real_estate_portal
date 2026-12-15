@@ -2,7 +2,6 @@
 // docs/product/homepage/trending-properties.md — update that file with any change here.
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { Building2 } from 'lucide-react';
 import { useAuth } from '@/_core/hooks/useAuth';
 import { SavePropertyPrompt } from '@/components/SavePropertyPrompt';
 import { SimpleHomeListingCard } from '@/components/SimpleHomeListingCard';
@@ -14,13 +13,13 @@ import {
   CarouselPrevious,
 } from '@/components/ui/carousel';
 import { Button } from '@/components/ui/button';
-import { SectionEmptyState } from '@/components/ui/SectionEmptyState';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ProvincePills } from '@/components/home/ProvincePills';
 import { homeProvincePlaceId } from '@/lib/homeProvinceOptions';
 import { buildDevelopmentsSearchUrl } from '@/lib/heroJourneySearch';
 import { buildTransactionalGeographyHref } from '@/lib/geographySearchHandoff';
 import { useSavedUnitTypes } from '@/lib/savedUnitTypes';
+import { useSavedDevelopments } from '@/lib/savedDevelopments';
 import { trpc } from '@/lib/trpc';
 import type { HeroTab } from '@/types/hero';
 import { PROPERTY_FACT_ICONS } from '@/components/icons/propertyFactIcons';
@@ -31,10 +30,22 @@ import {
   type TrendingRailCard,
 } from './useTrendingRailQuery';
 import {
+  developmentBedroomItem,
+  developmentClassificationBadge,
+  developmentClassificationBadgeForLabel,
+  developmentFactRows,
+  developmentPriceLabel,
+  offeringItemsForKeys,
+  useDevelopmentRailQuery,
+} from './useDevelopmentRailQuery';
+import {
   PreviewDataBadge,
   useDevHomepagePreviewState,
 } from '@/pages/home/devHomepagePreview';
-import { devPreviewListings } from '@/pages/home/devHomepagePreviewData';
+import {
+  devPreviewDevelopments,
+  devPreviewListings,
+} from '@/pages/home/devHomepagePreviewData';
 
 const positiveNumber = (value: unknown): number | null => {
   const number = typeof value === 'number' ? value : Number(value);
@@ -102,7 +113,7 @@ const TAB_COPY: Record<HeroTab, { titleBase: string; subtitleBase: string }> = {
   },
   developments: {
     titleBase: 'New developments',
-    subtitleBase: 'Browse the types of home available in new developments.',
+    subtitleBase: 'Explore residential developments and discover your next home.',
   },
   shared_living: {
     titleBase: 'Shared living opportunities',
@@ -123,7 +134,7 @@ const TAB_COPY: Record<HeroTab, { titleBase: string; subtitleBase: string }> = {
 const MOBILE_FRIENDLY_SUBTITLES: Record<HeroTab, string> = {
   buy: 'Discover standout homes for sale across South Africa.',
   rent: 'Browse published rental homes and apartments across South Africa.',
-  developments: 'Browse the types of home available in new developments.',
+  developments: 'Explore residential developments and discover your next home.',
   shared_living: 'Find student accommodation and shared living in prime urban hubs.',
   plot_land: 'View land opportunities suited to building or long-term investment.',
   commercial: 'Commercial leasing with verified occupancy costs and commercial terms.',
@@ -153,6 +164,7 @@ export function HomeTrendingSection({
   const [failedImages, setFailedImages] = useState<Set<string>>(() => new Set());
   const [saveTrigger, setSaveTrigger] = useState<HTMLElement | null>(null);
   const savedUnitTypes = useSavedUnitTypes();
+  const savedDevelopments = useSavedDevelopments();
   const previewState = useDevHomepagePreviewState();
   const utils = trpc.useUtils();
   const { data: favorites = [] } = trpc.properties.getFavorites.useQuery(undefined, {
@@ -172,49 +184,38 @@ export function HomeTrendingSection({
   );
 
   const isListingTab = activeHeroTab === 'buy' || activeHeroTab === 'rent';
+  // New Developments shows one card per residential development project in
+  // the same discovery shell as Buy/Rent (founder clarification, Phase 1
+  // correction): same eyebrow, province pills, carousel and states — only
+  // the inventory entity changes (whole developments, never unit types).
+  const isDevelopmentsTab = activeHeroTab === 'developments';
+  const isRailTab = isListingTab || isDevelopmentsTab;
   const heroContent = {
-    title: isListingTab
+    title: isRailTab
       ? `${TAB_COPY[activeHeroTab].titleBase} in ${selectedProvince}`
       : TAB_COPY[activeHeroTab].titleBase,
     subtitle: MOBILE_FRIENDLY_SUBTITLES[activeHeroTab] || TAB_COPY[activeHeroTab].subtitleBase,
   };
 
-  // Only Buy and Rent run a query. Every other journey is a handoff or an empty state.
-  const {
-    cards: railCards,
-    isError,
-    isFetching,
-    isLoading,
-    refetch,
-  } = useTrendingRailQuery({
+  // Buy/Rent run the blended rail query; New Developments runs the
+  // project-level developments query. Handoff journeys run no query.
+  const provincePlaceId = homeProvincePlaceId(selectedProvince);
+  const trendingQuery = useTrendingRailQuery({
     listingType: activeHeroTab === 'rent' ? 'rent' : 'sale',
-    canonicalPlaceId: homeProvincePlaceId(selectedProvince),
+    canonicalPlaceId: provincePlaceId,
     enabled: isListingTab,
   });
+  const developmentQuery = useDevelopmentRailQuery({
+    canonicalPlaceId: provincePlaceId,
+    enabled: isDevelopmentsTab,
+  });
+  const railCards = trendingQuery.cards;
+  const isError = isDevelopmentsTab ? developmentQuery.isError : trendingQuery.isError;
+  const isFetching = isDevelopmentsTab ? developmentQuery.isFetching : trendingQuery.isFetching;
+  const isLoading = isDevelopmentsTab ? developmentQuery.isLoading : trendingQuery.isLoading;
+  const refetch = isDevelopmentsTab ? developmentQuery.refetch : trendingQuery.refetch;
 
   const handoff = HANDOFF[activeHeroTab];
-  if (activeHeroTab === 'developments') {
-    // The New Developments journey is released: hand the selected province to
-    // the live development search instead of promising a future launch.
-    return (
-      <section className="home-section">
-        <div className="home-section-header">
-          <h2 className={HEADING_CLASS}>{heroContent.title}</h2>
-          <p className={SUBTITLE_CLASS}>{heroContent.subtitle}</p>
-        </div>
-        <SectionEmptyState
-          icon={Building2}
-          message={`Browse new developments in ${selectedProvince}.`}
-          action={{
-            label: 'View developments',
-            href: buildDevelopmentsSearchUrl({
-              canonicalPlaceId: homeProvincePlaceId(selectedProvince),
-            }),
-          }}
-        />
-      </section>
-    );
-  }
 
   if (handoff) {
     return (
@@ -240,6 +241,9 @@ export function HomeTrendingSection({
       activeHeroTab === 'rent' ? 'rent' : 'sale',
       previewState === 'sparse',
     );
+    // New Developments preview shows labelled sample developments through the
+    // same project-card rendering as live data; saving stays disabled in preview.
+    const mockProjects = devPreviewDevelopments(previewState === 'sparse');
     return (
       <section className="home-section">
         <div className="home-section-header">
@@ -256,28 +260,63 @@ export function HomeTrendingSection({
         <div className="group/rail relative w-full" data-testid="home-property-carousel">
           <Carousel opts={{ align: 'start', loop: false }} className="w-full" aria-label="Explore property carousel (preview data)">
             <CarouselContent className="-ml-3.5 justify-start pb-2">
-              {mockListings.map(item => (
-                <CarouselItem key={item.id} className="basis-[77%] pl-3.5 sm:basis-[64%] md:basis-1/2 lg:basis-1/4">
-                  <SimpleHomeListingCard
-                    id={item.id}
-                    title={item.title}
-                    city={item.city}
-                    suburb={item.suburb}
-                    image={item.image}
-                    href={activeHeroTab === 'rent' ? '/property-to-rent' : '/property-for-sale'}
-                    price={item.price}
-                    bedrooms={item.bedrooms}
-                    bathrooms={item.bathrooms}
-                    area={item.area}
-                    yardSize={item.yardSize}
-                    parkingCount={item.parkingCount}
-                    propertyType={item.propertyType}
-                    listingType={activeHeroTab === 'rent' ? 'rent' : 'sale'}
-                    badgeLabel={activeHeroTab === 'rent' ? 'To rent' : 'For sale'}
-                    onFavoriteClick={() => toast.info('Preview data — saving is disabled in preview.')}
-                  />
-                </CarouselItem>
-              ))}
+              {isDevelopmentsTab
+                ? mockProjects.map(item => {
+                    const badge = developmentClassificationBadgeForLabel(item.classification);
+                    const bedroom = developmentBedroomItem({
+                      unitTypes: [],
+                      bedroomRange: item.bedroomRange,
+                    });
+                    return (
+                      <CarouselItem key={item.id} className="basis-[77%] pl-3.5 sm:basis-[64%] md:basis-1/2 lg:basis-1/4">
+                        <SimpleHomeListingCard
+                          id={item.id}
+                          title={item.name}
+                          city=""
+                          locationLabel={item.locationLabels.join(', ')}
+                          image={item.image}
+                          href={item.href}
+                          price={item.priceFrom}
+                          priceRangeLabel={developmentPriceLabel(item)}
+                          titleFirst
+                          factRows={[
+                            offeringItemsForKeys(item.offerings ?? []),
+                            bedroom ? [bedroom] : [],
+                          ]}
+                          listingType="sale"
+                          badgeLabel={badge?.label ?? 'New development'}
+                          badgeIcon={badge?.icon}
+                          favoriteLabel={{
+                            save: `Save ${item.name}`,
+                            remove: `Remove ${item.name} from saved`,
+                          }}
+                          onFavoriteClick={() => toast.info('Preview data — saving is disabled in preview.')}
+                        />
+                      </CarouselItem>
+                    );
+                  })
+                : mockListings.map(item => (
+                    <CarouselItem key={item.id} className="basis-[77%] pl-3.5 sm:basis-[64%] md:basis-1/2 lg:basis-1/4">
+                      <SimpleHomeListingCard
+                        id={item.id}
+                        title={item.title}
+                        city={item.city}
+                        suburb={item.suburb}
+                        image={item.image}
+                        href={activeHeroTab === 'rent' ? '/property-to-rent' : '/property-for-sale'}
+                        price={item.price}
+                        bedrooms={item.bedrooms}
+                        bathrooms={item.bathrooms}
+                        area={item.area}
+                        yardSize={item.yardSize}
+                        parkingCount={item.parkingCount}
+                        propertyType={item.propertyType}
+                        listingType={activeHeroTab === 'rent' ? 'rent' : 'sale'}
+                        badgeLabel={activeHeroTab === 'rent' ? 'To rent' : 'For sale'}
+                        onFavoriteClick={() => toast.info('Preview data — saving is disabled in preview.')}
+                      />
+                    </CarouselItem>
+                  ))}
             </CarouselContent>
           </Carousel>
         </div>
@@ -291,15 +330,27 @@ export function HomeTrendingSection({
     previewState === 'empty'
       ? []
       : railCards.filter(item => !failedImages.has(item.image as string)).slice(0, RAIL_LIMIT);
+  const projectItems =
+    previewState === 'empty'
+      ? []
+      : developmentQuery.projects.filter(item => !failedImages.has(item.images[0] ?? ''));
   const listingType = activeHeroTab === 'rent' ? 'rent' : 'sale';
-  const provincePlaceId = homeProvincePlaceId(selectedProvince);
-  const viewAllHref = provincePlaceId
-    ? buildTransactionalGeographyHref({
-        journey: listingType === 'rent' ? 'rent' : 'buy',
-        scope: { kind: 'province', canonicalPlaceId: provincePlaceId },
-        resultState: { sort: 'relevance', page: 0 },
-      })
-    : undefined;
+  // Development directory scoped to residential developments for sale — the
+  // New Developments "View all" and secondary actions. Province preserved.
+  const developmentsDirectoryHref = buildDevelopmentsSearchUrl({
+    canonicalPlaceId: provincePlaceId,
+    developmentType: 'residential',
+    transactionType: 'for_sale',
+  });
+  const viewAllHref = isDevelopmentsTab
+    ? developmentsDirectoryHref
+    : provincePlaceId
+      ? buildTransactionalGeographyHref({
+          journey: listingType === 'rent' ? 'rent' : 'buy',
+          scope: { kind: 'province', canonicalPlaceId: provincePlaceId },
+          resultState: { sort: 'relevance', page: 0 },
+        })
+      : undefined;
   const handleFavorite = (propertyId: number) => {
     if (!isAuthenticated) {
       setSaveTrigger(document.activeElement instanceof HTMLElement ? document.activeElement : null);
@@ -368,21 +419,82 @@ export function HomeTrendingSection({
               {isFetching ? 'Trying again…' : 'Try again'}
             </Button>
             <Button asChild className="min-h-11">
-              <a href={activeHeroTab === 'rent' ? '/property-to-rent' : '/property-for-sale'}>
-                Open property search
+              <a href={isDevelopmentsTab ? developmentsDirectoryHref : activeHeroTab === 'rent' ? '/property-to-rent' : '/property-for-sale'}>
+                {isDevelopmentsTab ? 'Browse developments' : 'Open property search'}
               </a>
             </Button>
           </div>
         </div>
-      ) : trendingItems.length > 0 ? (
+      ) : (isDevelopmentsTab ? projectItems.length > 0 : trendingItems.length > 0) ? (
         <div className="group/rail relative w-full" data-testid="home-property-carousel">
           <Carousel
-            opts={{ align: 'start', loop: trendingItems.length > 4 }}
+            opts={{
+              align: 'start',
+              loop: (isDevelopmentsTab ? projectItems.length : trendingItems.length) > 4,
+            }}
             className="w-full"
             aria-label="Explore property carousel"
           >
             <CarouselContent className="-ml-3.5 justify-start pb-2">
-              {trendingItems.map(item => (
+              {isDevelopmentsTab
+                ? projectItems.map(item => {
+                    const badge = developmentClassificationBadge(item);
+                    return (
+                      <CarouselItem
+                        key={item.id}
+                        className="basis-[77%] pl-3.5 sm:basis-[64%] md:basis-1/2 lg:basis-1/4"
+                      >
+                        <div className="relative h-full">
+                          <SimpleHomeListingCard
+                            id={String(item.id)}
+                            title={item.name}
+                            city=""
+                            locationLabel={item.locationLabels.join(', ')}
+                            image={item.images[0] ?? ''}
+                            href={item.canonicalRoute}
+                            price={item.priceFrom}
+                            priceRangeLabel={developmentPriceLabel(item)}
+                            titleFirst
+                            factRows={developmentFactRows(item)}
+                            listingType="sale"
+                            badgeLabel={badge?.label ?? 'New development'}
+                            badgeIcon={badge?.icon}
+                          isSaved={savedDevelopments.isSaved(String(item.id))}
+                          favoriteLabel={{
+                            save: `Save ${item.name}`,
+                            remove: `Remove ${item.name} from saved`,
+                          }}
+                          onFavoriteClick={() => {
+                            const { saved: nowSaved, persisted } = savedDevelopments.toggle({
+                              developmentId: String(item.id),
+                              href: item.canonicalRoute,
+                              title: item.name,
+                              location: item.locationLabels.join(', '),
+                              image: item.images[0] ?? '',
+                            });
+                            if (!persisted) {
+                              toast.error(
+                                'Could not save this on your device. Your browser blocked storage.',
+                              );
+                              return;
+                            }
+                            toast.success(
+                              nowSaved
+                                ? 'Development saved on this device.'
+                                : 'Development removed from saved.',
+                            );
+                          }}
+                          onImageUnavailable={() =>
+                            setFailedImages(
+                              previous => new Set(previous).add(item.images[0] ?? ''),
+                            )
+                          }
+                          />
+                        </div>
+                      </CarouselItem>
+                    );
+                  })
+                : trendingItems.map(item => (
                 <CarouselItem
                   key={item.id}
                   className="basis-[77%] pl-3.5 sm:basis-[64%] md:basis-1/2 lg:basis-1/4"
@@ -471,16 +583,20 @@ export function HomeTrendingSection({
       ) : (
         <div className="rounded-xl border border-dashed border-slate-200 bg-white px-5 py-6 text-center">
           <h3 className="text-sm font-bold text-slate-900">
-            No published matches in {selectedProvince} yet
+            {isDevelopmentsTab
+              ? `No new developments in ${selectedProvince} yet`
+              : `No published matches in ${selectedProvince} yet`}
           </h3>
           <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">
-            Try another province or start a broader search while more listings are being added.
+            {isDevelopmentsTab
+              ? 'No residential developments are published here yet. Try another province, or browse released developments while more are launching.'
+              : 'Try another province or start a broader search while more listings are being added.'}
           </p>
           <a
-            href={activeHeroTab === 'rent' ? '/property-to-rent' : '/property-for-sale'}
+            href={isDevelopmentsTab ? developmentsDirectoryHref : activeHeroTab === 'rent' ? '/property-to-rent' : '/property-for-sale'}
             className="mt-4 inline-flex min-h-[44px] items-center justify-center rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-blue-700"
           >
-            Browse available property
+            {isDevelopmentsTab ? 'Browse developments' : 'Browse available property'}
           </a>
         </div>
       )}
@@ -489,7 +605,9 @@ export function HomeTrendingSection({
           href={viewAllHref}
           className="mt-3 inline-flex min-h-[44px] items-center gap-1 text-sm font-bold text-blue-700 hover:text-blue-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
         >
-          {`View all homes ${listingType === 'rent' ? 'to rent' : 'for sale'} in ${selectedProvince}`}
+          {isDevelopmentsTab
+            ? `View all developments in ${selectedProvince}`
+            : `View all homes ${listingType === 'rent' ? 'to rent' : 'for sale'} in ${selectedProvince}`}
         </a>
       ) : null}
       <SavePropertyPrompt

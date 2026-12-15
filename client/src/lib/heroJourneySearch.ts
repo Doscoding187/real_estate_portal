@@ -62,6 +62,8 @@ export interface DevelopmentsSearchInput {
   canonicalPlaceId?: string;
   developmentType?: string;
   developmentStatus?: string;
+  /** Result refinement on the developments route ('for_sale' | 'for_rent'). */
+  transactionType?: string;
   minPrice?: string | number;
   maxPrice?: string | number;
 }
@@ -362,6 +364,7 @@ export function buildDevelopmentsSearchUrl({
   canonicalPlaceId,
   developmentType,
   developmentStatus,
+  transactionType,
   minPrice,
   maxPrice,
 }: DevelopmentsSearchInput): string {
@@ -386,6 +389,13 @@ export function buildDevelopmentsSearchUrl({
     .toLowerCase();
   if (['launching-soon', 'selling', 'sold-out'].includes(normalizedStatus)) {
     filters.developmentStatus = normalizedStatus;
+  }
+
+  const normalizedTransaction = String(transactionType || '')
+    .trim()
+    .toLowerCase();
+  if (['for_sale', 'for_rent'].includes(normalizedTransaction)) {
+    filters.transactionType = normalizedTransaction;
   }
 
   const normalizedMinPrice = parseNonNegativeNumber(minPrice);

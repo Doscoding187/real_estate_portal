@@ -40,6 +40,23 @@ export interface SimpleHomeListingCardProps {
   secondaryBadgeLabel?: string;
   /** When given, replaces the facts worked out from the property fields. */
   detailItems?: SimpleHomeListingCardDetail[];
+  /**
+   * Project-card hierarchy (New Developments rail): the title is the primary
+   * heading and the price sits below it at a smaller size. Default (Buy/Rent
+   * listings and unit types) keeps the established price-first hierarchy.
+   */
+  titleFirst?: boolean;
+  /** Pre-formatted price line for titleFirst cards, e.g. a development price range. */
+  priceRangeLabel?: string;
+  /** Optional icon inside the image badge (development classification). */
+  badgeIcon?: LucideIcon;
+  /**
+   * Fixed two-row facts area for titleFirst cards: [property offerings,
+   * bedroom range]. Rows render at reserved height even when empty so all
+   * cards in a carousel share identical dimensions. Row 1 shows at most two
+   * named items plus a "+N more" indicator.
+   */
+  factRows?: SimpleHomeListingCardDetail[][];
   isSaved?: boolean;
   favoritePending?: boolean;
   onFavoriteClick?: () => void;
@@ -70,6 +87,10 @@ export function SimpleHomeListingCard({
   badgeLabel = 'For sale',
   secondaryBadgeLabel,
   detailItems,
+  titleFirst = false,
+  priceRangeLabel,
+  badgeIcon,
+  factRows,
   isSaved = false,
   favoritePending = false,
   onFavoriteClick,
@@ -97,6 +118,7 @@ export function SimpleHomeListingCard({
   const specItems = detailItems
     ? detailItems.map(item => ({ key: item.key, icon: item.icon, shortValue: item.label }))
     : getCompactPropertyFacts(normalizedProperty, 4);
+  const BadgeIcon = badgeIcon;
 
   return (
     <div className="group relative h-full w-full overflow-hidden rounded-xl border border-slate-200 bg-white transition-all duration-300 hover:shadow-lg">
@@ -131,7 +153,12 @@ export function SimpleHomeListingCard({
             ))}
 
           <div className="absolute left-2.5 top-2.5 z-20 flex max-w-[calc(100%-1.25rem)] flex-wrap gap-1">
-            <span className="rounded-full bg-white/95 px-2.5 py-1 text-[9px] font-semibold text-slate-700 shadow-sm">
+            <span
+              className={`inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 font-semibold text-slate-700 shadow-sm ${
+                titleFirst ? 'text-[10px]' : 'text-[9px]'
+              }`}
+            >
+              {BadgeIcon ? <BadgeIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> : null}
               {badgeLabel}
             </span>
             {secondaryBadgeLabel ? (
@@ -143,22 +170,84 @@ export function SimpleHomeListingCard({
         </div>
 
         <div className="p-4">
-          <div className="mb-2 text-lg font-bold text-[#1e1b4b] sm:text-xl">
-            {pricePrefix && price !== null && price > 0 ? `${pricePrefix} ` : ''}
-            {withRentalPeriod(priceLabel, listingType)}
-          </div>
+          {titleFirst ? (
+            <>
+              <h3 className="mb-1 truncate whitespace-nowrap text-sm font-bold leading-tight text-slate-900 transition-colors group-hover:text-[#2774AE]">
+                {title}
+              </h3>
+              <div className="mb-2 truncate text-[13px] font-medium text-slate-700">
+                {priceRangeLabel ??
+                  `${pricePrefix && price !== null && price > 0 ? `${pricePrefix} ` : ''}${withRentalPeriod(priceLabel, listingType)}`}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="mb-2 text-lg font-bold text-[#1e1b4b] sm:text-xl">
+                {pricePrefix && price !== null && price > 0 ? `${pricePrefix} ` : ''}
+                {withRentalPeriod(priceLabel, listingType)}
+              </div>
 
-          <h3 className="mb-1 truncate whitespace-nowrap text-sm font-semibold leading-tight text-slate-900 transition-colors group-hover:text-[#2774AE]">
-            {title}
-          </h3>
+              <h3 className="mb-1 truncate whitespace-nowrap text-sm font-semibold leading-tight text-slate-900 transition-colors group-hover:text-[#2774AE]">
+                {title}
+              </h3>
+            </>
+          )}
 
           <div className="mb-3 flex items-center gap-1 text-xs text-slate-500">
             <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" />
             <span className="truncate">{locationLabel}</span>
           </div>
 
-          {specItems.length > 0 ? (
-            <div className="grid grid-flow-col auto-cols-max items-center justify-between gap-1.5 border-t border-slate-100 pt-2.5 text-[11px] text-slate-700">
+          {titleFirst && factRows ? (
+            // Fixed two-row development facts area (offerings, bedroom range):
+            // reserved height even when a row is empty, so every project card
+            // in the carousel keeps identical dimensions.
+            <div
+              className="h-[46px] border-t border-slate-100 pt-2.5 text-[11px] text-slate-700"
+              data-testid="development-fact-rows"
+            >
+              {factRows.slice(0, 2).map((row, rowIndex) =>
+                row.length > 0 ? (
+                  <div
+                    key={rowIndex}
+                    className={`flex h-4 items-center gap-1.5 overflow-hidden whitespace-nowrap ${
+                      rowIndex === 1 ? 'mt-1' : ''
+                    }`}
+                  >
+                    {row.slice(0, 2).map((item, itemIndex) => {
+                      const Icon = item.icon;
+                      return (
+                        <span key={item.key} className="inline-flex items-center gap-1">
+                          <Icon className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
+                          <span className="font-medium">{item.label}</span>
+                          {itemIndex === 0 && row.length > 1 ? (
+                            <span aria-hidden="true" className="ml-1 text-slate-300">
+                              ·
+                            </span>
+                          ) : null}
+                        </span>
+                      );
+                    })}
+                    {row.length > 2 ? (
+                      <span className="font-medium text-slate-500">+{row.length - 2} more</span>
+                    ) : null}
+                  </div>
+                ) : (
+                  <div key={rowIndex} aria-hidden="true" className={`h-4 ${rowIndex === 1 ? 'mt-1' : ''}`} />
+                ),
+              )}
+            </div>
+          ) : specItems.length > 0 ? (
+            <div
+              className={
+                titleFirst
+                  ? // Project facts (bedroom range + estate highlights) can be wordier
+                    // than listing facts; wrap instead of clipping at the card edge.
+                    // Buy/Rent cards keep the established single-row grid above.
+                    'flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-100 pt-2.5 text-[11px] text-slate-700'
+                  : 'grid grid-flow-col auto-cols-max items-center justify-between gap-1.5 border-t border-slate-100 pt-2.5 text-[11px] text-slate-700'
+              }
+            >
               {specItems.map(item => {
                 const Icon = item.icon;
                 return (

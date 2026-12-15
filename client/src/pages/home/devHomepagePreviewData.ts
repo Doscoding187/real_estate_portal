@@ -154,6 +154,94 @@ export function devPreviewListings(listingType: 'sale' | 'rent', sparse: boolean
   return sparse ? all.slice(0, 2) : all;
 }
 
+/**
+ * Sample developments for the New Developments rail preview: whole projects
+ * (one card per development) demonstrating the final card design —
+ * apartment-only, freestanding-house, apartments+houses, three-or-more
+ * property types (with a long name), and missing optional information.
+ * Imagery matches each stated configuration; hrefs stay on the public
+ * developments directory so preview cards never point at fake detail pages.
+ */
+export type DevPreviewDevelopment = {
+  id: string;
+  name: string;
+  image: string;
+  href: string;
+  locationLabels: string[];
+  priceFrom: number;
+  priceTo: number;
+  bedroomRange: { min: number | null; max: number | null };
+  /** Offering keys (see DEVELOPMENT_OFFERING_ICONS); empty = unstated. */
+  offerings: string[];
+  /** Stated classification label (badge); absent = generic badge. */
+  classification?: string;
+};
+
+const PREVIEW_DEVELOPMENTS: DevPreviewDevelopment[] = [
+  {
+    id: 'preview-development-1',
+    name: 'Sample Amberfield Heights',
+    image: '/properties/ZcWGSahwTdDK.jpg',
+    href: '/new-developments',
+    locationLabels: ['Midrand'],
+    priceFrom: 895_000,
+    priceTo: 1_295_000,
+    bedroomRange: { min: 1, max: 3 },
+    offerings: ['apartments'],
+    classification: 'Lifestyle estate',
+  },
+  {
+    id: 'preview-development-2',
+    name: 'Sample Sapphire Residences',
+    image: '/properties/property-detail-preview-v1/hero-exterior.webp',
+    href: '/new-developments',
+    locationLabels: ['Alberton'],
+    priceFrom: 2_150_000,
+    priceTo: 3_400_000,
+    bedroomRange: { min: 3, max: 4 },
+    offerings: ['houses'],
+    classification: 'Security estate',
+  },
+  {
+    id: 'preview-development-3',
+    name: 'Sample Northview Estate',
+    image: '/properties/property-detail-preview-v1/arrival-exterior.webp',
+    href: '/new-developments',
+    locationLabels: ['North Riding'],
+    priceFrom: 1_895_000,
+    priceTo: 3_400_000,
+    bedroomRange: { min: 2, max: 5 },
+    offerings: ['apartments', 'houses'],
+  },
+  {
+    id: 'preview-development-4',
+    name: 'Sample Cedar Junction Riverside Village',
+    image: '/properties/40O7UI0lbxUn.jpg',
+    href: '/new-developments',
+    locationLabels: ['Johannesburg'],
+    priceFrom: 1_100_000,
+    priceTo: 2_400_000,
+    bedroomRange: { min: 1, max: 5 },
+    offerings: ['apartments', 'houses', 'townhouses'],
+    classification: 'Residential complex',
+  },
+  {
+    id: 'preview-development-5',
+    name: 'Sample Kloof View',
+    image: '/properties/cb6IeI4pBCAG.jpg',
+    href: '/new-developments',
+    locationLabels: ['Pretoria'],
+    priceFrom: 1_600_000,
+    priceTo: 1_600_000,
+    bedroomRange: { min: null, max: null },
+    offerings: [],
+  },
+];
+
+export function devPreviewDevelopments(sparse: boolean): DevPreviewDevelopment[] {
+  return sparse ? PREVIEW_DEVELOPMENTS.slice(0, 2) : PREVIEW_DEVELOPMENTS;
+}
+
 export type DevPreviewDeveloper = {
   id: string;
   slug: string;

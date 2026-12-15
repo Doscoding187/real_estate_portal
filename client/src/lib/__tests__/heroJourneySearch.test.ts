@@ -167,6 +167,25 @@ describe('development and navbar Place handoffs', () => {
     );
   });
 
+  it('preserves residential sale scope (type + transaction) in the developments URL', () => {
+    const url = buildDevelopmentsSearchUrl({
+      canonicalPlaceId: PLACE_ID,
+      developmentType: 'residential',
+      transactionType: 'for_sale',
+    });
+    const parsed = new URL(url, 'https://listify.test');
+
+    expect(parsed.pathname).toBe('/new-developments');
+    expect(parsed.searchParams.get('canonicalPlaceId')).toBe(PLACE_ID);
+    expect(parsed.searchParams.get('developmentType')).toBe('residential');
+    expect(parsed.searchParams.get('transactionType')).toBe('for_sale');
+    // Round-trips through the canonical intent parser as a developments search.
+    const intent = resolveSearchIntent(parsed.pathname, {}, parsed.searchParams);
+    expect(intent.transactionType).toBe('developments');
+    expect(intent.filters.developmentType).toBe('residential');
+    expect(intent.filters.transactionType).toBe('for_sale');
+  });
+
   it('extracts supported refinements without carrying geographic display text', () => {
     expect(
       extractActiveSearchRefinementFilters(
