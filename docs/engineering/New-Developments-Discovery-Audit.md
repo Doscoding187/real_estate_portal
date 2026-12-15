@@ -1,6 +1,6 @@
 # New Developments Customer Journey — Phase 0: Homepage Discovery Audit (living report)
 
-_Last updated: 2026-12-15 · Status: **PHASE 1 IMPLEMENTED in worktree (see Phase 1 section below); PR candidate pending founder preview approval before merge. Not merged, not deployed; production API remains unavailable (D-007).**_
+_Last updated: 2026-12-15 · Status: **PHASE 1 + FOUNDER VISUAL-REVIEW CORRECTION implemented on PR #829 (see correction section below); awaiting founder approval of revised visuals before merge. Not merged, not deployed; production API remains unavailable (D-007).**_
 
 This file is the living record for the New Developments Customer Journey
 workstream (Phase 0 audit + Phase 1 implementation). It is synchronized to
@@ -629,3 +629,55 @@ deferred; Shared Living/Commercial/Plots & Land untouched.
 
 Founder preview inspection + approval, then merge decision. Do not merge
 or deploy without explicit founder authorization.
+
+---
+
+# Phase 1 correction — founder visual review (2026-12-15)
+
+_Status: **implemented on PR #829 branch; awaiting founder approval of revised visuals. Not merged/deployed.**_
+
+Founder clarification: consistency = visual framework, not identical card
+content. Buy/Rent = individual properties (unit types mixed in, unchanged).
+New Developments = **entire residential developments, one card per
+development**, from the project-level authority
+(`properties.searchDevelopments`: residential, `for_sale`, newest first,
+10-card limit). Commercial/land/mixed-use remain excluded server-side; no
+backend/migration changes; Newly Launched module unchanged; hero
+price-filter fix preserved.
+
+Changes:
+
+- `useDevelopmentRailQuery.ts` (new): project query + `developmentPriceLabel`
+  (true range only when bounds differ; single price otherwise) +
+  `developmentFactItems` (authoritative bedroom range + developer-stated
+  highlights verbatim, deduped/capped; no invented configuration — structural
+  type is not exposed by the public developments router, so unstated facts
+  are omitted).
+- `HomeTrendingSection.tsx`: heading "New developments in {province}",
+  subtitle "Explore residential developments and discover your next home.",
+  footer "View all developments in {province}" → directory
+  (`developmentType=residential&transactionType=for_sale`, province
+  preserved; builder gained the optional `transactionType` refinement).
+  Project cards link to `canonicalRoute`; heart reuses the existing
+  device-local whole-development save (`pl.savedDevelopments.v1`, directory
+  behaviour) — no unit-type identity, no new persistence.
+  `useTrendingRailQuery` restored byte-identical to `origin/main` (Buy/Rent
+  literally untouched; Phase 1 unit-mode code removed).
+- `SimpleHomeListingCard.tsx`: additive `titleFirst` + `priceRangeLabel`
+  (name primary heading, smaller price line below; facts row wraps for
+  project cards only). Defaults render Buy/Rent/unit cards exactly as before.
+- Preview: labelled sample **developments** (populated/sparse/empty) with
+  configuration-matched imagery (no office imagery for houses); saving
+  disabled in preview.
+
+Evidence: focused suites 78 passed (section incl. project shell/query/
+ViewAll scope/save-identity/empty/error/preview ×3, device-save, trending
+hook, development hook incl. price/facts helpers, card hierarchy, hero incl.
+price non-carryover, heroJourneySearch intent round-trip, Home journey).
+Screenshots: `docs/engineering/assets/new-developments-correction/`
+(desktop + mobile populated preview, desktop live error state, Buy
+populated unchanged). Full CI on the correction commit recorded on PR #829.
+
+Limitations unchanged: live inventory unverified locally (no backend/DB
+Authority; D-007); rental/mixed-use/account-saving/caps/monetisation deferred.
+Next: founder approval of revised visuals, then merge decision.

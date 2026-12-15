@@ -40,6 +40,14 @@ export interface SimpleHomeListingCardProps {
   secondaryBadgeLabel?: string;
   /** When given, replaces the facts worked out from the property fields. */
   detailItems?: SimpleHomeListingCardDetail[];
+  /**
+   * Project-card hierarchy (New Developments rail): the title is the primary
+   * heading and the price sits below it at a smaller size. Default (Buy/Rent
+   * listings and unit types) keeps the established price-first hierarchy.
+   */
+  titleFirst?: boolean;
+  /** Pre-formatted price line for titleFirst cards, e.g. a development price range. */
+  priceRangeLabel?: string;
   isSaved?: boolean;
   favoritePending?: boolean;
   onFavoriteClick?: () => void;
@@ -70,6 +78,8 @@ export function SimpleHomeListingCard({
   badgeLabel = 'For sale',
   secondaryBadgeLabel,
   detailItems,
+  titleFirst = false,
+  priceRangeLabel,
   isSaved = false,
   favoritePending = false,
   onFavoriteClick,
@@ -143,14 +153,28 @@ export function SimpleHomeListingCard({
         </div>
 
         <div className="p-4">
-          <div className="mb-2 text-lg font-bold text-[#1e1b4b] sm:text-xl">
-            {pricePrefix && price !== null && price > 0 ? `${pricePrefix} ` : ''}
-            {withRentalPeriod(priceLabel, listingType)}
-          </div>
+          {titleFirst ? (
+            <>
+              <h3 className="mb-1 truncate whitespace-nowrap text-base font-bold leading-tight text-slate-900 transition-colors group-hover:text-[#2774AE]">
+                {title}
+              </h3>
+              <div className="mb-2 text-sm font-semibold text-slate-700">
+                {priceRangeLabel ??
+                  `${pricePrefix && price !== null && price > 0 ? `${pricePrefix} ` : ''}${withRentalPeriod(priceLabel, listingType)}`}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="mb-2 text-lg font-bold text-[#1e1b4b] sm:text-xl">
+                {pricePrefix && price !== null && price > 0 ? `${pricePrefix} ` : ''}
+                {withRentalPeriod(priceLabel, listingType)}
+              </div>
 
-          <h3 className="mb-1 truncate whitespace-nowrap text-sm font-semibold leading-tight text-slate-900 transition-colors group-hover:text-[#2774AE]">
-            {title}
-          </h3>
+              <h3 className="mb-1 truncate whitespace-nowrap text-sm font-semibold leading-tight text-slate-900 transition-colors group-hover:text-[#2774AE]">
+                {title}
+              </h3>
+            </>
+          )}
 
           <div className="mb-3 flex items-center gap-1 text-xs text-slate-500">
             <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" />
@@ -158,7 +182,16 @@ export function SimpleHomeListingCard({
           </div>
 
           {specItems.length > 0 ? (
-            <div className="grid grid-flow-col auto-cols-max items-center justify-between gap-1.5 border-t border-slate-100 pt-2.5 text-[11px] text-slate-700">
+            <div
+              className={
+                titleFirst
+                  ? // Project facts (bedroom range + estate highlights) can be wordier
+                    // than listing facts; wrap instead of clipping at the card edge.
+                    // Buy/Rent cards keep the established single-row grid above.
+                    'flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-100 pt-2.5 text-[11px] text-slate-700'
+                  : 'grid grid-flow-col auto-cols-max items-center justify-between gap-1.5 border-t border-slate-100 pt-2.5 text-[11px] text-slate-700'
+              }
+            >
               {specItems.map(item => {
                 const Icon = item.icon;
                 return (
