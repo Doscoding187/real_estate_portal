@@ -494,3 +494,62 @@ labelled dev-preview fixtures; canonical typing remains
 component-tested.
 
 No push/PR without founder approval.
+
+---
+
+## Iteration 7 — compact final landing (2026-12-14, local checkpoint)
+
+Founder reference: "Property Listify Agent Discovery Homepage (1).png" +
+final implementation specification (10-section architecture). Hero and
+three-state interaction behaviour preserved; presentation rebuilt compact.
+
+- **Compact horizontal agent cards** replace the tall portrait cards on
+  the landing/preview: 84px portrait left with verified check badge,
+  name/role/area/specialisation right, View profile + Contact actions,
+  ~140px tall, four across. Preview agents Thandi/Pieter now use the
+  repo's existing fictional sample headshots; remaining preview agents
+  keep synthetic illustrations/monogram fallback (labelled preview only).
+- **Discovery tabs reduced to supported classifications**: "Discover
+  agents" + "Verified agents" only. Experience-band tabs removed;
+  "Local specialists"/"New on Property Listify" deliberately not exposed
+  (no governed signal for either — declared areas ≠ demonstrated local
+  expertise; join dates remain restricted). The 1–3-year exposure slot
+  inside the mixed set is retained as an internal fairness mechanism,
+  unlabelled.
+- **Specialisation** is now a five-column photographic grid (up to 10
+  live facets, ~104px images) using distinct existing category/listing
+  photography; only facets actually declared by eligible agents render.
+- **Geography** is five compact horizontal tiles with city-guide imagery
+  where a published guide exists (21 guided metros), honest icon panel
+  otherwise. Matching semantics unchanged.
+- **Why choose Property Listify agents** trust strip (four compact items,
+  accurate verification wording).
+- **Featured neighbourhood guides**: five cards from the existing
+  published `CITY_GUIDES` authority (real guide routes/images), prioritising
+  the selected area's guide when one exists, else the curated popular
+  order; "Explore all neighbourhood guides" → `/south-africa`.
+- **Neighbourhood Insights + Agent Stories**: no attributable editorial
+  authority (author + canonical-place association) exists in the current
+  codebase — only the generic `/insights/:slug` landing route — so both
+  sections render **only in dev preview** (`!isLive`) from clearly labelled
+  fictional fixtures (horizontally scrollable cards, area-filterable
+  insights prioritised by the selected area), and are hidden in live.
+  Dependency recorded: an approved editorial authority with author
+  attribution + canonical place association; then publish-once/reuse
+  across discovery, microsite, guide and Insights surfaces.
+- **How agent discovery works**: three steps + assistance row linking to
+  the existing support email (no invented consultation service).
+- Section rhythm tightened (22–24px headings, 13–14px descriptions,
+  28–36px section spacing per iteration 6→final pass).
+
+Verification: Agents 24/24 (incl. verified-only tabs, live guides present,
+editorial sections absent live / present in preview), lib tests green,
+full regression set previously run for the shared state (117 across
+touched suites at Iteration 6; microsite/dialog suites unchanged since),
+`lint:check` 0 errors, `type-check` ✓, production `build` ✓. Browser:
+desktop + mobile final landing inspected personally (compact cards,
+5-column tiles, guides, insights/stories preview, how-it-works, CTA),
+0px overflow; backend `:5000` still down post-reboot (stale local DB PID
+preserved), so live-data captures remain preview-fixture based.
+
+No push/PR without founder approval.

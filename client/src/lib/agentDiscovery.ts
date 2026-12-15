@@ -107,9 +107,10 @@ export function isEarlyExperience(agent: AgentDiscoveryLike): boolean {
 
 export function matchesLandingTab(agent: AgentDiscoveryLike, tab: LandingTab): boolean {
   if (tab === 'all') return true;
-  if (tab === 'early') return isEarlyExperience(agent);
-  if (tab === 'experienced')
-    return typeof agent.yearsExperience === 'number' && agent.yearsExperience >= 10;
+  // Only genuinely supported classifications are exposed as collections:
+  // verified (independent credential check) and the unfiltered mixed set.
+  // Experience bands, join-date recency and derived local expertise are
+  // deliberately not presented as discovery categories.
   return (
     (agent as AgentDiscoveryLike & { isVerified?: number | boolean }).isVerified === true ||
     Number((agent as AgentDiscoveryLike & { isVerified?: number | boolean }).isVerified) === 1

@@ -129,6 +129,7 @@ const rentalsAgent = {
   firstName: 'Sam',
   lastName: 'Renter',
   focus: 'rentals',
+  isVerified: 0,
   specialization: 'Luxury Rentals',
   languages: 'English, isiZulu',
   yearsExperience: 2,
@@ -352,14 +353,18 @@ describe('Agents discovery landing and focused results', () => {
     expect(screen.getAllByTestId('agent-card')).toHaveLength(2);
   });
 
-  it('filters the mixed landing set by declared-experience tabs', () => {
+  it('filters the mixed landing set by the verified-agents tab only', () => {
     render(<Agents />);
 
-    fireEvent.click(screen.getByRole('button', { name: "1–3 years' experience" }));
+    // Experience-band tabs are not exposed: only supported classifications.
+    expect(screen.queryByRole('button', { name: /years' experience/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Experienced agents/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Verified agents' }));
 
     expect(screen.getAllByTestId('agent-card')).toHaveLength(1);
-    expect(screen.getByText('Sam Renter')).toBeInTheDocument();
-    expect(screen.queryByText('Jane Agent')).toBeNull();
+    expect(screen.getByText('Jane Agent')).toBeInTheDocument();
+    expect(screen.queryByText('Sam Renter')).toBeNull();
   });
 
   it('restores a focused search from the URL query state', () => {
@@ -472,6 +477,20 @@ describe('Agents discovery landing and focused results', () => {
     expect(screen.getAllByTestId('agent-card')).toHaveLength(1);
   });
 
+  it('shows live neighbourhood guides and hides preview-only editorial sections live', () => {
+    render(<Agents />);
+
+    expect(
+      screen.getByRole('heading', { name: 'Featured neighbourhood guides' }),
+    ).toBeInTheDocument();
+    expect(document.querySelector('a[href="/gauteng/johannesburg"]')).not.toBeNull();
+    expect(screen.queryByRole('heading', { name: 'What local agents are saying' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Agent stories' })).toBeNull();
+    expect(
+      screen.getByRole('heading', { name: 'How agent discovery works' }),
+    ).toBeInTheDocument();
+  });
+
   it('renders labelled sample profiles only in the dev populated preview', () => {
     urlSearch.value = 'preview=populated';
 
@@ -480,6 +499,11 @@ describe('Agents discovery landing and focused results', () => {
     expect(screen.getByText(/Development preview — sample agent profiles/)).toBeInTheDocument();
     expect(screen.getAllByTestId('agent-card')).toHaveLength(4);
     expect(screen.queryByText('Sam Renter')).toBeNull();
+    // Editorial sections exist only as labelled preview fixtures.
+    expect(
+      screen.getByRole('heading', { name: 'What local agents are saying' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Agent stories' })).toBeInTheDocument();
   });
 });
 

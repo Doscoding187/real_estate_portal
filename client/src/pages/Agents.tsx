@@ -5,6 +5,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   Building2,
+  Check,
   Home,
   MapPin,
   MessageCircle,
@@ -50,6 +51,7 @@ import {
   type ResultsSort,
 } from '@/lib/agentDiscovery';
 import { isCanonicalPlaceId } from '@shared/placeAuthority';
+import { CITY_GUIDES, POPULAR_CITY_SLUGS, cityGuideImage } from '@/lib/cityGuides';
 
 const ROLE_LABELS: Record<string, string> = {
   agent: 'Property Practitioner',
@@ -65,8 +67,6 @@ const SERVICE_INTENTS: Array<{ value: AgentServiceIntent; label: string }> = [
 
 const LANDING_TABS: Array<{ value: LandingTab; label: string }> = [
   { value: 'all', label: 'Discover agents' },
-  { value: 'early', label: "1–3 years' experience" },
-  { value: 'experienced', label: 'Experienced agents' },
   { value: 'verified', label: 'Verified agents' },
 ];
 
@@ -133,8 +133,8 @@ function previewAgents(): DirectoryAgent[] {
       displayName: null,
       slug: 'preview-thandi-mokoena',
       bio: 'I help families find homes that suit their lifestyles and assist homeowners with navigating the selling process.',
-      profileImage: null,
-      previewPortrait: 0,
+      profileImage: '/properties/preview-professionals/agent-thandi-sample.jpg',
+      previewPortrait: null,
       role: 'agent',
       focus: 'sales',
       specialization: 'Residential Sales, First-Time Buyers',
@@ -187,8 +187,8 @@ function previewAgents(): DirectoryAgent[] {
       displayName: null,
       slug: 'preview-pieter-van-der-merwe',
       bio: 'Upmarket homes and security estates. Quiet, careful negotiation for buyers and sellers who value discretion.',
-      profileImage: null,
-      previewPortrait: 2,
+      profileImage: '/properties/preview-professionals/agent-pieter-sample.jpg',
+      previewPortrait: null,
       role: 'agent',
       focus: 'sales',
       specialization: 'Luxury, Security Estates',
@@ -464,6 +464,10 @@ function AgentActions({
 
 type CardContext = { placeLabel?: string | null; specialization?: string | null };
 
+function shortAreaLabel(label: string): string {
+  return label.split(',')[0]?.trim() || label;
+}
+
 function PortraitCard({
   agent,
   leadIntent,
@@ -478,43 +482,51 @@ function PortraitCard({
   const areas = Array.isArray(agent.areasServed) ? agent.areasServed : [];
   const roleLabel =
     (agent.role && (ROLE_LABELS[agent.role] || agent.role.replace(/_/g, ' '))) || '';
+  const contactHref = agentContactHref(agent.slug, leadIntent, context);
+  const buttonBase =
+    'inline-flex min-h-[36px] flex-1 items-center justify-center gap-1.5 rounded-lg px-3 text-[13px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#005CA8] focus-visible:outline-offset-2';
   return (
     <article
       data-testid="agent-card"
-      className="flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-lg"
+      className="flex h-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-md"
     >
-      <div className="relative aspect-[4/3] w-full shrink-0 bg-slate-100">
+      <div className="relative w-[84px] shrink-0 self-stretch overflow-hidden bg-slate-100">
         <AgentPortrait agent={agent} name={name} />
-        <FocusPill agent={agent} />
-      </div>
-      <div className="flex flex-1 flex-col p-4">
-        <h3 className="text-[17px] font-bold leading-snug text-slate-900">{name}</h3>
-        {roleLabel && <p className="mt-0.5 truncate text-sm text-slate-600">{roleLabel}</p>}
         {isVerifiedAgent(agent) && (
-          <p className="mt-1.5 flex items-center gap-1 text-[13px] font-semibold text-green-700">
-            <ShieldCheck className="h-4 w-4" aria-hidden="true" /> Verified credentials
-          </p>
+          <span className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-green-600 text-white shadow-sm">
+            <Check className="h-3 w-3" aria-hidden="true" />
+            <span className="sr-only">Verified credentials</span>
+          </span>
         )}
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col p-3">
+        <h3 className="truncate text-[15px] font-bold leading-snug text-slate-900">{name}</h3>
+        {roleLabel && <p className="truncate text-xs leading-5 text-slate-500">{roleLabel}</p>}
         {areas[0] && (
-          <p className="mt-1.5 flex items-start gap-1.5 text-sm text-slate-600">
-            <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#2774AE]" aria-hidden="true" />
-            <span className="line-clamp-1">{areas[0].label}</span>
+          <p className="mt-0.5 flex items-center gap-1 truncate text-xs text-slate-600">
+            <MapPin className="h-3 w-3 shrink-0 text-[#005CA8]" aria-hidden="true" />
+            <span className="truncate">{shortAreaLabel(areas[0].label)}</span>
           </p>
         )}
-        {specializations.length > 0 && (
-          <div className="mt-2.5 flex flex-wrap gap-1.5">
-            {specializations.slice(0, 2).map(spec => (
-              <Badge key={spec} variant="secondary" className="text-xs">
-                {spec}
-              </Badge>
-            ))}
-          </div>
+        {specializations[0] && (
+          <p className="mt-0.5 truncate text-xs font-medium text-[#005CA8]">{specializations[0]}</p>
         )}
-        {agent.bio && (
-          <p className="mt-2.5 line-clamp-2 text-sm leading-6 text-slate-600">{agent.bio}</p>
-        )}
-        <div className="mt-auto pt-4">
-          <AgentActions agent={agent} leadIntent={leadIntent} context={context} layout="landing" />
+        <div className="mt-auto flex gap-1.5 pt-2.5">
+          <Link
+            href={`/agents/${agent.slug}`}
+            data-testid="agent-profile-link"
+            className={`${buttonBase} border border-slate-300 bg-white text-slate-800 hover:border-[#005CA8] hover:text-[#005CA8]`}
+          >
+            View profile
+          </Link>
+          <a
+            href={contactHref}
+            data-testid="agent-contact-link"
+            className={`${buttonBase} bg-[#005CA8] text-white hover:bg-[#004780]`}
+          >
+            <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+            Contact
+          </a>
         </div>
       </div>
     </article>
@@ -600,16 +612,20 @@ function ResultCard({
  */
 function specImageForLabel(label: string): string {
   const text = label.toLowerCase();
-  if (/development|new home|off-plan/.test(text)) return '/images/categories/townhouses-720.webp';
+  if (/development|new home|off-plan/.test(text)) return '/properties/40O7UI0lbxUn.jpg';
   if (/commercial|office|industrial/.test(text)) return '/images/categories/offices-480.webp';
   if (/retail|shop/.test(text)) return '/images/categories/shops-480.webp';
   if (/land|plot|farm/.test(text)) return '/images/categories/plots-and-land-480.webp';
-  if (/student|rental/.test(text)) return '/images/categories/apartments-320.webp';
-  if (/townhouse/.test(text)) return '/images/categories/townhouses-480.webp';
+  if (/student/.test(text)) return '/properties/35t5znQJ1v9V.jpg';
+  if (/rental/.test(text)) return '/images/categories/apartments-320.webp';
+  if (/shared living/.test(text)) return '/images/categories/cluster-homes-320.webp';
+  if (/security estate/.test(text)) return '/images/categories/townhouses-480.webp';
+  if (/townhouse/.test(text)) return '/images/categories/townhouses-320.webp';
   if (/apartment|sectional|flat/.test(text)) return '/images/categories/apartments-320.webp';
   if (/cluster/.test(text)) return '/images/categories/cluster-homes-320.webp';
   if (/first-time|affordable/.test(text)) return '/images/categories/cluster-homes-320.webp';
-  return '/images/categories/houses-480.webp';
+  if (/luxury|premium|upmarket/.test(text)) return '/images/categories/houses-480.webp';
+  return '/images/categories/houses-320.webp';
 }
 
 const CITY_GUIDE_SLUGS = new Set([
@@ -645,6 +661,83 @@ function cityGuideImageForLabel(shortLabel: string): string | null {
   return CITY_GUIDE_SLUGS.has(slug) ? `/images/city-guides-v1/${slug}-480.webp` : null;
 }
 
+const PREVIEW_INSIGHTS = [
+  {
+    eyebrow: 'Centurion · Buying',
+    area: 'Centurion',
+    title: 'What first-time buyers should know about Amberfield',
+    excerpt:
+      'Consider your commuting needs, monthly levies and the long-term costs of estate living.',
+    authorName: 'Thandi Mokoena',
+    authorSpec: 'Residential property',
+    agentSlug: 'preview-thandi-mokoena',
+    image: '/images/city-guides-v1/centurion-480.webp',
+  },
+  {
+    eyebrow: 'Bryanston · Property market',
+    area: 'Bryanston',
+    title: 'What to consider when buying a sectional-title home',
+    excerpt:
+      'Understanding body corporate management, maintenance plans and monthly ownership costs.',
+    authorName: 'Naledi Dlamini',
+    authorSpec: 'Sectional-title property',
+    agentSlug: 'preview-naledi-dlamini',
+    image: '/images/city-guides-v1/johannesburg-480.webp',
+  },
+  {
+    eyebrow: 'Pretoria East · Developments',
+    area: 'Pretoria',
+    title: 'Buying off-plan: what questions should you ask?',
+    excerpt:
+      'A closer look at completion dates, specifications and what is included in your purchase.',
+    authorName: 'Johan Botha',
+    authorSpec: 'New developments',
+    agentSlug: 'preview-johan-botha',
+    image: '/images/city-guides-v1/pretoria-480.webp',
+  },
+  {
+    eyebrow: 'Centurion · Rentals',
+    area: 'Centurion',
+    title: 'Understanding the true cost of renting an apartment',
+    excerpt: 'What tenants should consider beyond the advertised monthly rental amount.',
+    authorName: 'Aisha Patel',
+    authorSpec: 'Rental property',
+    agentSlug: 'preview-aisha-patel',
+    image: '/images/city-guides-v1/centurion-480.webp',
+  },
+] as const;
+
+const previewStories = [
+  {
+    authorName: 'Johan Botha',
+    area: 'Centurion',
+    title: 'Helping first-time buyers in Centurion',
+    excerpt: 'How I guide buyers through their first home purchase with confidence.',
+    agentSlug: 'preview-johan-botha',
+  },
+  {
+    authorName: 'Aisha Patel',
+    area: 'Bryanston',
+    title: 'From rental specialist to trusted local guide',
+    excerpt: 'Why rentals are more than leases — they’re about people and places.',
+    agentSlug: 'preview-aisha-patel',
+  },
+  {
+    authorName: 'Pieter van der Merwe',
+    area: 'Pretoria',
+    title: 'Why local knowledge matters in Pretoria',
+    excerpt: 'Market insights, growth areas and helping clients make informed moves.',
+    agentSlug: 'preview-pieter-van-der-merwe',
+  },
+  {
+    authorName: 'Naledi Dlamini',
+    area: 'Sandton',
+    title: 'A people-first approach to property',
+    excerpt: 'Building long-term relationships and getting the right results.',
+    agentSlug: 'preview-naledi-dlamini',
+  },
+] as const;
+
 export default function Agents() {
   const rawSearch = useSearch();
   const [, navigate] = useLocation();
@@ -675,6 +768,7 @@ export default function Agents() {
   );
   const [landingTab, setLandingTab] = useState<LandingTab>('all');
   const [showNameSearch, setShowNameSearch] = useState(false);
+  const [insightAreaFilter, setInsightAreaFilter] = useState('All areas');
 
   // Consumer discovery carries the searched area into this directory. The
   // server resolves exact coverage through Place Authority and commercial
@@ -1008,6 +1102,49 @@ export default function Agents() {
         .join(' · '),
     [effectivePlace, journeyIntent, serviceIntent, selectedSpecialization, selectedLanguage],
   );
+
+  const featuredGuides = useMemo(() => {
+    const selectedSlug = effectivePlace
+      ? effectivePlace.label
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '')
+      : null;
+    const prioritised = selectedSlug
+      ? CITY_GUIDES.filter(guide => guide.slug === selectedSlug)
+      : [];
+    const popular = POPULAR_CITY_SLUGS.flatMap(
+      slug => CITY_GUIDES.find(guide => guide.slug === slug) ?? [],
+    );
+    const seen = new Set<string>();
+    return [...prioritised, ...popular]
+      .filter(guide => {
+        if (seen.has(guide.slug)) return false;
+        seen.add(guide.slug);
+        return true;
+      })
+      .slice(0, 5);
+  }, [effectivePlace]);
+
+  const insightAreas = useMemo(
+    () => Array.from(new Set(PREVIEW_INSIGHTS.map(insight => insight.area))),
+    [],
+  );
+  const visibleInsights = useMemo(() => {
+    const filtered =
+      insightAreaFilter === 'All areas'
+        ? PREVIEW_INSIGHTS
+        : PREVIEW_INSIGHTS.filter(insight => insight.area === insightAreaFilter);
+    if (!effectivePlace) return filtered;
+    const label = effectivePlace.label.toLowerCase();
+    return [...filtered].sort((a, b) =>
+      a.area.toLowerCase().includes(label) || label.includes(a.area.toLowerCase())
+        ? -1
+        : b.area.toLowerCase().includes(label) || label.includes(b.area.toLowerCase())
+          ? 1
+          : 0,
+    );
+  }, [insightAreaFilter, effectivePlace]);
 
   const servingSection = isLive && effectivePlaceId && (
     <section aria-labelledby="agents-serving-area" className="mb-10">
@@ -1793,8 +1930,8 @@ export default function Agents() {
                   <p className="mt-1 text-slate-600">
                     Explore the property markets and customer needs that matter to you.
                   </p>
-                  <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                    {facets.slice(0, 6).map(facet => (
+                  <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
+                    {facets.slice(0, 10).map(facet => (
                       <button
                         key={facet.label}
                         type="button"
@@ -1805,7 +1942,7 @@ export default function Agents() {
                         }}
                         className="group overflow-hidden rounded-2xl border border-slate-200 bg-white text-left shadow-sm transition hover:border-[#0F4C75] hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
                       >
-                        <span className="block h-36 overflow-hidden bg-slate-100">
+                        <span className="block h-[104px] overflow-hidden bg-slate-100">
                           <img
                             src={specImageForLabel(facet.label)}
                             alt=""
@@ -1842,80 +1979,354 @@ export default function Agents() {
                   <p className="mt-1 text-slate-600">
                     Explore professionals serving your city or neighbourhood.
                   </p>
-                  <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                    {areaFacets.slice(0, 4).map(facet => (
-                      <button
-                        key={facet.canonicalPlaceId}
-                        type="button"
-                        onClick={() => selectAreaFacet(facet.canonicalPlaceId, facet.label)}
-                        aria-label={`Find agents in ${facet.fullLabel}`}
-                        className="group overflow-hidden rounded-2xl border border-slate-200 bg-white text-left shadow-sm transition hover:border-[#0F4C75] hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
-                      >
-                        {cityGuideImageForLabel(facet.label) ? (
-                          <span className="block h-24 overflow-hidden bg-slate-100">
-                            <img
-                              src={cityGuideImageForLabel(facet.label) as string}
-                              alt=""
-                              loading="lazy"
-                              className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
+                  <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
+                    {areaFacets.slice(0, 5).map(facet => {
+                      const guideImage = cityGuideImageForLabel(facet.label);
+                      return (
+                        <button
+                          key={facet.canonicalPlaceId}
+                          type="button"
+                          onClick={() => selectAreaFacet(facet.canonicalPlaceId, facet.label)}
+                          aria-label={`Find agents in ${facet.fullLabel}`}
+                          className="group flex min-h-[72px] items-stretch overflow-hidden rounded-xl border border-slate-200 bg-white text-left shadow-sm transition hover:border-[#005CA8] hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#005CA8]"
+                        >
+                          {guideImage ? (
+                            <span className="block w-20 shrink-0 overflow-hidden bg-slate-100 sm:w-24">
+                              <img
+                                src={guideImage}
+                                alt=""
+                                loading="lazy"
+                                className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
+                              />
+                            </span>
+                          ) : (
+                            <span className="flex w-20 shrink-0 items-center justify-center bg-[#EAF3FA] sm:w-24">
+                              <MapPin className="h-6 w-6 text-[#005CA8]" aria-hidden="true" />
+                            </span>
+                          )}
+                          <span className="flex min-w-0 flex-1 items-center justify-between gap-1 p-3">
+                            <span className="min-w-0">
+                              <span className="block truncate text-sm font-bold leading-snug text-slate-900">
+                                {facet.label}
+                              </span>
+                              <span className="mt-0.5 block text-xs text-slate-500">
+                                {facet.count} {facet.count === 1 ? 'agent' : 'agents'}
+                              </span>
+                            </span>
+                            <ArrowUpRight
+                              className="h-4 w-4 shrink-0 text-slate-400 transition group-hover:text-[#005CA8]"
+                              aria-hidden="true"
                             />
                           </span>
-                        ) : (
-                          <span className="flex h-24 items-center justify-center bg-[#EAF3FA]">
-                            <MapPin className="h-7 w-7 text-[#005CA8]" aria-hidden="true" />
-                          </span>
-                        )}
-                        <span className="flex items-center justify-between gap-2 p-4">
-                          <span>
-                            <span className="block text-[15px] font-bold leading-snug text-slate-900">
-                              {facet.label}
-                            </span>
-                            <span className="mt-0.5 block text-xs text-slate-500">
-                              {facet.count} {facet.count === 1 ? 'agent' : 'agents'}
-                            </span>
-                          </span>
-                          <ArrowUpRight
-                            className="h-4 w-4 shrink-0 text-slate-400 transition group-hover:text-[#0F4C75]"
-                            aria-hidden="true"
-                          />
-                        </span>
-                      </button>
-                    ))}
+                        </button>
+                      );
+                    })}
                   </div>
                 </section>
               )}
 
-              {/* Trust guidance */}
-              <section aria-labelledby="agents-trust" className="mb-14">
-                <h2 id="agents-trust" className="sr-only">
-                  Choosing the right agent
+              {/* Why choose Property Listify agents */}
+              <section aria-labelledby="agents-trust" className="mb-10">
+                <h2 id="agents-trust" className="text-[22px] font-bold text-slate-900 md:text-2xl">
+                  Why choose Property Listify agents
                 </h2>
-                <div className="grid rounded-2xl border border-slate-200 bg-white md:grid-cols-3 md:divide-x md:divide-slate-200">
+                <p className="mt-1 text-sm text-slate-600">
+                  Trusted local professionals — look for verified profiles and clear credentials.
+                </p>
+                <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   {[
                     {
                       Icon: MapPin,
                       title: 'Find a local fit',
-                      text: 'Start with declared service areas, rather than the location of an agency office.',
+                      text: 'Work with professionals who know your area and its market.',
                     },
                     {
                       Icon: ShieldCheck,
-                      title: 'Know who you contact',
-                      text: 'Professional status and credential verification are distinct from experience or popularity.',
+                      title: 'Verified and credible',
+                      text: 'Professionals with declared credentials and verified contact details.',
                     },
                     {
                       Icon: Users,
                       title: 'More ways to connect',
                       text: 'Discover professionals by their expertise, including agents without active listings.',
                     },
+                    {
+                      Icon: Tag,
+                      title: 'Specialists for every journey',
+                      text: 'From first homes to investments, find the right expertise for your goals.',
+                    },
                   ].map(({ Icon, title, text }) => (
-                    <div key={title} className="p-5">
-                      <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-[#0F4C75]">
-                        <Icon className="h-5 w-5" aria-hidden="true" />
+                    <div
+                      key={title}
+                      className="flex gap-3 rounded-xl border border-slate-200 bg-white p-4"
+                    >
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-[#005CA8]">
+                        <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
                       </span>
-                      <h3 className="mt-3 text-[15px] font-bold text-slate-900">{title}</h3>
-                      <p className="mt-1 text-sm leading-6 text-slate-600">{text}</p>
+                      <span>
+                        <h3 className="text-sm font-bold text-slate-900">{title}</h3>
+                        <p className="mt-1 text-[13px] leading-5 text-slate-600">{text}</p>
+                      </span>
                     </div>
                   ))}
+                </div>
+              </section>
+
+              {/* Featured neighbourhood guides */}
+              <section aria-labelledby="agents-guides" className="mb-10">
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                  <div>
+                    <h2
+                      id="agents-guides"
+                      className="text-[22px] font-bold text-slate-900 md:text-2xl"
+                    >
+                      Featured neighbourhood guides
+                    </h2>
+                    <p className="mt-1 text-sm text-slate-600">
+                      Get to know key areas, with insights, market highlights and local property
+                      expertise.
+                    </p>
+                  </div>
+                  <a
+                    href="/south-africa"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-[#005CA8] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#005CA8]"
+                  >
+                    Explore all neighbourhood guides
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </a>
+                </div>
+                <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
+                  {featuredGuides.map(guide => (
+                    <Link
+                      key={guide.slug}
+                      href={guide.href}
+                      className="group relative block h-28 overflow-hidden rounded-xl shadow-sm transition hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#005CA8]"
+                    >
+                      <img
+                        src={cityGuideImage(guide.slug).src}
+                        srcSet={cityGuideImage(guide.slug).srcSet}
+                        sizes="(max-width: 768px) 50vw, 20vw"
+                        alt=""
+                        loading="lazy"
+                        className="absolute inset-0 h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
+                      />
+                      <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 to-transparent p-3 pt-8">
+                        <span className="block text-sm font-bold text-white">{guide.name}</span>
+                        <span className="block text-[11px] text-white/80">{guide.province}</span>
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              </section>
+
+              {!isLive && (
+                <>
+                  {/* Neighbourhood insights — dev preview only until an
+                      attributable editorial authority exists */}
+                  <section aria-labelledby="agents-insights" className="mb-10">
+                    <div className="flex flex-wrap items-end justify-between gap-3">
+                      <div>
+                        <h2
+                          id="agents-insights"
+                          className="text-[22px] font-bold text-slate-900 md:text-2xl"
+                        >
+                          What local agents are saying
+                        </h2>
+                        <p className="mt-1 text-sm text-slate-600">
+                          Get to know neighbourhoods through the people who work there.
+                        </p>
+                      </div>
+                      <div
+                        className="flex flex-wrap gap-1.5"
+                        role="group"
+                        aria-label="Insight areas"
+                      >
+                        {['All areas', ...insightAreas].map(area => {
+                          const selected = insightAreaFilter === area;
+                          return (
+                            <button
+                              key={area}
+                              type="button"
+                              aria-pressed={selected}
+                              onClick={() => setInsightAreaFilter(area)}
+                              className={`inline-flex min-h-[36px] items-center rounded-full border px-3 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#005CA8] ${
+                                selected
+                                  ? 'border-[#005CA8] bg-[#005CA8] text-white'
+                                  : 'border-slate-300 bg-white text-slate-700 hover:border-[#005CA8] hover:text-[#005CA8]'
+                              }`}
+                            >
+                              {area}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <div className="mt-5 flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2">
+                      {visibleInsights.map(insight => {
+                        const author = previewAgents().find(a => a.slug === insight.agentSlug);
+                        return (
+                          <article
+                            key={insight.title}
+                            className="flex w-[272px] shrink-0 snap-start flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm sm:w-[300px]"
+                          >
+                            <span className="block h-28 overflow-hidden bg-slate-100">
+                              <img
+                                src={insight.image}
+                                alt=""
+                                loading="lazy"
+                                className="h-full w-full object-cover"
+                              />
+                            </span>
+                            <span className="flex flex-1 flex-col p-3.5">
+                              <span className="text-[11px] font-bold uppercase tracking-wide text-[#005CA8]">
+                                {insight.eyebrow}
+                              </span>
+                              <span className="mt-1.5 line-clamp-2 text-[15px] font-bold leading-snug text-slate-900">
+                                {insight.title}
+                              </span>
+                              <span className="mt-1 line-clamp-2 text-[13px] leading-5 text-slate-600">
+                                {insight.excerpt}
+                              </span>
+                              <span className="mt-3 flex items-center gap-2 border-t border-slate-100 pt-3">
+                                {author && (
+                                  <span className="h-8 w-8 shrink-0 overflow-hidden rounded-full bg-slate-100">
+                                    <AgentPortrait agent={author} name={agentDisplayName(author)} />
+                                  </span>
+                                )}
+                                <span className="min-w-0">
+                                  <span className="block truncate text-[13px] font-semibold text-slate-900">
+                                    {insight.authorName}
+                                  </span>
+                                  <span className="block truncate text-xs text-slate-500">
+                                    {insight.authorSpec}
+                                  </span>
+                                </span>
+                              </span>
+                              <Link
+                                href={`/agents/${insight.agentSlug}`}
+                                className="mt-2.5 inline-flex min-h-[36px] items-center gap-1 text-[13px] font-semibold text-[#005CA8] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#005CA8]"
+                              >
+                                Read local insight{' '}
+                                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                              </Link>
+                            </span>
+                          </article>
+                        );
+                      })}
+                    </div>
+                    <p className="text-xs text-slate-400">
+                      Illustrative editorial content and fictional contributors. These are not
+                      actual published agent statements.
+                    </p>
+                  </section>
+
+                  {/* Agent stories — dev preview only */}
+                  <section aria-labelledby="agents-stories" className="mb-10">
+                    <h2
+                      id="agents-stories"
+                      className="text-[22px] font-bold text-slate-900 md:text-2xl"
+                    >
+                      Agent stories
+                    </h2>
+                    <p className="mt-1 text-sm text-slate-600">
+                      Meet professionals behind the profiles and learn how they help clients
+                      navigate their property journey.
+                    </p>
+                    <div className="mt-5 flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2">
+                      {previewStories.map(story => {
+                        const author = previewAgents().find(a => a.slug === story.agentSlug);
+                        return (
+                          <Link
+                            key={story.title}
+                            href={`/agents/${story.agentSlug}`}
+                            className="flex w-[272px] shrink-0 snap-start gap-3 overflow-hidden rounded-xl border border-slate-200 bg-white p-3 shadow-sm transition hover:border-[#005CA8] hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#005CA8] sm:w-[300px]"
+                          >
+                            {author && (
+                              <span className="h-[76px] w-[76px] shrink-0 overflow-hidden rounded-lg bg-slate-100">
+                                <AgentPortrait agent={author} name={agentDisplayName(author)} />
+                              </span>
+                            )}
+                            <span className="min-w-0">
+                              <span className="block truncate text-[13px] font-bold text-slate-900">
+                                {story.authorName}
+                              </span>
+                              <span className="block truncate text-xs text-slate-500">
+                                {story.area}
+                              </span>
+                              <span className="mt-1 line-clamp-2 block text-[13px] font-semibold leading-snug text-slate-900">
+                                {story.title}
+                              </span>
+                              <span className="mt-0.5 line-clamp-2 block text-xs leading-5 text-slate-600">
+                                {story.excerpt}
+                              </span>
+                            </span>
+                          </Link>
+                        );
+                      })}
+                    </div>
+                    <p className="text-xs text-slate-400">
+                      Illustrative stories for design preview. Live stories will link to published,
+                      approved content.
+                    </p>
+                  </section>
+                </>
+              )}
+
+              {/* How agent discovery works */}
+              <section aria-labelledby="agents-how" className="mb-10">
+                <h2 id="agents-how" className="text-[22px] font-bold text-slate-900 md:text-2xl">
+                  How agent discovery works
+                </h2>
+                <p className="mt-1 text-sm text-slate-600">
+                  A simple, guided way to find and connect with the right property professional.
+                </p>
+                <ol className="mt-5 grid gap-3 md:grid-cols-3">
+                  {[
+                    {
+                      step: '1',
+                      title: 'Choose your area',
+                      text: 'Search by city, suburb or neighbourhood.',
+                    },
+                    {
+                      step: '2',
+                      title: 'Select your property goal',
+                      text: 'Buy, sell, rent, let or invest — and refine by specialisation.',
+                    },
+                    {
+                      step: '3',
+                      title: 'Connect with the right agent',
+                      text: 'Explore profiles, compare expertise and get in touch directly.',
+                    },
+                  ].map(({ step, title, text }) => (
+                    <li
+                      key={step}
+                      className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-4"
+                    >
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#005CA8] text-sm font-bold text-white">
+                        {step}
+                      </span>
+                      <span>
+                        <span className="block text-sm font-bold text-slate-900">{title}</span>
+                        <span className="mt-0.5 block text-[13px] leading-5 text-slate-600">
+                          {text}
+                        </span>
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+                <div className="mt-4 flex flex-col gap-3 rounded-xl border border-slate-200 bg-[#F8FBFD] p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-sm leading-6 text-slate-700">
+                    <strong className="text-slate-900">Need help choosing?</strong> Not sure which
+                    agent is right for you? Get guidance on finding a local, verified professional
+                    for your needs.
+                  </p>
+                  <a
+                    href="mailto:support@propertylistifysa.co.za"
+                    className="inline-flex min-h-[44px] shrink-0 items-center gap-2 self-start rounded-lg border border-[#005CA8] bg-white px-4 text-sm font-semibold text-[#005CA8] transition hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#005CA8] sm:self-center"
+                  >
+                    Contact our team
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </a>
                 </div>
               </section>
 

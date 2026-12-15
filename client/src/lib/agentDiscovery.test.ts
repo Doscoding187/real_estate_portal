@@ -246,10 +246,8 @@ describe('landing exposure', () => {
   it('matches exposure tabs from declared data only', () => {
     const verified = { ...agent({ id: 1, yearsExperience: 2 }), isVerified: 1 };
     const unverified = { ...agent({ id: 2, yearsExperience: 12 }), isVerified: 0 };
-    expect(matchesLandingTab(verified, 'early')).toBe(true);
     expect(matchesLandingTab(verified, 'verified')).toBe(true);
-    expect(matchesLandingTab(verified, 'experienced')).toBe(false);
-    expect(matchesLandingTab(unverified, 'experienced')).toBe(true);
+    expect(matchesLandingTab(verified, 'all')).toBe(true);
     expect(matchesLandingTab(unverified, 'verified')).toBe(false);
     expect(matchesLandingTab(unverified, 'all')).toBe(true);
   });
