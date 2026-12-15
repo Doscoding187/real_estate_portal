@@ -935,9 +935,8 @@ export default function Agents() {
       .slice(0, 4);
   }, [agents, landingTab]);
 
-  const leadIntent: AgentJourneyIntent | null =
-    journeyIntent ??
-    (serviceIntent === 'buy_or_sell' ? 'buy' : serviceIntent === 'rent_or_let' ? 'rent' : null);
+  // A capability filter does not tell us which side of a transaction the visitor is on.
+  const leadIntent = journeyIntent;
 
   const cardContext: CardContext = {
     placeLabel: effectivePlace?.label ?? null,

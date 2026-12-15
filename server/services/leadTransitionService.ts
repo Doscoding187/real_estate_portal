@@ -74,7 +74,7 @@ export function deriveLeadReadiness(lead: LeadRow) {
   const qualificationStatus = String(lead.qualificationStatus || 'pending');
 
   if (!hasAssignee) blockers.push('Lead must be assigned before offer work.');
-  if (!hasContact) blockers.push('A two-way buyer contact must be recorded before offer work.');
+  if (!hasContact) blockers.push('A two-way client contact must be recorded before offer work.');
   if (qualificationScore < 60 && qualificationStatus !== 'qualified') {
     blockers.push('Qualification must be recorded before offer work.');
   }

@@ -96,6 +96,7 @@ const SOURCE_LABELS: Record<string, string> = {
   web: 'Website',
   property_detail: 'Property Detail',
   agent_profile: 'Agent Profile',
+  agent_discovery: 'Agent Discovery',
   development_detail: 'Development Detail',
   demand: 'Demand',
   demand_engine: 'Demand Engine',

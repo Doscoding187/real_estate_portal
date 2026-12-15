@@ -620,8 +620,9 @@ export function AgentSetupWizard() {
           {step === 3 && (
             <div className="space-y-4">
               <div>
-                <Label>Focus</Label>
+                <Label htmlFor="agent-focus">Focus</Label>
                 <select
+                  id="agent-focus"
                   className="w-full rounded-md border px-3 py-2"
                   value={formData.focus}
                   onChange={e => setFormData(prev => ({ ...prev, focus: e.target.value }))}
@@ -632,13 +633,14 @@ export function AgentSetupWizard() {
                 </select>
               </div>
               <div>
-                <Label>Specializations</Label>
+                <Label htmlFor="agent-specializations">Specializations</Label>
                 <Input
+                  id="agent-specializations"
                   value={formData.specializations}
                   onChange={e =>
                     setFormData(prev => ({ ...prev, specializations: e.target.value }))
                   }
-                  placeholder="Residential Sales, Luxury"
+                  placeholder={formData.focus === 'rentals' ? 'Residential rentals, Student accommodation' : 'Residential sales, Rentals'}
                 />
               </div>
               <div>

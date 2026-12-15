@@ -636,7 +636,7 @@ export function ShowingsCalendar({
                   readOnly={!!bookingForm.leadId}
                   value={bookingForm.leadId ? visitorName : bookingForm.visitorName}
                   onChange={e => setBookingForm(prev => ({ ...prev, visitorName: e.target.value }))}
-                  placeholder="Prospective buyer"
+                  placeholder="Visitor name"
                 />
               </div>
 

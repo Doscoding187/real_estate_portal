@@ -21,6 +21,8 @@ export function conversationHref(id: number) {
 }
 
 export function leadContext(lead: Lead) {
+  if (!lead.property && lead.source === 'agent_discovery') return 'Agent discovery enquiry';
+  if (lead.property?.listingType === 'rent') return 'Rental · ' + lead.property.title;
   return (
     lead.property?.title ||
     lead.commercial?.listingTitle ||

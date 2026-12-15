@@ -1088,6 +1088,7 @@ export const agentRouter = router({
           title: string;
           city: string;
           price: number;
+          listingType: typeof properties.$inferSelect.listingType;
         } | null;
         land: { listingId: number; title: string; city: string | null; price: number; href: string } | null;
         commercial: CommercialLeadOperationalContext | null;
@@ -1169,6 +1170,7 @@ export const agentRouter = router({
                 title: property.title,
                 city: property.city,
                 price: Number(property.price),
+                listingType: property.listingType,
               }
             : null,
           land:
@@ -1744,6 +1746,7 @@ export const agentRouter = router({
               title: property.title,
               city: property.city,
               price: Number(property.price),
+              listingType: property.listingType,
             }
           : null,
         commercial: commercialContexts.get(lead.id) || null,
@@ -1807,6 +1810,7 @@ export const agentRouter = router({
               title: property.title,
               city: property.city,
               price: Number(property.price),
+              listingType: property.listingType,
             }
           : null,
         commercial: commercialContexts.get(lead.id) || null,

@@ -259,12 +259,17 @@ describe('AgentMicrosite public web presence', () => {
     );
   });
 
-  it('opens the enquiry dialog from the directory contact deep link with intent prefill', async () => {
+  it.each([
+    ['sell', 'sell my property', 'Residential Sales'],
+    ['buy', 'looking to buy', 'Residential Sales'],
+    ['rent', 'looking for a rental', 'Rentals'],
+    ['let', 'let out my property', 'Rentals'],
+  ])('keeps the explicit %s intent through a consented directory enquiry', async (intent, request, spec) => {
     profileResult.current = { data: baseProfile as never, isLoading: false, isError: false };
     window.history.pushState(
       {},
       '',
-      '/agents/jane-agent?contact=1&intent=sell&place=Centurion&spec=Residential%20Sales',
+      `/agents/jane-agent?contact=1&intent=${intent}&place=Centurion&spec=${encodeURIComponent(spec)}`,
     );
 
     render(<AgentMicrosite />);
@@ -273,9 +278,9 @@ describe('AgentMicrosite public web presence', () => {
     const message = within(dialog).getByLabelText(
       /How can Jane Agent help/i,
     ) as HTMLTextAreaElement;
-    expect(message.value).toContain('sell my property');
+    expect(message.value).toContain(request);
     expect(message.value).toContain('Centurion');
-    expect(message.value).toContain('Residential Sales');
+    expect(message.value).toContain(spec);
     expect(trackMutate).toHaveBeenCalledWith(
       expect.objectContaining({
         properties: expect.objectContaining({ surface: 'directory' }),
@@ -283,10 +288,10 @@ describe('AgentMicrosite public web presence', () => {
     );
 
     fireEvent.change(within(dialog).getByLabelText(/Your name/i), {
-      target: { value: 'Centurion Seller' },
+      target: { value: 'Centurion Client' },
     });
     fireEvent.change(within(dialog).getByLabelText(/Email address/i), {
-      target: { value: 'seller@example.test' },
+      target: { value: 'client@example.test' },
     });
     fireEvent.change(within(dialog).getByLabelText(/Phone number/i), {
       target: { value: '082 123 4567' },
@@ -296,6 +301,8 @@ describe('AgentMicrosite public web presence', () => {
 
     expect(createLeadMutate).toHaveBeenCalledWith(
       expect.objectContaining({
+        agentId: 42,
+        message: expect.stringContaining(request),
         sourceSurface: 'agent_discovery',
         leadSource: 'agent_discovery',
       }),

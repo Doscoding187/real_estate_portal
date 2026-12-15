@@ -1,4 +1,5 @@
-// @ts-nocheck
+import { isExplicitRentListing, withRentalPeriod } from '@/lib/rentPresentation';
+import type { Lead } from './today/workspace';
 import { ConversationList } from './ConversationList';
 import { WorkspaceRetry } from './WorkspaceHeader';
 import { calendarTimestamp } from '@/lib/agentCalendar';
@@ -60,61 +61,6 @@ import {
   type AgentLeadOfferReadiness,
 } from '@shared/agentLeadOfferReadiness';
 
-interface Lead {
-  id: number;
-  name: string;
-  email: string;
-  phone: string | null;
-  status: string;
-  message: string | null;
-  source: string | null;
-  consent?: {
-    capturedAt: string | null;
-    version: string | null;
-    source: string | null;
-  };
-  delivery?: {
-    status: string;
-    attempts: unknown;
-    lastAttemptAt: string | null;
-    lastError: string | null;
-  };
-  notes?: string | null;
-  nextAction?: string | null;
-  nextFollowUp?: string | null;
-  createdAt: string;
-  property?: {
-    id: number;
-    title: string;
-    city: string;
-    price: number;
-  } | null;
-  land?: {
-    listingId: number;
-    title: string;
-    city: string | null;
-    price: number;
-    href: string;
-  } | null;
-  commercial?: {
-    listingId: number;
-    listingSlug: string;
-    listingTitle: string;
-    commercialAssetId: number;
-    assetName: string;
-    commercialSpaceId: number;
-    spaceIdentifier: string;
-    commercialAvailabilityId: number;
-    useType: string;
-    rentableAreaM2: number | null;
-    usableAreaM2: number | null;
-    availabilityState: string;
-    transactionType: 'lease';
-    city: string | null;
-    province: string | null;
-  } | null;
-}
-
 interface PipelineColumnState {
   id: string;
   title: string;
@@ -130,7 +76,7 @@ const PIPELINE_STAGES = [
   { id: 'won', title: 'Won', color: 'bg-green-500' },
   { id: 'closed', title: 'Closed', color: 'bg-slate-500' },
   { id: 'lost', title: 'Lost', color: 'bg-rose-500' },
-];
+] as const;
 
 type PipelineStageId = (typeof PIPELINE_STAGES)[number]['id'];
 
@@ -193,14 +139,15 @@ function getLeadAgeDays(lead: Lead) {
   return Math.max(0, Math.floor((Date.now() - created.getTime()) / 86_400_000));
 }
 
-function parseDatabaseTimestamp(value: string) {
+function parseDatabaseTimestamp(value: string | Date) {
+  if (value instanceof Date) return value;
   const normalized = value.includes('T') ? value : value.replace(' ', 'T');
   return /(?:Z|[+-]\d{2}:?\d{2})$/.test(normalized)
     ? new Date(normalized)
     : new Date(`${normalized}Z`);
 }
 
-function toDateTimeLocal(value?: string | null) {
+function toDateTimeLocal(value?: string | Date | null) {
   if (!value) return '';
   const date = parseDatabaseTimestamp(value);
   if (Number.isNaN(date.getTime())) return '';
@@ -221,6 +168,11 @@ function getLeadInitials(name: string | null | undefined) {
   return initials || 'L';
 }
 
+function enquiryPrice(property: NonNullable<Lead['property']>) {
+  const price = property.price > 0 ? 'R' + property.price.toLocaleString('en-ZA') : 'Price on request';
+  return withRentalPeriod(price, property.listingType);
+}
+
 function getLeadNextMove(lead: Lead) {
   const stage = getPipelineStageForLeadStatus(lead.status);
 
@@ -239,9 +191,11 @@ function getLeadNextMove(lead: Lead) {
       return {
         eyebrow: 'First response',
         title: 'Make contact while interest is fresh',
-        description: 'Use the buyer’s contact details, then record the real outcome and next step.',
+        description: isExplicitRentListing(lead.property?.listingType)
+          ? 'Confirm the monthly budget and move-in date, then record the next step.'
+          : 'Confirm what the client needs, then record the outcome and next step.',
         action: lead.phone ? 'phone' : 'followUp',
-        actionLabel: lead.phone ? 'Call buyer' : 'Set follow-up',
+        actionLabel: lead.phone ? 'Call client' : 'Set follow-up',
       };
     case 'contacted':
       return {
@@ -465,13 +419,14 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
       if (selectedLead?.id === input.leadId) {
         setNewActivityNote('');
         setContactNextFollowUp('');
-        if (input.nextFollowUp) {
+        const nextFollowUp = input.nextFollowUp;
+        if (nextFollowUp !== undefined) {
           setSelectedLead(current =>
             current?.id === input.leadId
-              ? { ...current, nextFollowUp: input.nextFollowUp, nextAction: input.nextAction }
+              ? { ...current, nextFollowUp, nextAction: input.nextAction }
               : current,
           );
-          setFollowUpForm({ nextFollowUp: toDateTimeLocal(input.nextFollowUp), note: '' });
+          setFollowUpForm({ nextFollowUp: toDateTimeLocal(nextFollowUp), note: '' });
         }
       }
       await Promise.all([
@@ -756,7 +711,7 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
         targetStage === 'offer'
           ? 'Moved to offer after recorded readiness checks were completed'
           : targetStage === 'contacted'
-            ? 'Moved to Connected after a two-way buyer conversation'
+            ? 'Moved to Connected after a two-way conversation'
             : `Moved to ${targetStage}`,
     });
   };
@@ -847,7 +802,7 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
       {/* Header */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex w-fit items-center gap-1 rounded-xl bg-slate-200/60 p-1">
-          {['List', 'Board'].map(view => (
+          {(['List', 'Board'] as const).map(view => (
             <button
               key={view}
               aria-pressed={display === view}
@@ -927,7 +882,7 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
       ) : (
         <div className="flex flex-col gap-1">
           <p className="text-xs text-slate-500">
-            Record outreach outcomes separately. Move a lead to Connected only after a buyer replies
+            Record outreach outcomes separately. Move a lead to Connected only after a client replies
             or a two-way conversation happens. Use the grip to change stages; Lost requires a
             reason.
           </p>
@@ -1072,7 +1027,7 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
                 onClick={() =>
                   bookShowingMutation.mutate({
                     listingId: Number(bookingForm.listingId),
-                    visitorName: leadToSchedule?.name || 'Prospective buyer',
+                    visitorName: leadToSchedule?.name || 'Visitor',
                     scheduledAt: new Date(bookingForm.scheduledAt).toISOString(),
                     durationMinutes: Number(bookingForm.durationMinutes || 30),
                     notes: bookingForm.notes.trim() || undefined,
@@ -1209,7 +1164,7 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
                           {selectedLead.property.city}
                         </span>
                         <span className="font-medium text-slate-700">
-                          R{selectedLead.property.price.toLocaleString()}
+                          {enquiryPrice(selectedLead.property)}
                         </span>
                       </div>
                     </div>
@@ -1256,7 +1211,7 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
                 {selectedLead.message ? (
                   <div className="relative mt-4 border-l-2 border-[var(--primary)] pl-4">
                     <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">
-                      Buyer message
+                      Client message
                     </p>
                     <p className="mt-1 text-sm leading-6 text-slate-700">
                       “{propertyEnquiryMessageText(selectedLead.message)}”
@@ -1373,7 +1328,9 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
                       className="mt-4 min-h-28 border-slate-200 bg-slate-50/60 focus-visible:bg-white"
                       value={newActivityNote}
                       onChange={e => setNewActivityNote(e.target.value)}
-                      placeholder="What happened? Record the buyer response, no answer, voicemail, or other useful context."
+                      placeholder={isExplicitRentListing(selectedLead.property?.listingType)
+                        ? 'Record the tenant’s budget, move-in date, preferred lease length and next step.'
+                        : 'Record the client response, no answer, voicemail or other useful context.'}
                     />
                     <div className="grid gap-3 sm:grid-cols-2">
                       <select
@@ -1411,14 +1368,14 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
                         ))}
                       </select>
                       <Input
-                        aria-label="Next buyer action"
+                        aria-label="Next client action"
                         maxLength={255}
                         value={contactNextAction}
                         onChange={event => setContactNextAction(event.target.value)}
                         placeholder="What should happen next?"
                       />
                       <Input
-                        aria-label="Next buyer follow-up date"
+                        aria-label="Next client follow-up date"
                         type="datetime-local"
                         value={contactNextFollowUp}
                         onChange={event => setContactNextFollowUp(event.target.value)}
@@ -1578,15 +1535,16 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
                             !calendarTimestamp(selectedLead.nextFollowUp) ||
                             !followUpForm.note.trim()
                           }
-                          onClick={() =>
+                          onClick={() => {
+                            const due = calendarTimestamp(selectedLead.nextFollowUp);
+                            const note = followUpForm.note.trim();
+                            if (!due || !note) return;
                             completeLeadFollowUpMutation.mutate({
                               leadId: selectedLead.id,
-                              expectedNextFollowUp: calendarTimestamp(
-                                selectedLead.nextFollowUp,
-                              ).toISOString(),
-                              note: followUpForm.note.trim() || undefined,
-                            })
-                          }
+                              expectedNextFollowUp: due.toISOString(),
+                              note,
+                            });
+                          }}
                         >
                           <CheckCircle2 className="mr-2 h-4 w-4" />
                           {completeLeadFollowUpMutation.isPending
@@ -1619,6 +1577,7 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
                       )}
                     </div>
                     <OfferReadinessChecklist
+                      listingType={selectedLead.property?.listingType}
                       readiness={selectedOfferReadiness}
                       canMoveToOffer={selectedOfferCanMove}
                       blockers={selectedOfferBlockers}
@@ -1707,7 +1666,7 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
   );
 }
 
-function formatLeadCardDate(value: string) {
+function formatLeadCardDate(value: string | Date) {
   const date = parseDatabaseTimestamp(value);
   if (Number.isNaN(date.getTime())) return 'Recently';
 
@@ -1791,13 +1750,12 @@ function LeadCard({
 }) {
   const followUp = calendarTimestamp(lead.nextFollowUp);
   const ageDays = getLeadAgeDays(lead);
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useDraggable({
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: `lead-${lead.id}`,
     data: { lead, stageId },
   });
   const style = {
     transform: CSS.Transform.toString(transform),
-    transition,
   };
 
   const sourceLabel = lead.source ? SOURCE_LABELS[lead.source] || lead.source : 'Web';
@@ -1890,7 +1848,7 @@ function LeadCard({
                     {lead.property.title}
                   </p>
                   <p className="mt-0.5 truncate text-slate-500">
-                    {[lead.property.city, `R${lead.property.price.toLocaleString()}`]
+                    {[lead.property.city, enquiryPrice(lead.property)]
                       .filter(Boolean)
                       .join(' · ')}
                   </p>
