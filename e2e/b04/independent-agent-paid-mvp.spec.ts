@@ -158,7 +158,11 @@ async function next(page: Page) {
   await button.click();
 }
 
-async function registerAndVerifyAgent(page: Page, credentials = primaryAgentCredentials) {
+async function registerAndVerifyAgent(
+  page: Page,
+  credentials = primaryAgentCredentials,
+  focus: 'rentals' | 'both' = 'both',
+) {
   const previousToken = latestVerificationToken();
   await page.goto('/advertise/sell/agents');
   await expect(page.getByText('R499 once-off')).toBeVisible();
@@ -202,6 +206,10 @@ async function registerAndVerifyAgent(page: Page, credentials = primaryAgentCred
   await page.locator('[cmdk-item]').filter({ hasText: 'Sandton' }).first().click();
   await page.getByRole('button', { name: 'Save & Continue' }).click();
 
+  await page.getByLabel('Focus', { exact: true }).selectOption(focus);
+  await page.getByLabel('Specializations', { exact: true }).fill(
+    focus === 'rentals' ? 'Residential rentals' : 'Residential sales, Residential rentals',
+  );
   await page.getByRole('button', { name: 'Save & Continue' }).click();
   await page.getByPlaceholder('Tell clients about your experience and what you specialize in.').fill(
     'Independent residential property professional completing the paid launch journey.',
@@ -211,11 +219,11 @@ async function registerAndVerifyAgent(page: Page, credentials = primaryAgentCred
   await expect(page).toHaveURL(/\/agent\/dashboard/);
 
   const [profile] = await query(
-    `SELECT u.id AS userId, u.emailVerified, u.role, a.id AS agentId, a.status, a.profileImage
+    `SELECT u.id AS userId, u.emailVerified, u.role, a.id AS agentId, a.status, a.focus, a.profileImage
       FROM users u INNER JOIN agents a ON a.userId = u.id WHERE u.email = ? LIMIT 1`,
     [credentials.email],
   );
-  expect(profile).toMatchObject({ emailVerified: 1, role: 'agent', status: 'pending' });
+  expect(profile).toMatchObject({ emailVerified: 1, role: 'agent', status: 'pending', focus });
   expect(Number(profile.userId)).toBeGreaterThan(0);
   expect(Number(profile.agentId)).toBeGreaterThan(0);
   return { userId: Number(profile.userId), agentId: Number(profile.agentId) };
@@ -413,6 +421,14 @@ async function createAndSubmitRentalListing(page: Page) {
   await expect(page.getByText('Uploaded Media (5)', { exact: true })).toBeVisible();
   await next(page);
   await expect(page.getByText('All readiness requirements are complete.')).toBeVisible();
+  await page.getByRole('button', { name: 'Save private draft', exact: true }).click();
+  await expect(page.getByText('Private server draft saved', { exact: true })).toBeVisible();
+  await page.goto('/agent/listings?tab=draft');
+  await expect(page.getByText(rentalListingTitle, { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Continue draft', exact: true }).click();
+  await expect(page).toHaveURL(/id=\d+&edit=true/);
+  const draftId = Number(new URL(page.url()).searchParams.get('id'));
+  await expect(page.getByText('All readiness requirements are complete.')).toBeVisible();
   const rentalSubmission = page.waitForResponse(
     candidate =>
       candidate.url().includes('listing.submitForReview') && candidate.request().method() === 'POST',
@@ -425,6 +441,7 @@ async function createAndSubmitRentalListing(page: Page) {
        FROM listings WHERE title = ? LIMIT 1`,
     [rentalListingTitle],
   );
+  expect(Number(listing.id)).toBe(draftId);
   expect(listing).toMatchObject({
     action: 'rent',
     status: 'pending_review',
@@ -468,7 +485,7 @@ async function verifyPublishedInventoryActions(
   expect(input.propertyId).not.toBe(input.listingId);
 
   await page.goto('/agent/listings');
-  await expect(page.getByRole('heading', { name: 'My Listings' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Listings', exact: true })).toBeVisible();
   await expect(page.getByText(input.title, { exact: true })).toBeVisible();
   await page.getByRole('button', { name: `More actions for ${input.title}` }).click();
   await page.getByRole('menuitem', { name: 'View public listing' }).click();
@@ -487,11 +504,12 @@ async function captureAndFollowLead(
   agentPage: Page,
   propertyId: number,
   listingTitleValue: string,
+  rental = false,
 ) {
   const buyerContext = await browser.newContext();
   const buyerPage = await buyerContext.newPage();
-  const prospectName = `B04 Prospect ${runId.slice(0, 8)}`;
-  const prospectEmail = `b04-prospect-${runId}@example.test`;
+  const prospectName = `B04 ${rental ? 'Tenant' : 'Prospect'} ${runId.slice(0, 8)}`;
+  const prospectEmail = `b04-${rental ? 'tenant' : 'prospect'}-${runId}@example.test`;
   const prospectMessage = `Please arrange a viewing for ${listingTitleValue}.`;
   try {
     await buyerPage.goto(`/property/${propertyId}`);
@@ -538,7 +556,13 @@ async function captureAndFollowLead(
     await expect(workspace).toBeVisible();
     await expect(workspace.getByText(listingTitleValue, { exact: true })).toBeVisible();
     await expect(workspace.getByText(prospectMessage, { exact: false }).first()).toBeVisible();
-    const contactOutcome = `Called ${prospectName}; confirmed interest.`;
+    if (rental) {
+      await expect(workspace.getByText(/R18[ \u00a0\u202f]500 \/ month/).first()).toBeVisible();
+      await expect(workspace.getByText(/buyer affordability/i)).toHaveCount(0);
+    }
+    const contactOutcome = rental
+      ? 'Tenant confirmed monthly budget, deposit and move-in date for a 12-month lease.'
+      : `Called ${prospectName}; confirmed interest.`;
     await workspace.locator(`#lead-note-${lead.id}`).fill(contactOutcome);
     await workspace.getByLabel('Contact outcome').selectOption('reached');
     await workspace.getByRole('button', { name: 'Record attempt', exact: true }).click();
@@ -546,11 +570,11 @@ async function captureAndFollowLead(
     const followUpNote = `Follow up with ${prospectName} tomorrow.`;
     const followUpAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 16);
     await workspace.locator(`#lead-follow-up-${lead.id}`).fill(followUpAt);
-    await workspace.getByPlaceholder('When completing: what happened and what should happen next?', { exact: true }).fill(followUpNote);
+    await workspace.getByPlaceholder(/Add the next action when scheduling/).fill(followUpNote);
     await workspace.getByRole('button', { name: 'Schedule follow-up', exact: true }).click();
     await expect(workspace.getByRole('button', { name: 'Complete follow-up', exact: true })).toBeVisible();
     await agentPage.reload({ waitUntil: 'domcontentloaded' });
-    await expect(agentPage.getByText(followUpNote, { exact: false })).toBeVisible();
+    await expect(workspace.getByText(followUpNote, { exact: false }).first()).toBeVisible();
     return {
       leadId: Number(lead.id),
       agentId: Number(lead.agentId),
@@ -704,6 +728,32 @@ test.describe('B04 Independent Agent paid MVP value loop', () => {
       await expect(rentalSummary.getByText('R 18 500 / month', { exact: true })).toBeVisible();
       await expect(rentalSummary.getByText('12-month minimum', { exact: true })).toBeVisible();
 
+      await expect(rentalSummary.getByText('Available now', { exact: true })).toBeVisible();
+      await expect(rentalSummary.getByText(/Deposit R\s*18\s*500/)).toBeVisible();
+      const tenant = await captureAndFollowLead(browser, page, rentalPropertyId, rentalListingTitle, true);
+      expect(tenant.agentId).toBe(identity.agentId);
+      const conversation = page.getByRole('dialog', { name: tenant.prospectName });
+      await conversation.getByRole('button', { name: 'Schedule showing', exact: true }).first().click();
+      const booking = page.getByRole('dialog', { name: 'Book Showing From CRM' });
+      await expect(booking.locator('select')).toHaveValue(String(rentalListing.id));
+      await booking.getByRole('button', { name: 'Book Showing', exact: true }).click();
+      await expect(booking).toBeHidden();
+      await page.goto('/agent/productivity?tab=showings');
+      await page.reload();
+      await expect(page.getByText(tenant.prospectName, {exact: true}).first()).toBeVisible();
+      await page.goto('/agent/listings');
+      await page.getByRole('button', { name: `More actions for ${rentalListingTitle}` }).click();
+      await page.getByRole('menuitem', { name: 'Mark as let' }).click();
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Mark as let' }).click();
+      await expect.poll(async () => (await query(
+        'SELECT status FROM properties WHERE id = ?', [rentalPropertyId],
+      ))[0]?.status).toBe('rented');
+      await page.goto(`/property/${rentalPropertyId}`);
+      await expect(page.getByTestId('listing-closed-banner')).toHaveText('Let');
+      await expect(page.getByRole('button', { name: 'Send enquiry', exact: true })).toHaveCount(0);
+      await page.goto('/agent/listings?tab=let');
+      await expect(page.getByText(rentalListingTitle, { exact: true })).toBeVisible();
+
       await expireAccessAndVerifyHistoricalLead(browser, page, {
         subscriptionId: entitlement.subscriptionId,
         propertyId,
@@ -729,7 +779,7 @@ test.describe('B04 Independent Agent paid MVP value loop', () => {
       name: `B04 Draft Viewer ${randomUUID().slice(0, 8)}`,
       phoneNumber: '+27820000012',
     };
-    await registerAndVerifyAgent(page, draftOwnerCredentials);
+    await registerAndVerifyAgent(page, draftOwnerCredentials, 'rentals');
     // Unentitled agents cannot open the listing wizard at all: the access
     // gate fails closed before any draft state can be created or resumed.
     await page.goto('/listings/create');

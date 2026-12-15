@@ -277,6 +277,23 @@ describe('Agents discovery landing and focused results', () => {
     expect(screen.queryByTestId('agent-result-card')).toBeNull();
   });
 
+  it('keeps a landlord request distinct from a tenant request', () => {
+    render(<Agents />);
+    fireEvent.click(screen.getByRole('button', { name: 'Let', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Find agents', exact: true }));
+    expect(screen.getByTestId('agent-contact-link')).toHaveAttribute(
+      'href', '/agents/sam-renter-43?contact=1&intent=let',
+    );
+  });
+
+  it('does not assume a visitor filtering rentals is a tenant', () => {
+    urlSearch.value = 'service=rent_or_let&mode=results';
+    render(<Agents />);
+    expect(screen.getByTestId('agent-contact-link')).toHaveAttribute(
+      'href', '/agents/sam-renter-43?contact=1',
+    );
+  });
+
   it('a hero intent pill plus submit shows a contextual preview in place', () => {
     render(<Agents />);
 

@@ -1,28 +1,40 @@
 import { CheckCircle2, AlertTriangle } from 'lucide-react';
 import type { AgentLeadOfferReadiness } from '@shared/agentLeadOfferReadiness';
 
-const STEPS: Array<{ key: keyof AgentLeadOfferReadiness; label: string; instructions: string }> = [
-  {
-    key: 'viewingCompleted',
-    label: 'Viewing completed',
-    instructions:
-      'Finish the viewing and mark it Complete in Calendar. Then confirm this check here.',
-  },
-  {
-    key: 'feedbackLogged',
-    label: 'Buyer feedback logged',
-    instructions:
-      'Save the buyer’s feedback and agreed next step in the lead’s outcome notes. Then confirm this check.',
-  },
-  {
-    key: 'affordabilityConfirmed',
-    label: 'Buyer affordability or qualification confirmed',
-    instructions:
-      'Confirm the buyer’s budget and intended payment approach. Record the basis for your assessment in the lead’s notes, then confirm this check.',
-  },
-];
+function stepsFor(
+  listingType?: string,
+): Array<{ key: keyof AgentLeadOfferReadiness; label: string; instructions: string }> {
+  const rental = listingType === 'rent';
+  const client = listingType === 'sale' ? 'Buyer' : rental ? 'Tenant' : 'Client';
+  return [
+    {
+      key: 'viewingCompleted',
+      label: 'Viewing completed',
+      instructions:
+        'Finish the viewing and mark it Complete in Calendar. Then confirm this check here.',
+    },
+    {
+      key: 'feedbackLogged',
+      label: client + ' feedback logged',
+      instructions:
+        'Save the client’s feedback and agreed next step in the lead’s outcome notes. Then confirm this check.',
+    },
+    {
+      key: 'affordabilityConfirmed',
+      label: rental
+        ? 'Rental budget and timing confirmed'
+        : client + ' affordability or qualification confirmed',
+      instructions: rental
+        ? 'Discuss monthly rent, deposit, move-in date and lease length. Record the agreed requirements in notes. This is not tenant screening.'
+        : listingType === 'sale'
+          ? 'Confirm the buyer’s budget and intended payment approach. Record the basis in the lead’s notes.'
+          : 'Confirm the client’s requirements and record the basis for qualification in notes.',
+    },
+  ];
+}
 
 type Props = {
+  listingType?: string;
   readiness: AgentLeadOfferReadiness;
   canMoveToOffer: boolean;
   blockers: string[];
@@ -32,6 +44,7 @@ type Props = {
 };
 
 export function OfferReadinessChecklist({
+  listingType,
   readiness,
   canMoveToOffer,
   blockers,
@@ -39,7 +52,8 @@ export function OfferReadinessChecklist({
   isSaving,
   onToggle,
 }: Props) {
-  const recorded = STEPS.filter(step => readiness[step.key]).length;
+  const steps = stepsFor(listingType);
+  const recorded = steps.filter(step => readiness[step.key]).length;
   return (
     <div className="mt-3 space-y-3">
       <p className="text-xs leading-5 text-slate-500">
@@ -54,7 +68,7 @@ export function OfferReadinessChecklist({
             : `${recorded} of 3 confirmations recorded`}
       </p>
       <div className="space-y-2">
-        {STEPS.map((step, index) => {
+        {steps.map((step, index) => {
           const checked = readiness[step.key];
           return (
             <button
@@ -110,7 +124,11 @@ export function OfferReadinessChecklist({
         </p>
       )}
       <p className="text-xs leading-5 text-slate-500">
-        Move to Offer updates the CRM stage. It does not send an offer document or confirm a sale.
+        {listingType === 'rent'
+          ? 'Move to Offer records a rental proposal in CRM. It does not create a lease or mark the property as let.'
+          : listingType === 'sale'
+            ? 'Move to Offer updates the CRM stage. It does not send an offer document or confirm a sale.'
+            : 'Move to Offer records a CRM stage only. No document is sent.'}
       </p>
     </div>
   );

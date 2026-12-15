@@ -99,7 +99,9 @@ afterEach(async () => {
 });
 
 describeWithDb('independent agent launch journey (publish → receive)', () => {
-  it('lets an approved, paid, badge-less solo agent publish inventory and receive the enquiry', async () => {
+  it.each(['sell', 'rent'] as const)('lets a paid solo agent publish, receive and follow up for %s', async action => {
+    const rental = action === 'rent';
+    const clientName = rental ? 'Journey Tenant' : 'Journey Buyer';
     const db = await getDb();
     if (!db) throw new Error('Database not available');
     const suffix = `${Date.now()}-${randomUUID().slice(0, 8)}`;
@@ -143,7 +145,7 @@ describeWithDb('independent agent launch journey (publish → receive)', () => {
       slug: `amina-journey-${suffix}`.replace(/[^a-z0-9-]/g, '-'),
       bio: 'Launch journey fixture agent.',
       profileImage: 'https://cdn.example.com/journey-agent.jpg',
-      focus: 'both',
+      focus: rental ? 'rentals' : 'both',
       propertyTypes: 'house, apartment',
       profileCompletionScore: 85,
     } as any);
@@ -202,12 +204,19 @@ describeWithDb('independent agent launch journey (publish → receive)', () => {
 
     created.listingId = await createListing({
       userId: created.userId,
-      action: 'sell',
+      action,
       propertyType: 'house',
       title: `Solo agent journey home ${suffix}`,
       description: 'A complete solo-agent listing used to verify launch journey truth.',
-      pricing: { askingPrice: 1_850_000 },
-      propertyDetails: { bedrooms: 3, bathrooms: 2, houseAreaM2: 160 },
+      pricing: rental ? { monthlyRent: 18500, deposit: 18500 } : { askingPrice: 1_850_000 },
+      propertyDetails: {
+        bedrooms: 3, bathrooms: 2, houseAreaM2: 160,
+        ...(rental ? { rentalTerms: {
+          version: 1, availability: { status: 'available_now' },
+          lease: { status: 'fixed_term', minimumMonths: 12 },
+          utilities: 'not_included', furnishing: 'unfurnished',
+        } } : {}),
+      },
       slug: `solo-agent-journey-home-${suffix}`.replace(/[^a-z0-9-]/g, '-'),
       media: [],
       location: await canonicalPlaceFixtureLocation('9 Solo Journey Street'),
@@ -267,7 +276,7 @@ describeWithDb('independent agent launch journey (publish → receive)', () => {
     } as any);
     const lead = await visitor.leads.create({
       propertyId: created.propertyId,
-      name: 'Journey Buyer',
+      name: clientName,
       email: `buyer-${suffix}@example.com`,
       phone: '+27112223344',
       leadSource: 'property_detail',
@@ -324,13 +333,16 @@ describeWithDb('independent agent launch journey (publish → receive)', () => {
       {
         id: created.leadId,
         source: 'property_detail',
-        property: { id: created.propertyId },
+        property: {
+          id: created.propertyId, listingType: rental ? 'rent' : 'sale',
+          price: rental ? 18500 : 1850000,
+        },
         consent: { version: '2026-08-02' },
       },
     ]);
 
     const nextFollowUp = new Date(Date.now() + 3600000).toISOString();
-    const note = 'Confirm the viewing time with the buyer.';
+    const note = rental ? 'Confirm move-in date and rental budget.' : 'Confirm the viewing time with the buyer.';
     await openWorkspace().setLeadFollowUp({ leadId: created.leadId, nextFollowUp, note });
     const reloaded = await openWorkspace().getLeadsPipeline({ filters });
     expect(reloaded.new).toMatchObject([
@@ -343,14 +355,14 @@ describeWithDb('independent agent launch journey (publish → receive)', () => {
     await openWorkspace().completeLeadFollowUp({
       leadId: created.leadId,
       expectedNextFollowUp: nextFollowUp,
-      note: 'Buyer confirmed tomorrow.',
+      note: 'Client confirmed tomorrow.',
     });
     const scheduledAt = new Date(Date.now() + 86400000).toISOString();
     const booking = await openWorkspace().bookShowing({
       listingId: created.listingId,
       leadId: created.leadId,
       scheduledAt,
-      visitorName: 'Journey Buyer',
+      visitorName: clientName,
     });
     created.showingId = booking.showingId;
     expect(await openWorkspace().getMyShowings({ status: 'all' })).toMatchObject([
