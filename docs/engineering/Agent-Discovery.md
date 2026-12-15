@@ -620,3 +620,34 @@ labelled preview fixtures locally, not by a live local backend.
 
 Git: branch pushed and PR opened per founder instruction (Iteration 8);
 merge only on green required checks via the normal PR path.
+
+---
+
+## Iteration 9 — verification presentation decision (2026-12-14)
+
+Founder decision: retain `agents.isVerified` as a future platform
+capability, but there is currently **no production authority** that
+independently verifies professional credentials and sets the flag
+(approval sets `status` only; creation defaults the flag to 0).
+
+Bounded correction applied:
+- All customer-facing verification claims are gated to dev builds
+  (`import.meta.env.DEV`): discovery-card verified lines/checks, the
+  serving-rail badge, the Verified-agents discovery tab (hidden in
+  production builds), and the microsite trust-strip/details rows.
+  Labelled preview fixtures keep their illustrative badges.
+- Trust-section copy now states the actual authority: agents are
+  *approved* before they can receive enquiries. No surface implies
+  independent credential verification.
+- The `isVerified` field and its public projection are unchanged.
+
+**Future opportunity — Professional Trust & Recognition System**
+(own workstream, not this PR): define the verification event and its
+evidence standard (e.g. identity + PPRA FFC check), an authorised admin
+action that sets the flag with audit trail, then earned recognitions
+only from governed evidence (Rising Star from enquiry outcomes,
+Highly Responsive from response telemetry, Local Specialist from
+sustained area activity, Client Recommended from verified reviews,
+Community Contributor from approved insights, New on Property Listify
+from an approved derived join-date classification). None of these may
+be derived from listing volume, experience or subscription spend.

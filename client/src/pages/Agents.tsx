@@ -65,10 +65,18 @@ const SERVICE_INTENTS: Array<{ value: AgentServiceIntent; label: string }> = [
   { value: 'rent_or_let', label: 'Rent or let out' },
 ];
 
-const LANDING_TABS: Array<{ value: LandingTab; label: string }> = [
-  { value: 'all', label: 'Discover agents' },
-  { value: 'verified', label: 'Verified agents' },
-];
+// The isVerified flag has no production setter yet (founder decision,
+// Iteration 8/9): verification claims are shown only in dev builds
+// (labelled preview fixtures) and never in production until a real
+// verification authority exists.
+const SHOW_VERIFIED_CLAIMS = import.meta.env.DEV;
+
+const LANDING_TABS: Array<{ value: LandingTab; label: string }> = SHOW_VERIFIED_CLAIMS
+  ? [
+      { value: 'all', label: 'Discover agents' },
+      { value: 'verified', label: 'Verified agents' },
+    ]
+  : [{ value: 'all', label: 'Discover agents' }];
 
 const JOURNEY_SELECT_OPTIONS: Array<{ value: AgentJourneyIntent | ''; label: string }> = [
   { value: '', label: 'Any property service' },
@@ -410,7 +418,7 @@ function FocusPill({ agent }: { agent: DirectoryAgent }) {
 }
 
 function isVerifiedAgent(agent: DirectoryAgent): boolean {
-  return agent.isVerified === true || Number(agent.isVerified) === 1;
+  return SHOW_VERIFIED_CLAIMS && (agent.isVerified === true || Number(agent.isVerified) === 1);
 }
 
 function AgentActions({
@@ -1186,7 +1194,7 @@ export default function Agents() {
                     {agent.agencyName && (
                       <p className="truncate text-sm text-muted-foreground">{agent.agencyName}</p>
                     )}
-                    {agent.isVerified && (
+                    {SHOW_VERIFIED_CLAIMS && agent.isVerified && (
                       <Badge variant="secondary" className="mt-1">
                         Verified
                       </Badge>
@@ -1904,7 +1912,7 @@ export default function Agents() {
                           : landingTab === 'experienced'
                             ? 'No agents with 10 or more years declared experience are listed right now.'
                             : landingTab === 'verified'
-                              ? 'No agents with verified credentials are listed right now.'
+                              ? 'No agents are marked verified right now.'
                               : 'No agents found'}
                       </p>
                     ) : (
@@ -2063,7 +2071,8 @@ export default function Agents() {
                   Why choose Property Listify agents
                 </h2>
                 <p className="mt-1 text-sm text-slate-600">
-                  Trusted local professionals — look for verified profiles and clear credentials.
+                  Trusted local professionals — every profile here is approved before it can receive
+                  enquiries.
                 </p>
                 <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   {[
@@ -2074,8 +2083,8 @@ export default function Agents() {
                     },
                     {
                       Icon: ShieldCheck,
-                      title: 'Verified and credible',
-                      text: 'Professionals with declared credentials and verified contact details.',
+                      title: 'Approved and credible',
+                      text: 'Every listed agent is approved and can receive enquiries through Property Listify.',
                     },
                     {
                       Icon: Users,

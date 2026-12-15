@@ -538,7 +538,7 @@ export default function AgentMicrosite() {
                   {profile.yearsExperience != null && profile.yearsExperience > 0 && (
                     <span>{profile.yearsExperience}+ years experience</span>
                   )}
-                  {profile.isVerified === 1 && (
+                  {import.meta.env.DEV && profile.isVerified === 1 && (
                     <span data-testid="verified-badge">
                       <CheckCircle2 size={17} />
                       Profile verified
@@ -932,9 +932,9 @@ export default function AgentMicrosite() {
                     <strong>Experience:</strong> {profile.yearsExperience} years declared
                   </p>
                 )}
-                {profile.isVerified === 1 && (
+                {import.meta.env.DEV && profile.isVerified === 1 && (
                   <p>
-                    <strong>Verification:</strong> Profile verified
+                    <strong>Verification:</strong> Profile verified (preview)
                   </p>
                 )}
                 {languages.length > 0 && <p>Languages: {languages.join(', ')}</p>}
