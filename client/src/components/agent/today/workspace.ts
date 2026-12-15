@@ -15,6 +15,19 @@ export const openStages = ['new', 'contacted', 'viewing', 'offer'] as const;
 export const stages = [...openStages, 'won', 'closed', 'lost'] as const;
 export type Stage = (typeof stages)[number];
 export type Pipeline = Partial<Record<Stage, readonly Lead[]>>;
+export type TransactionFilter = 'all' | 'sale' | 'rent' | 'unknown';
+
+// Classify only from the canonical listing type. Enquiry wording and contact
+// details never imply transaction intent.
+export function transactionType(value: unknown): Exclude<TransactionFilter, 'all'> {
+  if (value === 'rent') return 'rent';
+  if (value === 'sale') return 'sale';
+  return 'unknown';
+}
+
+export function matchesTransactionFilter(type: unknown, filter: TransactionFilter) {
+  return filter === 'all' || transactionType(type) === filter;
+}
 
 export function conversationHref(id: number) {
   return Number.isSafeInteger(id) && id > 0 ? '/agent/leads?leadId=' + id : '/agent/leads';

@@ -36,6 +36,7 @@ import {
   clockTime,
   type Priority,
   type Pipeline,
+  type TransactionFilter,
 } from './today/workspace';
 import { Agenda } from './today/Agenda';
 import { ListingPanel, OpportunityPanel } from './today/Portfolio';
@@ -86,6 +87,7 @@ export function AgentDashboardOverview({
   const { user } = useAuth();
 
   const [chosenDay, setChosenDay] = useState<Date | null>(null);
+  const [transactionFilter, setTransactionFilter] = useState<TransactionFilter>('all');
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 60000);
@@ -518,6 +520,31 @@ export function AgentDashboardOverview({
           </div>
         )}
         <div
+          className="flex flex-wrap items-center gap-2"
+          role="group"
+          aria-label="Filter workspace by transaction type"
+        >
+          <span className="text-sm font-medium text-slate-600">Workspace:</span>
+          {([
+            ['all', 'All work'],
+            ['sale', 'Sales'],
+            ['rent', 'Rentals'],
+            ['unknown', 'Unknown type'],
+          ] as const).map(([filter, label]) => {
+            return (
+              <button
+                key={filter}
+                type="button"
+                aria-pressed={transactionFilter === filter}
+                onClick={() => setTransactionFilter(filter)}
+                className="min-h-10 rounded-full border px-3 text-sm font-medium aria-pressed:border-primary aria-pressed:bg-blue-50 aria-pressed:text-primary"
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+        <div
           className={cn(
             'grid items-start gap-5',
             operationalDataEnabled && 'min-[1140px]:grid-cols-[minmax(0,1.7fr)_minmax(320px,1fr)]',
@@ -529,7 +556,7 @@ export function AgentDashboardOverview({
               enabled={operationalDataEnabled}
               unavailable={!!pipelineFailed || inventoryFailed || !!todayQuery.isError}
             />
-            {leadsReady && <OpportunityPanel pipeline={pipeline} />}
+            {leadsReady && <OpportunityPanel pipeline={pipeline} transaction={transactionFilter} />}
           </div>
           {operationalDataEnabled && (
             <div className="grid min-w-0 gap-5">
@@ -543,7 +570,9 @@ export function AgentDashboardOverview({
                 failed={weekQuery.isError}
                 retry={() => void weekQuery.refetch()}
               />
-              {canPublishListings && !inventoryFailed && <ListingPanel listings={activeListings} />}
+              {canPublishListings && !inventoryFailed && (
+                <ListingPanel listings={activeListings} transaction={transactionFilter} />
+              )}
             </div>
           )}
         </div>

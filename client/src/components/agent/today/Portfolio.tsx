@@ -11,6 +11,8 @@ import {
   type Pipeline,
   type Property,
   type Stage,
+  type TransactionFilter,
+  matchesTransactionFilter,
 } from './workspace';
 import { heading, panel, shortcut } from './styles';
 
@@ -24,10 +26,20 @@ const legend = {
   lost: ['Lost', 'bg-rose-400'],
 } satisfies Record<Stage, [string, string]>;
 
-export function OpportunityPanel({ pipeline }: { pipeline: Pipeline }) {
+export function OpportunityPanel({
+  pipeline,
+  transaction = 'all',
+}: {
+  pipeline: Pipeline;
+  transaction?: TransactionFilter;
+}) {
   const [selected, setSelected] = useState<Stage | null>(null);
-  const active = openStages.flatMap(key => pipeline[key] ?? []);
-  const leads = selected ? (pipeline[selected] ?? []) : active;
+  const active = openStages
+    .flatMap(key => pipeline[key] ?? [])
+    .filter(lead => matchesTransactionFilter(lead.property?.listingType, transaction));
+  const leads = (selected ? (pipeline[selected] ?? []) : active).filter(lead =>
+    matchesTransactionFilter(lead.property?.listingType, transaction),
+  );
   const recent = [...leads].sort(
     (a, b) =>
       (calendarTimestamp(b.createdAt)?.getTime() ?? 0) -
@@ -111,7 +123,14 @@ export function OpportunityPanel({ pipeline }: { pipeline: Pipeline }) {
   );
 }
 
-export function ListingPanel({ listings }: { listings: Property[] }) {
+export function ListingPanel({
+  listings,
+  transaction = 'all',
+}: {
+  listings: Property[];
+  transaction?: TransactionFilter;
+}) {
+  listings = listings.filter(listing => matchesTransactionFilter(listing.listingType, transaction));
   if (!listings.length) return null;
   return (
     <section className={cn(panel, 'p-4 sm:px-6')}>
