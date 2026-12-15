@@ -477,6 +477,41 @@ describe('Agents discovery landing and focused results', () => {
     expect(screen.getAllByTestId('agent-card')).toHaveLength(1);
   });
 
+  it('caps specialisations at ten with a working view-all expansion', () => {
+    listResult.current = {
+      data: Array.from({ length: 12 }, (_, index) => ({
+        ...discoveryAgent,
+        id: 100 + index,
+        slug: `spec-agent-${index}`,
+        firstName: `Spec${index}`,
+        specialization: `Specialism ${String(index).padStart(2, '0')}`,
+        areasServed: [
+          {
+            canonicalPlaceId: `pl-place-01-0000000000000000000000${String(index).padStart(2, '0')}`,
+            label: `Area ${index}, Gauteng`,
+          },
+        ],
+      })),
+      isLoading: false,
+      isError: false,
+      refetch,
+    };
+
+    render(<Agents />);
+
+    const viewAll = screen.getByRole('button', { name: /View all 12 specializations/ });
+    const spec11Tiles = () =>
+      screen
+        .getAllByRole('button')
+        .filter(button => button.textContent?.includes('Specialism 111'));
+    expect(spec11Tiles()).toHaveLength(0);
+
+    fireEvent.click(viewAll);
+
+    expect(spec11Tiles().length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: /Show fewer specializations/ })).toBeInTheDocument();
+  });
+
   it('shows live neighbourhood guides and hides preview-only editorial sections live', () => {
     render(<Agents />);
 

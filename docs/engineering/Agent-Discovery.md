@@ -553,3 +553,70 @@ desktop + mobile final landing inspected personally (compact cards,
 preserved), so live-data captures remain preview-fixture based.
 
 No push/PR without founder approval.
+
+---
+
+## Iteration 8 — final refinements, functional audit, PR closure (2026-12-14)
+
+### Final UI refinements
+
+- Specialisations: capped at 10 by default with a functional
+  "View all N specializations" / "Show fewer specializations" toggle
+  (all live declared facets; nothing hardcoded).
+- Geography: six locations by default (2 rows desktop / 3 rows mobile)
+  with a functional "View all N locations" expansion to every declared
+  canonical area. Selection still drives exact-coverage matching.
+
+### Functional audit (evidence-traced, 2026-12-14)
+
+Classifications: **1** fully implemented+connected · **2** partial ·
+**3** mock/hardcoded (preview only, labelled) · **4** missing backend
+dependency · **5** not yet implemented.
+
+| Capability | Class | Evidence / notes |
+|---|---|---|
+| Discovery search (name/spec/area/intent/language) | 1 | `agent.list` eligibility gate + client filters over canonical state; 25 component tests |
+| Province/city/suburb filtering | 1 | CanonicalPlaceSelector (search scopes) + exact `findAgentsServingPlace`; province matches only exact province coverage (no silent widening) |
+| Specialisations & property categories | 2 | Declared free-text facets/`propertyTypes` from agent profiles; no governed taxonomy yet (Agent Engine follow-up) |
+| Profile info & public visibility | 1 | Approved-only allowlist DTO; governance fields excluded; contract suite (22 tests) |
+| Agent microsites | 1 | Route, inventory, areas, about, contact, `applySeo`; 28 tests |
+| Agency affiliations | 2 | Microsite resolves exactly-one current membership fail-closed; discovery DTO carries no agency (cards/results omit it) |
+| Agent listings | 1 | Attribution + canonical eligibility via inventory queries (keyset paged) |
+| Agent developments | 2 | Agent-attributed development listings surface as inventory; developer-brand developments remain the Developer Engine surface |
+| Badges/recognition | 2/3/5 | Verified = approval-time flag (`server/db.ts` approve sets `isVerified=1`); label aligned to "Verified profile" (no PPRA FFC registry check exists — compliance follow-up). Experienced = declared years text only. Rising Star/Responsive/Recommended/Local Specialist/New-on-platform: **5** deferred by design, never fabricated |
+| Contact & lead acquisition | 1 (code) | Consent dialog → `leads.create` → server custody resolution → acknowledgement; deep-link intent/context + `agent_discovery` provenance via existing fields |
+| Lead routing & dashboard visibility | 1 (code) | Server-side custody incl. agency routing; `agent.getLeadsPipeline` + Agent Leads workspace read the same `leads` authority |
+| Results pagination/filtering | 2 | Directory loads the full eligible list and filters client-side (MVP scale); microsite inventory is keyset-paged. Server-side directory pagination is a scalability follow-up |
+| Loading/empty/error states | 1 | Tested in component suites; honest empty states verified in browser |
+| Mobile responsiveness | 1 | Screenshot-verified at 390/320px across iterations |
+| AuthN/Z & privacy | 1 | Public allowlists, fail-closed eligibility, consent/spam controls, no governance fields in public payloads (contract tests) |
+| SEO/metadata | 2 | Microsite sets page SEO; `/agents` landing relies on global defaults (no page-specific title/description) — important follow-up |
+| Neighbourhood guides | 1 | Published `CITY_GUIDES` routes/images reused; no parallel authority |
+| Neighbourhood Insights / Agent Stories | 4 | No attributable editorial authority exists; sections are preview-only fixtures, hidden live (Editorial/Agent Engine dependency) |
+
+Release blockers: none identified for merge. Important follow-ups:
+specialisation taxonomy governance (Agent Engine), landing-page SEO
+metadata, verified-flag semantics review (compliance), directory
+pagination at scale, editorial authority for Insights/Stories
+(editorial workflow), agency presence in discovery cards, exposure
+analytics. Future: earned recognition once performance evidence exists.
+
+Local backend note (unchanged): `:5000` down since the machine reboot
+(stale local DB service PID preserved for review) — live-data journeys
+are covered by disposable-DB contract/integration suites in CI and
+labelled preview fixtures locally, not by a live local backend.
+
+### Validation at closure
+
+- Focused suites: Agents 25, discovery lib 29, microsite 28, enquiry
+  dialog 7, homepage professionals 3, agent routes 5, public-profile
+  contract 22 — all passing in the runs recorded for Iterations 6–8.
+- `lint:check` 0 errors · `type-check` ✓ · `db:authority:check` ✓ ·
+  production `build` ✓ (Iteration 8 code + verified-label fix
+  re-verified with type-check; see PR CI for the authoritative run).
+- Browser: progressive journeys, area/spec refinement, view-all/back,
+  clear search, name search, empty state, profile (mocked harness),
+  responsive widths — screenshots under `/tmp/opencode/agent-*-shots/`.
+
+Git: branch pushed and PR opened per founder instruction (Iteration 8);
+merge only on green required checks via the normal PR path.

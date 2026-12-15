@@ -495,7 +495,7 @@ function PortraitCard({
         {isVerifiedAgent(agent) && (
           <span className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-green-600 text-white shadow-sm">
             <Check className="h-3 w-3" aria-hidden="true" />
-            <span className="sr-only">Verified credentials</span>
+            <span className="sr-only">Verified profile</span>
           </span>
         )}
       </div>
@@ -570,7 +570,7 @@ function ResultCard({
           {roleLabel && <p className="mt-0.5 text-sm text-slate-600">{roleLabel}</p>}
           {isVerifiedAgent(agent) && (
             <p className="mt-1.5 flex items-center gap-1 text-[13px] font-semibold text-green-700">
-              <ShieldCheck className="h-4 w-4" aria-hidden="true" /> Verified credentials
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" /> Verified profile
             </p>
           )}
           {areas[0] && (
@@ -769,6 +769,8 @@ export default function Agents() {
   const [landingTab, setLandingTab] = useState<LandingTab>('all');
   const [showNameSearch, setShowNameSearch] = useState(false);
   const [insightAreaFilter, setInsightAreaFilter] = useState('All areas');
+  const [specsExpanded, setSpecsExpanded] = useState(false);
+  const [areasExpanded, setAreasExpanded] = useState(false);
 
   // Consumer discovery carries the searched area into this directory. The
   // server resolves exact coverage through Place Authority and commercial
@@ -1931,7 +1933,7 @@ export default function Agents() {
                     Explore the property markets and customer needs that matter to you.
                   </p>
                   <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
-                    {facets.slice(0, 10).map(facet => (
+                    {(specsExpanded ? facets : facets.slice(0, 10)).map(facet => (
                       <button
                         key={facet.label}
                         type="button"
@@ -1967,6 +1969,21 @@ export default function Agents() {
                       </button>
                     ))}
                   </div>
+                  {facets.length > 10 && (
+                    <div className="mt-4 text-center">
+                      <button
+                        type="button"
+                        aria-expanded={specsExpanded}
+                        onClick={() => setSpecsExpanded(open => !open)}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-[#005CA8] transition hover:border-[#005CA8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#005CA8]"
+                      >
+                        {specsExpanded
+                          ? 'Show fewer specializations'
+                          : `View all ${facets.length} specializations`}
+                        <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  )}
                 </section>
               )}
 
@@ -1980,7 +1997,7 @@ export default function Agents() {
                     Explore professionals serving your city or neighbourhood.
                   </p>
                   <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5">
-                    {areaFacets.slice(0, 5).map(facet => {
+                    {(areasExpanded ? areaFacets : areaFacets.slice(0, 6)).map(facet => {
                       const guideImage = cityGuideImageForLabel(facet.label);
                       return (
                         <button
@@ -2022,6 +2039,21 @@ export default function Agents() {
                       );
                     })}
                   </div>
+                  {areaFacets.length > 6 && (
+                    <div className="mt-4 text-center">
+                      <button
+                        type="button"
+                        aria-expanded={areasExpanded}
+                        onClick={() => setAreasExpanded(open => !open)}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-[#005CA8] transition hover:border-[#005CA8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#005CA8]"
+                      >
+                        {areasExpanded
+                          ? 'Show fewer locations'
+                          : `View all ${areaFacets.length} locations`}
+                        <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  )}
                 </section>
               )}
 
