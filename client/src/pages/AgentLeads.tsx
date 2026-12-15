@@ -342,6 +342,10 @@ export default function AgentLeads() {
     [pipeline],
   );
 
+  const selectedProperty =
+    propertyId && leadsEnabled && !pipelineError
+      ? allLeads.find(lead => lead.property?.id === propertyId)?.property
+      : null;
   const activeLeadCount = allLeads.filter(
     lead => !['converted', 'closed', 'lost'].includes(lead.status),
   ).length;
@@ -423,14 +427,19 @@ export default function AgentLeads() {
               title="Leads &amp; CRM"
               description={
                 propertyId
-                  ? 'Showing conversations for property #' + propertyId
+                  ? 'Enquiries for ' + (selectedProperty?.title || 'property #' + propertyId)
                   : 'Open an enquiry, record a conversation or plan your next step.'
               }
             >
               {propertyId && (
-                <Button variant="outline" onClick={() => setLocation('/agent/leads')}>
-                  All leads
-                </Button>
+                <>
+                  <Button variant="outline" onClick={() => setLocation('/agent/listings')}>
+                    Listings
+                  </Button>
+                  <Button variant="outline" onClick={() => setLocation('/agent/leads')}>
+                    All leads
+                  </Button>
+                </>
               )}
               <Button
                 variant="outline"
@@ -532,7 +541,7 @@ export default function AgentLeads() {
 
                 <Card className={agentPageStyles.panel}>
                   <CardHeader>
-                    <CardTitle>Response discipline</CardTitle>
+                    <CardTitle>Response discipline{propertyId ? ' · all leads' : ''}</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-4">
                     {responseError ? (

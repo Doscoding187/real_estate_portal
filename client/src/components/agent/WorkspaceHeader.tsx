@@ -13,7 +13,7 @@ export function WorkspaceHeader({
 }) {
   return (
     <header className="flex flex-wrap items-center justify-between gap-4">
-      <div className="space-y-1">
+      <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
         <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.04em] text-slate-950">
           {title}
         </h1>

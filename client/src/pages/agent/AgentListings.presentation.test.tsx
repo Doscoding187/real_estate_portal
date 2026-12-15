@@ -2,7 +2,15 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import AgentListings from './AgentListings';
 
-const harness = vi.hoisted(() => ({ navigate: vi.fn() }));
+const harness = vi.hoisted(() => ({
+  navigate: vi.fn(),
+  inventory: vi.fn(),
+  authored: vi.fn(),
+  crm: vi.fn(),
+  retry: vi.fn(),
+  entitled: true,
+  statusError: false,
+}));
 const privateListings = Array.from({ length: 50 }, (_, i) => ({
   id: 100 + i,
   title: `Fixture home ${String(i + 1).padStart(2, '0')}`,
@@ -43,59 +51,72 @@ vi.mock('@/hooks/useAgentOnboardingStatus', () => ({
       entitlements: { canPublishListings: true },
     },
     isLoading: false,
+    error: harness.statusError,
+    retry: harness.retry,
   }),
 }));
 vi.mock('@/lib/agentJourney', () => ({
   getAgentJourneyAction: () => ({ waiting: false }),
   isAgentProfileJourneyStep: () => false,
   isAgentWorkspaceOpen: () => true,
-  isAgentPlanEntitled: () => true,
+  isAgentPlanEntitled: () => harness.entitled,
+  isAgentPaymentBlocked: () => false,
   getPublishBlock: () => null,
   getAgentProfileCompletionDescription: () => '',
 }));
-vi.mock('@/lib/readiness', () => ({
-  calculateListingReadiness: () => ({ score: 100, missing: {} }),
-}));
 vi.mock('@/lib/trpc', () => ({
   trpc: {
-    useContext: () => ({
+    useUtils: () => ({
       agent: { getMyListings: { invalidate: vi.fn() } },
       listing: { myListings: { invalidate: vi.fn() } },
     }),
     listing: {
       myListings: {
-        useQuery: () => ({ data: privateListings, isLoading: false, refetch: vi.fn() }),
+        useQuery: harness.authored,
       },
       delete: { useMutation: () => ({ mutate: vi.fn() }) },
       setLifecycle: { useMutation: () => ({ mutate: vi.fn() }) },
     },
     agent: {
-      getMyListings: {
-        useQuery: () => ({
-          data: [
-            {
-              id: 900,
-              sourceListingId: 217,
-              title: 'Public fixture home',
-              status: 'available',
-              price: 500000,
-              enquiries: 2,
-              bedrooms: 3,
-              bathrooms: 2,
-              area: 90,
-              internalAreaM2: '100.00',
-              erfSizeM2: '500.00',
-            },
-          ],
-          isLoading: false,
-        }),
-      },
+      getMyListings: { useQuery: harness.inventory },
+      getLeadsPipeline: { useQuery: harness.crm },
       deleteProperty: { useMutation: () => ({ mutate: vi.fn() }) },
     },
   },
 }));
 
+const live = {
+  id: 900,
+  sourceListingId: 217,
+  title: 'Public fixture home',
+  status: 'available',
+  price: 500000,
+  enquiries: 38,
+  bedrooms: 3,
+  bathrooms: 2,
+  area: 90,
+  internalAreaM2: '100.00',
+  erfSizeM2: '500.00',
+};
 beforeEach(() => {
+  vi.clearAllMocks();
+  harness.entitled = true;
+  harness.statusError = false;
+  harness.inventory.mockReturnValue({ data: [live], isLoading: false, refetch: harness.retry });
+  harness.authored.mockReturnValue({
+    data: privateListings,
+    isLoading: false,
+    refetch: harness.retry,
+  });
+  harness.crm.mockReturnValue({
+    data: {
+      new: [
+        { property: { id: 900 }, status: 'new' },
+        { property: { id: 217 }, status: 'new' },
+      ],
+      closed: [{ property: { id: 900 }, status: 'closed' }],
+    },
+  });
   privateListings[0].propertyDetails.corePropertyInformation.erfArea.status = 'known';
   window.history.replaceState({}, '', '/agent/listings?tab=pending');
 });
@@ -155,5 +176,119 @@ describe('agent inventory presentation (mocked frontend data)', () => {
     expect(screen.getByText('2 enquiries')).toBeInTheDocument();
     expect(screen.getByLabelText('Floor size 100.00 square metres')).toBeInTheDocument();
     expect(screen.getByLabelText('Erf or yard size 500.00 square metres')).toBeInTheDocument();
+  });
+});
+
+describe('agent inventory handoffs', () => {
+  const go = (search = '') => window.history.replaceState({}, '', '/agent/listings' + search);
+  it('uses the public property for an authorised enquiry count and a direct CRM link', () => {
+    go();
+    render(<AgentListings />);
+    expect(harness.inventory).toHaveBeenCalledWith(
+      { status: 'active', limit: 50 },
+      expect.objectContaining({ enabled: true }),
+    );
+    expect(screen.queryByText('38 enquiries')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /2 enquiries.*1 new/ }));
+    expect(harness.navigate).toHaveBeenCalledWith('/agent/leads?propertyId=900');
+    fireEvent.click(screen.getByText(live.title));
+    expect(harness.navigate).toHaveBeenCalledWith('/property/900');
+  });
+  it('does not imply zero enquiries or display stale counts when the CRM feed fails', () => {
+    go();
+    harness.crm.mockReturnValue({ isError: true, refetch: harness.retry });
+    render(<AgentListings />);
+    expect(screen.getByRole('alert')).toHaveTextContent('enquiry counts');
+    expect(screen.queryByText(/^[0-9]+ enquiries/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Open CRM'));
+    expect(harness.navigate).toHaveBeenCalledWith('/agent/leads?propertyId=900');
+  });
+  it('selects the exact rejected listing, shows review notes and preserves its ID when editing', () => {
+    go('?tab=rejected&listingId=122');
+    harness.authored.mockReturnValue({
+      data: privateListings.map(row => ({
+        ...row,
+        status: 'rejected',
+        rejectionReasons: '["poor_media_quality"]',
+        rejectionNote: 'Replace the cover photo.',
+      })),
+    });
+    render(<AgentListings />);
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    expect(screen.getByText('Replace the cover photo.')).toBeVisible();
+    expect(screen.getByText(/Check the quality/)).toBeVisible();
+    fireEvent.click(screen.getByText('Fix & resubmit'));
+    expect(harness.navigate).toHaveBeenCalledWith('/listings/create?id=122&edit=true');
+    expect(screen.queryByText('Open CRM')).not.toBeInTheDocument();
+  });
+  it('handles a stale link without opening an unrelated listing', () => {
+    go('?tab=pending&listingId=5000');
+    render(<AgentListings />);
+    expect(screen.getByRole('status')).toHaveTextContent('isn’t in the current results');
+    expect(screen.queryByRole('article')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Show all/ }));
+    expect(harness.navigate).toHaveBeenCalledWith('/agent/listings?tab=pending');
+  });
+  it.each(['active', 'draft'])('shows a retry instead of an empty portfolio on a %s error', tab => {
+    go('?tab=' + tab);
+    (tab === 'active' ? harness.inventory : harness.authored).mockReturnValue({
+      isError: true,
+      refetch: harness.retry,
+    });
+    render(<AgentListings />);
+    expect(screen.queryByText('0 listings')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Try again'));
+    expect(harness.retry).toHaveBeenCalledOnce();
+  });
+  it('offers existing saved work before starting another listing when the live feed is empty', () => {
+    go();
+    harness.inventory.mockReturnValue({ data: [] });
+    harness.authored.mockReturnValue({ data: [{ ...privateListings[0], status: 'draft' }] });
+    render(<AgentListings />);
+    fireEvent.click(screen.getByText('Continue draft'));
+    expect(harness.navigate).toHaveBeenCalledWith('/listings/create?id=100&edit=true');
+  });
+  it('removes cached listings on an entitlement lapse and makes no further inventory calls', () => {
+    go();
+    const page = render(<AgentListings />);
+    expect(screen.getByText(live.title)).toBeVisible();
+    harness.entitled = false;
+    vi.clearAllMocks();
+    page.rerender(<AgentListings />);
+    expect(screen.queryByText(live.title)).not.toBeInTheDocument();
+    expect(harness.inventory).not.toHaveBeenCalled();
+    expect(harness.authored).not.toHaveBeenCalled();
+    expect(harness.crm).not.toHaveBeenCalled();
+  });
+  it('does not fetch or expose inventory if account status is unavailable', () => {
+    go();
+    harness.statusError = true;
+    render(<AgentListings />);
+    expect(screen.queryByText(live.title)).not.toBeInTheDocument();
+    expect(harness.inventory).not.toHaveBeenCalled();
+    expect(harness.authored).not.toHaveBeenCalled();
+    expect(harness.crm).not.toHaveBeenCalled();
+  });
+  it('does not share a public path for an archived record', () => {
+    go('?tab=archived');
+    harness.inventory.mockReturnValue({ data: [{ ...live, status: 'archived' }] });
+    render(<AgentListings />);
+    fireEvent.pointerDown(
+      screen.getByRole('button', { name: 'More actions for Public fixture home' }),
+      { button: 0, ctrlKey: false, pointerType: 'mouse' },
+    );
+    expect(screen.queryByText('Copy property link')).not.toBeInTheDocument();
+  });
+  it('uses the status-specific property feed and keeps unpublished inventory off public links', () => {
+    go('?tab=archived');
+    harness.inventory.mockReturnValue({ data: [{ ...live, status: 'archived' }] });
+    render(<AgentListings />);
+    expect(harness.inventory).toHaveBeenCalledWith(
+      { status: 'archived', limit: 50 },
+      expect.anything(),
+    );
+    expect(screen.queryByRole('button', { name: live.title })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Drafts'));
+    expect(harness.navigate).toHaveBeenCalledWith('/agent/listings?tab=draft');
   });
 });

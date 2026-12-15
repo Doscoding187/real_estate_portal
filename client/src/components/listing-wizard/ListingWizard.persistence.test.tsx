@@ -585,6 +585,34 @@ describe('private draft wizard orchestration (mocked APIs)', () => {
       expect(useListingWizardStore.getState().title).toBe('');
     },
   );
+  it('carries reviewer guidance through editing and resubmits the same rejected source', async () => {
+    window.history.replaceState({}, '', '/listings/create?id=88&edit=true');
+    const record = serverRecord(88, 'rejected');
+    harness.read.mockResolvedValue({
+      ...record,
+      property: {
+        ...record.property,
+        rejectionReasons: ['pricing_concern'],
+        rejectionNote: 'Check the asking price.',
+      },
+    });
+    harness.update.mockResolvedValue({ id: 88, status: 'draft' });
+    render(<ListingWizard />);
+    expect(await screen.findByText('Check the asking price.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Pricing' }));
+    expect(useListingWizardStore.getState().currentStep).toBe(5);
+    fireEvent.click(screen.getByRole('button', { name: 'Return to Preview' }));
+    act(() => {
+      useListingWizardStore.setState({ validate: () => true });
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Submit Listing' }));
+    await waitFor(() =>
+      expect(harness.navigate).toHaveBeenCalledWith('/agent/listings?tab=pending&listingId=88'),
+    );
+    expect(harness.update).toHaveBeenCalledWith(expect.objectContaining({ id: 88 }));
+    expect(harness.review).toHaveBeenCalledWith({ listingId: 88 });
+    expect(harness.create).not.toHaveBeenCalled();
+  });
   it('never labels a pending-review edit as a private draft save', async () => {
     window.history.replaceState({}, '', '/listings/create?id=88&edit=true');
     harness.read.mockResolvedValue(serverRecord(88, 'pending_review'));
@@ -613,7 +641,7 @@ describe('private draft wizard orchestration (mocked APIs)', () => {
       });
       fireEvent.click(screen.getByRole('button', { name: 'Submit Listing' }));
       await waitFor(() =>
-        expect(harness.navigate).toHaveBeenCalledWith('/agent/listings?tab=pending'),
+        expect(harness.navigate).toHaveBeenCalledWith('/agent/listings?tab=pending&listingId=88'),
       );
       expect(harness.invalidateInventory).toHaveBeenCalledOnce();
       expect(harness.create).toHaveBeenCalledOnce();

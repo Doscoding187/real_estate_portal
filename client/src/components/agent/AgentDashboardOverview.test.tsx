@@ -91,10 +91,12 @@ it.each([
   expect(screen.queryByText('Add your first listing')).toBeNull();
   expect(screen.getByRole('link', { name: 'Open active listings' })).toHaveAttribute(
     'href',
-    '/agent/listings' + (tab ? '?tab=' + tab : ''),
+    '/agent/listings' + (tab ? '?tab=' + tab + '&listingId=24' : ''),
   );
   clickFirst(label);
-  expect(mock.navigate).toHaveBeenCalledWith('/agent/listings' + (tab ? '?tab=' + tab : ''));
+  expect(mock.navigate).toHaveBeenCalledWith(
+    '/agent/listings' + (tab ? '?tab=' + tab + '&listingId=24' : ''),
+  );
 });
 it('opens the public property using its public ID, never the authoring ID', () => {
   mock.authored.mockReturnValue({ data: [{ ...draft, status: 'published' }] });
@@ -154,7 +156,7 @@ it('prioritises an enquiry but keeps rejected inventory recoverable', () => {
   clickFirst('Review feedback');
   expect(mock.navigate.mock.calls).toEqual([
     ['/agent/leads?leadId=37'],
-    ['/agent/listings?tab=rejected'],
+    ['/agent/listings?tab=rejected&listingId=24'],
   ]);
 });
 

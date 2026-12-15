@@ -1,4 +1,5 @@
 import {
+  listingReviewHref,
   getPrivateListingActionIds,
   getPublicAgentListingActionIds,
 } from './agentListingActionIds';
@@ -54,7 +55,7 @@ export function agentListingProgress(input: {
       title: 'Your listing needs attention.',
       description: `Read the feedback for ${rejected.title || 'your property'}, make the changes and resubmit the same listing.`,
       actionLabel: 'Review feedback',
-      actionHref: '/agent/listings?tab=rejected',
+      actionHref: listingReviewHref('rejected', rejected.id),
     };
   }
   const property = latest(active);
@@ -96,7 +97,7 @@ export function agentListingProgress(input: {
       title: 'Your listing is in review.',
       description: `${pending.title || 'Your property'} is waiting for review. Check your profile while you wait.`,
       actionLabel: 'View review status',
-      actionHref: '/agent/listings?tab=pending',
+      actionHref: listingReviewHref('pending', pending.id),
     };
   }
   if (input.hasHistory || authored.length || active.length) {

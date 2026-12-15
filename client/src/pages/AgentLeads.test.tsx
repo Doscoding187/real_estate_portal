@@ -288,3 +288,23 @@ it('updates dashboard handoffs when only the query string changes', async () => 
   expect(screen.getByText('Lead pipeline')).not.toHaveAttribute('data-lead');
   expect(screen.getByText('Lead pipeline')).not.toHaveAttribute('data-property');
 });
+
+it('names the selected property from the authorised conversation and links back to inventory', async () => {
+  setOnboardingStatus(true, true);
+  search.mockReturnValue('propertyId=996101');
+  getLeadsPipelineQueryMock.mockReturnValue({
+    data: {
+      new: [makeLead('new', 5)],
+      contacted: [],
+      viewing: [],
+      offer: [],
+      won: [],
+      closed: [],
+      lost: [],
+    },
+  });
+  render(<AgentLeads />);
+  expect(screen.getByText('Enquiries for Sample Sandton home')).toBeVisible();
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Listings' }));
+  expect(setLocationMock).toHaveBeenCalledWith('/agent/listings');
+});
