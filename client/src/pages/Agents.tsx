@@ -402,7 +402,7 @@ function AgentPortrait({ agent, name }: { agent: DirectoryAgent; name: string })
 
 function HeroPhotoPanel({ className = '' }: { className?: string }) {
   return (
-    <div className={`relative overflow-hidden ${className}`} aria-hidden="true">
+    <div className={`overflow-hidden ${className}`} aria-hidden="true">
       <img
         src="/assets/agent-discovery-hero.webp"
         alt=""
@@ -1053,10 +1053,10 @@ export default function Agents() {
       }}
     >
       <div className="space-y-4">
-        <div className="grid items-center gap-2 sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-4">
+        <div className="grid items-center gap-2 sm:grid-cols-[208px_minmax(0,1fr)] sm:gap-4">
           <label
             htmlFor="agents-place-input"
-            className="flex items-center gap-2.5 text-sm font-semibold text-[#10223E]"
+            className="flex items-center gap-2.5 whitespace-nowrap text-sm font-semibold text-[#10223E]"
           >
             <MapPin className="h-5 w-5 shrink-0 text-[#005CA8]" aria-hidden="true" />
             Where are you looking?
@@ -1073,10 +1073,10 @@ export default function Agents() {
             inputClassName="min-h-[44px] text-base md:text-sm"
           />
         </div>
-        <div className="grid items-center gap-2 sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-4">
+        <div className="grid items-center gap-2 sm:grid-cols-[208px_minmax(0,1fr)] sm:gap-4">
           <span
             id="agents-intent-label"
-            className="flex items-center gap-2.5 text-sm font-semibold text-[#10223E]"
+            className="flex items-center gap-2.5 whitespace-nowrap text-sm font-semibold text-[#10223E]"
           >
             <Home className="h-5 w-5 shrink-0 text-[#005CA8]" aria-hidden="true" />I need help with
           </span>
@@ -1109,10 +1109,10 @@ export default function Agents() {
             })}
           </div>
         </div>
-        <div className="grid items-center gap-2 sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-4">
+        <div className="grid items-center gap-2 sm:grid-cols-[208px_minmax(0,1fr)] sm:gap-4">
           <label
             htmlFor="agents-specialisation"
-            className="flex items-center gap-2.5 text-sm font-semibold text-[#10223E]"
+            className="flex items-center gap-2.5 whitespace-nowrap text-sm font-semibold text-[#10223E]"
           >
             <Tag className="h-5 w-5 shrink-0 text-[#005CA8]" aria-hidden="true" />
             Specialisation
@@ -1134,10 +1134,10 @@ export default function Agents() {
           </select>
         </div>
         {(showNameSearch || resultsMode) && (
-          <div className="grid items-center gap-2 sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-4">
+          <div className="grid items-center gap-2 sm:grid-cols-[208px_minmax(0,1fr)] sm:gap-4">
             <label
               htmlFor="agents-search"
-              className="flex items-center gap-2.5 text-sm font-semibold text-[#10223E]"
+              className="flex items-center gap-2.5 whitespace-nowrap text-sm font-semibold text-[#10223E]"
             >
               <Search className="h-5 w-5 shrink-0 text-[#005CA8]" aria-hidden="true" />
               Agent name
@@ -1169,7 +1169,9 @@ export default function Agents() {
       <main className="flex-1 bg-white">
         {/* Hero + finder (finder stays mounted across modes so typing
             never loses focus when results mode activates) */}
-        <section className={resultsMode ? 'bg-[#EDF5FC] py-6' : 'bg-[#EDF5FC]'}>
+        <section
+          className={resultsMode ? 'bg-[#EDF5FC] py-6' : 'relative overflow-hidden bg-[#EDF5FC]'}
+        >
           <div className="mx-auto max-w-[1280px] px-5 md:px-8">
             {resultsMode ? (
               <div>
@@ -1255,11 +1257,14 @@ export default function Agents() {
                     </div>
                   )}
                 </div>
-                <HeroPhotoPanel className="hidden min-h-[560px] lg:-mr-8 lg:block" />
+                <div aria-hidden="true" className="hidden lg:block" />
               </div>
             )}
             {!resultsMode && (
-              <HeroPhotoPanel className="-mx-5 mt-8 h-64 overflow-hidden rounded-t-2xl min-[400px]:h-72 sm:mx-0 sm:rounded-2xl lg:hidden" />
+              <>
+                <HeroPhotoPanel className="absolute inset-y-0 right-0 hidden w-[45%] lg:block" />
+                <HeroPhotoPanel className="relative -mx-5 mt-8 h-64 overflow-hidden rounded-t-2xl min-[400px]:h-72 sm:mx-0 sm:rounded-2xl lg:hidden" />
+              </>
             )}
           </div>
         </section>
