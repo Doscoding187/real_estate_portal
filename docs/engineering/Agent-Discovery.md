@@ -392,3 +392,52 @@ colour/alignment specification benchmarked by the reference hero image.
 Founder visual approval of the hero at the preview URL, then — per the
 section-by-section plan — professional discovery/agent cards next.
 No push/PR without explicit approval. Production unavailable (D-007).
+
+---
+
+## Iteration 5 — context-aware landing (2026-12-14, local checkpoint)
+
+Founder direction: hero selections must drive the page underneath as one
+coherent marketplace instead of disconnected sections, on top of the
+approved hero (Iteration 4, incl. full-bleed photo-edge fix `059c7d0e`).
+
+- **Removed** the "What is your next move?" journey-tiles section (intent
+  already lives in the hero pills). Professional discovery is now the
+  first section after the hero (inbound serving rail stays directly above
+  it only for legacy place links).
+- **Context-adaptive focused results.** Heading/subtitle now follow the
+  actual search: place → "Find property professionals in {place}";
+  place+intent → "Find an agent to sell your property in {place}" (and
+  buy/rent/let/developments/investment parallels); specialisation →
+  "Discover {spec} specialists"; intent-only parallels; default results →
+  "Discover property professionals". Applied-filter chips, count and
+  context line already reflected the same shared state. No silent
+  broadening anywhere (exact canonical coverage, honest empty states).
+- **Specialisation tiles** now use real optimised category photography
+  from the existing `client/public/images/categories` set (keyword-mapped
+  houses/townhouses/apartments/offices/shops/land), replacing SVG scenes.
+  Tiles still filter by the agent's actual declared facet; counts are
+  live eligible counts.
+- **Geography tiles** use recognisable city-guide photography
+  (`client/public/images/city-guides-v1/{slug}-480.webp`) when the short
+  area label is one of the 21 guided metros; suburb tiles without a guide
+  render an honest icon panel rather than borrowed imagery.
+- Landing discovery stays a balanced, capped mixed set (daily rotation +
+  guaranteed 1–3-year slot + exposure tabs) with "Explore all agents"
+  into focused results — no long directory on the landing page.
+
+### Verification (Iteration 5)
+
+- Agents suite **21/21** (hero-pill journeys, adaptive headings incl.
+  combined place+intent+spec, tabs, URL restore, sort, language);
+  discovery lib unchanged-green; `type-check` ✓; scoped lint ✓.
+- Browser evidence (`/tmp/opencode/agent-context-shots/`): desktop +
+  mobile default discovery, area-specific results, combined
+  Centurion+Sell+Residential Sales results, and the honest
+  Commercial empty state — headings verified in-page, 0px overflow.
+  Backend `:5000` remains down post-reboot (stale local DB service PID
+  preserved for review), so captures use the labelled dev-preview
+  fixtures; canonical typing remains component-tested only.
+
+No push/PR without founder approval. Next section per founder plan:
+professional discovery/agent cards refinement on request.

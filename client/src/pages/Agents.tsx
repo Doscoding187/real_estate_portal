@@ -4,9 +4,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   Building2,
-  CircleDollarSign,
   Home,
-  KeyRound,
   MapPin,
   MessageCircle,
   Search,
@@ -62,28 +60,6 @@ const SERVICE_INTENTS: Array<{ value: AgentServiceIntent; label: string }> = [
   { value: 'all', label: 'All agents' },
   { value: 'buy_or_sell', label: 'Buy or sell' },
   { value: 'rent_or_let', label: 'Rent or let out' },
-];
-
-const JOURNEY_TILES: Array<{
-  value: AgentJourneyIntent;
-  label: string;
-  sublabel: string;
-  Icon: typeof Home;
-}> = [
-  { value: 'buy', label: 'Buy a home', sublabel: 'Find a property to call home', Icon: Home },
-  {
-    value: 'sell',
-    label: 'Sell my property',
-    sublabel: 'Find help with your next move',
-    Icon: CircleDollarSign,
-  },
-  {
-    value: 'rent',
-    label: 'Find a rental',
-    sublabel: 'Connect with rental professionals',
-    Icon: KeyRound,
-  },
-  { value: 'let', label: 'Let my property', sublabel: 'Find help with letting', Icon: Building2 },
 ];
 
 const LANDING_TABS: Array<{ value: LandingTab; label: string }> = [
@@ -615,75 +591,57 @@ function ResultCard({
   );
 }
 
-const SPEC_PALETTES = [
-  { bg: '#E3F0E4', main: '#5E8C7B', roof: '#3E6B5E' },
-  { bg: '#EAF3FA', main: '#7FA8C9', roof: '#0F4C75' },
-  { bg: '#F7EFE3', main: '#C4A582', roof: '#8A6D4B' },
-  { bg: '#F3E8FD', main: '#A98BC9', roof: '#5B3A8E' },
-] as const;
-
-function SpecScene({ label, index }: { label: string; index: number }) {
-  const palette = SPEC_PALETTES[index % SPEC_PALETTES.length];
+/**
+ * Real property photography for specialisation entry points, from the
+ * existing optimised category image set in client/public/images/categories.
+ * Keyword-mapped to the closest honest category photo; every tile still
+ * filters by the agent's actual declared specialisation facet.
+ */
+function specImageForLabel(label: string): string {
   const text = label.toLowerCase();
-  const buildings = /development|commercial|office|rental|student/.test(text);
-  return (
-    <svg
-      viewBox="0 0 320 120"
-      preserveAspectRatio="xMidYMid slice"
-      className="h-full w-full"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <rect width="320" height="120" fill={palette.bg} />
-      <circle cx="272" cy="28" r="16" fill="#ffffff" opacity="0.7" />
-      <polygon points="28,120 44,88 60,120" fill="#4A7A5F" opacity="0.8" />
-      <rect x="41" y="88" width="6" height="32" fill="#6B4A2F" opacity="0.8" />
-      <polygon points="262,120 278,88 294,120" fill="#4A7A5F" opacity="0.8" />
-      <rect x="275" y="88" width="6" height="32" fill="#6B4A2F" opacity="0.8" />
-      {buildings ? (
-        <>
-          <rect x="96" y="34" width="44" height="86" fill={palette.main} />
-          <rect x="146" y="18" width="52" height="102" fill={palette.roof} />
-          <rect x="204" y="48" width="38" height="72" fill={palette.main} />
-          {[26, 44, 62, 80, 98].map(y =>
-            [156, 172, 188].map(x => (
-              <rect
-                key={`${x}-${y}`}
-                x={x}
-                y={y}
-                width="10"
-                height="10"
-                fill="#ffffff"
-                opacity="0.85"
-              />
-            )),
-          )}
-          {[48, 66, 84].map(y =>
-            [106, 122].map(x => (
-              <rect
-                key={`${x}-${y}`}
-                x={x}
-                y={y}
-                width="9"
-                height="9"
-                fill="#ffffff"
-                opacity="0.8"
-              />
-            )),
-          )}
-        </>
-      ) : (
-        <>
-          <rect x="104" y="58" width="112" height="62" fill={palette.main} />
-          <polygon points="94,62 160,22 226,62" fill={palette.roof} />
-          <rect x="150" y="88" width="20" height="32" fill="#ffffff" opacity="0.9" />
-          <rect x="116" y="72" width="18" height="16" fill="#ffffff" opacity="0.85" />
-          <rect x="186" y="72" width="18" height="16" fill="#ffffff" opacity="0.85" />
-        </>
-      )}
-      <rect x="0" y="114" width="320" height="6" fill="#00000018" />
-    </svg>
-  );
+  if (/development|new home|off-plan/.test(text)) return '/images/categories/townhouses-720.webp';
+  if (/commercial|office|industrial/.test(text)) return '/images/categories/offices-480.webp';
+  if (/retail|shop/.test(text)) return '/images/categories/shops-480.webp';
+  if (/land|plot|farm/.test(text)) return '/images/categories/plots-and-land-480.webp';
+  if (/student|rental/.test(text)) return '/images/categories/apartments-320.webp';
+  if (/townhouse/.test(text)) return '/images/categories/townhouses-480.webp';
+  if (/apartment|sectional|flat/.test(text)) return '/images/categories/apartments-320.webp';
+  if (/cluster/.test(text)) return '/images/categories/cluster-homes-320.webp';
+  if (/first-time|affordable/.test(text)) return '/images/categories/cluster-homes-320.webp';
+  return '/images/categories/houses-480.webp';
+}
+
+const CITY_GUIDE_SLUGS = new Set([
+  'alberton',
+  'benoni',
+  'bloemfontein',
+  'boksburg',
+  'cape-town',
+  'centurion',
+  'durban',
+  'gqeberha',
+  'johannesburg',
+  'kempton-park',
+  'kimberley',
+  'mahikeng',
+  'mbombela',
+  'midrand',
+  'polokwane',
+  'pretoria',
+  'randburg',
+  'roodepoort',
+  'sandton',
+  'soweto',
+  'stellenbosch',
+  'umhlanga',
+]);
+
+function cityGuideImageForLabel(shortLabel: string): string | null {
+  const slug = shortLabel
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  return CITY_GUIDE_SLUGS.has(slug) ? `/images/city-guides-v1/${slug}-480.webp` : null;
 }
 
 export default function Agents() {
@@ -913,12 +871,35 @@ export default function Agents() {
   };
 
   const resultsTitle = useMemo(() => {
-    if (gridPlaceId && effectivePlace) return `Property agents serving ${effectivePlace.label}`;
-    if (selectedSpecialization) return `Agents specialising in ${selectedSpecialization}`;
+    const place = gridPlaceId ? effectivePlace?.label : null;
+    const intentTitle = (withPlace: string, withoutPlace: string) =>
+      place ? `${withPlace} in ${place}` : withoutPlace;
+    if (journeyIntent === 'sell')
+      return intentTitle(
+        'Find an agent to sell your property',
+        'Find an agent to sell your property',
+      );
+    if (journeyIntent === 'buy')
+      return intentTitle(
+        'Find an agent to buy your property',
+        'Find an agent to buy your property',
+      );
+    if (journeyIntent === 'rent') return intentTitle('Find a rental agent', 'Find a rental agent');
+    if (journeyIntent === 'let')
+      return intentTitle(
+        'Find an agent to let your property',
+        'Find an agent to let your property',
+      );
+    if (journeyIntent === 'developments')
+      return intentTitle('Find new-development agents', 'Find new-development agents');
+    if (journeyIntent === 'investment')
+      return intentTitle('Find investment agents', 'Find investment agents');
+    if (place) return `Find property professionals in ${place}`;
+    if (selectedSpecialization) return `Discover ${selectedSpecialization} specialists`;
     if (serviceIntent === 'buy_or_sell') return 'Agents who can help you buy or sell';
     if (serviceIntent === 'rent_or_let') return 'Agents who can help you rent or let';
-    return 'Property agents';
-  }, [gridPlaceId, effectivePlace, selectedSpecialization, serviceIntent]);
+    return 'Discover property professionals';
+  }, [gridPlaceId, effectivePlace, journeyIntent, selectedSpecialization, serviceIntent]);
 
   const resultsSubtitle = useMemo(() => {
     switch (journeyIntent) {
@@ -935,9 +916,13 @@ export default function Agents() {
       case 'investment':
         return 'Exploring investment? Find professionals matching your search.';
       default:
+        if (gridPlaceId && effectivePlace)
+          return `Professionals serving ${effectivePlace.label} — coverage is matched to this exact area.`;
+        if (selectedSpecialization)
+          return `Agents who declare ${selectedSpecialization} expertise.`;
         return 'Find professionals matching your search.';
     }
-  }, [journeyIntent]);
+  }, [journeyIntent, gridPlaceId, effectivePlace, selectedSpecialization]);
 
   const contextLine = useMemo(
     () =>
@@ -1126,6 +1111,10 @@ export default function Agents() {
             className="flex min-h-[44px] w-full rounded-lg border border-[#DCE6F0] bg-white px-3 py-2 text-base text-[#10223E] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#005CA8] md:text-sm"
           >
             <option value="">Any specialisation</option>
+            {selectedSpecialization &&
+              !facets.some(facet => facet.label === selectedSpecialization) && (
+                <option value={selectedSpecialization}>{selectedSpecialization}</option>
+              )}
             {facets.map(facet => (
               <option key={facet.label} value={facet.label}>
                 {facet.label}
@@ -1527,36 +1516,6 @@ export default function Agents() {
             <>
               {servingSection}
 
-              {/* Journey discovery */}
-              <section aria-labelledby="agents-journeys" className="mb-14">
-                <h2 id="agents-journeys" className="text-2xl font-bold text-slate-900 md:text-3xl">
-                  What is your next move?
-                </h2>
-                <p className="mt-1 text-slate-600">Start with what you want to achieve.</p>
-                <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  {JOURNEY_TILES.map(({ value, label, sublabel, Icon }) => (
-                    <button
-                      key={value}
-                      type="button"
-                      onClick={() => applyJourney(value)}
-                      className="group flex min-h-[76px] items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-[#0F4C75] hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
-                    >
-                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#0F4C75] transition group-hover:bg-[#0F4C75] group-hover:text-white">
-                        <Icon className="h-5 w-5" aria-hidden="true" />
-                      </span>
-                      <span>
-                        <span className="block text-[15px] font-bold leading-snug text-slate-900">
-                          {label}
-                        </span>
-                        <span className="mt-0.5 block text-xs leading-5 text-slate-500">
-                          {sublabel}
-                        </span>
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </section>
-
               {/* Mixed portrait discovery — one set, exposure tabs, no duplication */}
               <section aria-labelledby="agents-discover" className="mb-14">
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1580,7 +1539,7 @@ export default function Agents() {
                       }}
                       className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-[#0F4C75] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
                     >
-                      View all agents <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                      Explore all agents <ArrowRight className="h-4 w-4" aria-hidden="true" />
                     </button>
                   )}
                 </div>
@@ -1661,7 +1620,7 @@ export default function Agents() {
                     Explore the property markets and customer needs that matter to you.
                   </p>
                   <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                    {facets.slice(0, 6).map((facet, index) => (
+                    {facets.slice(0, 6).map(facet => (
                       <button
                         key={facet.label}
                         type="button"
@@ -1672,8 +1631,13 @@ export default function Agents() {
                         }}
                         className="group overflow-hidden rounded-2xl border border-slate-200 bg-white text-left shadow-sm transition hover:border-[#0F4C75] hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
                       >
-                        <span className="block h-28">
-                          <SpecScene label={facet.label} index={index} />
+                        <span className="block h-36 overflow-hidden bg-slate-100">
+                          <img
+                            src={specImageForLabel(facet.label)}
+                            alt=""
+                            loading="lazy"
+                            className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
+                          />
                         </span>
                         <span className="flex items-center justify-between gap-2 p-4">
                           <span>
@@ -1711,18 +1675,35 @@ export default function Agents() {
                         type="button"
                         onClick={() => selectAreaFacet(facet.canonicalPlaceId, facet.label)}
                         aria-label={`Find agents in ${facet.fullLabel}`}
-                        className="flex min-h-[68px] items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-[#0F4C75] hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
+                        className="group overflow-hidden rounded-2xl border border-slate-200 bg-white text-left shadow-sm transition hover:border-[#0F4C75] hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
                       >
-                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#0F4C75]">
-                          <MapPin className="h-5 w-5" aria-hidden="true" />
-                        </span>
-                        <span>
-                          <span className="block text-[15px] font-bold leading-snug text-slate-900">
-                            {facet.label}
+                        {cityGuideImageForLabel(facet.label) ? (
+                          <span className="block h-24 overflow-hidden bg-slate-100">
+                            <img
+                              src={cityGuideImageForLabel(facet.label) as string}
+                              alt=""
+                              loading="lazy"
+                              className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
+                            />
                           </span>
-                          <span className="mt-0.5 block text-xs text-slate-500">
-                            {facet.count} {facet.count === 1 ? 'agent' : 'agents'}
+                        ) : (
+                          <span className="flex h-24 items-center justify-center bg-[#EAF3FA]">
+                            <MapPin className="h-7 w-7 text-[#005CA8]" aria-hidden="true" />
                           </span>
+                        )}
+                        <span className="flex items-center justify-between gap-2 p-4">
+                          <span>
+                            <span className="block text-[15px] font-bold leading-snug text-slate-900">
+                              {facet.label}
+                            </span>
+                            <span className="mt-0.5 block text-xs text-slate-500">
+                              {facet.count} {facet.count === 1 ? 'agent' : 'agents'}
+                            </span>
+                          </span>
+                          <ArrowUpRight
+                            className="h-4 w-4 shrink-0 text-slate-400 transition group-hover:text-[#0F4C75]"
+                            aria-hidden="true"
+                          />
                         </span>
                       </button>
                     ))}
