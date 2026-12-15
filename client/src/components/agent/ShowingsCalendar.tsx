@@ -1,4 +1,11 @@
-import { conversationHref } from './today/workspace';
+import {
+  conversationHref,
+  matchesTransactionFilter,
+  showingInventoryInput,
+  showingProperties,
+  type TransactionFilter,
+  workspaceInventoryLimit,
+} from './today/workspace';
 import { WorkspaceRetry } from './WorkspaceHeader';
 import { useState } from 'react';
 import {
@@ -45,6 +52,7 @@ interface ShowingProperty {
 interface Showing {
   id: number;
   listingId: number | null;
+  propertyId?: number | null;
   leadId?: number | null;
   scheduledAt: string | Date | null;
   durationMinutes?: number | null;
@@ -62,6 +70,7 @@ interface CalendarViewProps {
   className?: string;
   initialDate?: Date | null;
   initialBookingOpen?: boolean;
+  transaction?: TransactionFilter;
 }
 
 const VIEW_MODES = [
@@ -98,6 +107,7 @@ export function ShowingsCalendar({
   className,
   initialDate,
   initialBookingOpen = false,
+  transaction = 'all',
 }: CalendarViewProps) {
   const [, setLocation] = useLocation();
   const [currentDate, setCurrentDate] = useState(initialDate || new Date());
@@ -145,9 +155,18 @@ export function ShowingsCalendar({
   const {
     data: pipeline,
     error: pipelineError,
+    isLoading: pipelineLoading,
     refetch: retryPipeline,
   } = trpc.agent.getLeadsPipeline.useQuery({ filters: {} });
-  const leads = pipeline ? Object.values(pipeline).flat() : [];
+  const inventory = trpc.agent.getMyListings.useQuery(showingInventoryInput, {
+    enabled: transaction !== 'all',
+    retry: false,
+  });
+  const leads = pipeline && !pipelineError ? Object.values(pipeline).flat() : [];
+  const publicProperties = showingProperties(
+    pipelineError ? {} : (pipeline ?? {}),
+    inventory.error || transaction === 'all' ? [] : (inventory.data ?? []),
+  );
 
   const selectedListing = availableListings.find(row => String(row.id) === bookingForm.listingId);
   const clients =
@@ -250,12 +269,17 @@ export function ShowingsCalendar({
   // Resolve display context through existing owned inventory and lead identities.
   const resolvedShowings: Showing[] = showings
     .filter(showing => Boolean(getShowingScheduledDate(showing)))
+    .filter(showing => matchesTransactionFilter(
+      showing.propertyId == null ? null : publicProperties.get(showing.propertyId)?.listingType,
+      transaction,
+    ))
     .map(showing => {
       const listing = resolvedListings.find(listing => listing.id === showing.listingId);
       const lead = leads.find(lead => lead.id === showing.leadId);
+      const property = showing.propertyId == null ? undefined : publicProperties.get(showing.propertyId);
       return {
         ...showing,
-        property: showing.property ?? listing ?? null,
+        property: showing.property ?? listing ?? property ?? null,
         client:
           showing.client ??
           (lead ? { name: lead.name, email: lead.email, phone: lead.phone } : null),
@@ -350,6 +374,12 @@ export function ShowingsCalendar({
         <WorkspaceRetry label="available properties" retry={() => void retryListings()} />
       )}
       {pipelineError && <WorkspaceRetry label="client names" retry={() => void retryPipeline()} />}
+      {transaction !== 'all' && inventory.error && (
+        <WorkspaceRetry label="some viewing property types" retry={() => void inventory.refetch()} />
+      )}
+      {transaction !== 'all' && (inventory.data?.length ?? 0) >= workspaceInventoryLimit && (
+        <p className="text-sm text-slate-600">Older properties can appear under Unknown type.</p>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <Button onClick={openBookingDialog} className="gap-2">
@@ -457,7 +487,7 @@ export function ShowingsCalendar({
             </div>
           </CardContent>
         </Card>
-      ) : isLoading ? (
+      ) : isLoading || (transaction !== 'all' && (inventory.isLoading || pipelineLoading)) ? (
         <Card>
           <CardContent className="p-6 text-center text-muted-foreground">
             Loading showings...

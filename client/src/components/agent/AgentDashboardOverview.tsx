@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Link, useLocation } from 'wouter';
+import { Link, useLocation, useSearch } from 'wouter';
 import { calendarDayKey, calendarDayHref } from '@/lib/agentCalendar';
 import { useAuth } from '@/_core/hooks/useAuth';
 import { trpc } from '@/lib/trpc';
@@ -34,10 +34,16 @@ import {
   inbox,
   priorityRows,
   clockTime,
+  authoredTransactionType,
+  filterPipeline,
+  isLiveProperty,
+  matchesTransactionFilter,
+  showingInventoryInput,
+  workspaceInventoryLimit,
   type Priority,
   type Pipeline,
-  type TransactionFilter,
 } from './today/workspace';
+import { WorkspaceTransaction, workspaceHref, workspaceTransaction } from './WorkspaceTransaction';
 import { Agenda } from './today/Agenda';
 import { ListingPanel, OpportunityPanel } from './today/Portfolio';
 import { Priorities } from './today/Priorities';
@@ -85,9 +91,9 @@ export function AgentDashboardOverview({
 }) {
   const [, setLocation] = useLocation();
   const { user } = useAuth();
+  const transaction = workspaceTransaction(useSearch());
 
   const [chosenDay, setChosenDay] = useState<Date | null>(null);
-  const [transactionFilter, setTransactionFilter] = useState<TransactionFilter>('all');
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 60000);
@@ -99,15 +105,6 @@ export function AgentDashboardOverview({
   } | null>(null);
   const operationalDataEnabled = user?.role === 'agent' && isAgentPlanEntitled(onboardingStatus);
 
-  const {
-    data: cachedStats,
-    isLoading: statsLoading,
-    isError: statsFailed,
-    refetch: retryStats,
-  } = trpc.agent.getDashboardStats.useQuery(undefined, {
-    enabled: operationalDataEnabled,
-    retry: false,
-  });
   const recordSurfaceView = trpc.agent.recordSurfaceView.useMutation();
   useEffect(() => {
     recordSurfaceView.mutate({ surface: 'dashboard' });
@@ -130,7 +127,7 @@ export function AgentDashboardOverview({
     isLoading: listingsLoading,
     refetch: retryListings,
   } = trpc.agent.getMyListings.useQuery(
-    { status: 'all', limit: 24 },
+    showingInventoryInput,
     { enabled: operationalDataEnabled, retry: false },
   );
 
@@ -159,14 +156,15 @@ export function AgentDashboardOverview({
   // projection before building the UI, even on the first render after lapse.
   const leadsReady = operationalDataEnabled && !pipelineFailed && !pipelineLoading;
   const pipeline: Pipeline = leadsReady && cachedPipelineData ? cachedPipelineData : {};
-  const mail = inbox(pipeline, now);
-  const stats = operationalDataEnabled && !statsFailed ? cachedStats : undefined;
+  const scopedPipeline = filterPipeline(pipeline, transaction);
+  const mail = inbox(scopedPipeline, now);
   const listingsData = operationalDataEnabled && !listingsFailed ? cachedListingsData : undefined;
   const authoredListings =
     operationalDataEnabled && !authoredFailed ? (cachedAuthoredListingsData ?? []) : [];
   const activeListings = (listingsData ?? []).filter(
     row =>
-      ['available', 'published'].includes(String(row.status)) &&
+      isLiveProperty(row.status) &&
+      matchesTransactionFilter(row.listingType, transaction) &&
       Number.isSafeInteger(row.id) &&
       row.id > 0,
   );
@@ -176,14 +174,14 @@ export function AgentDashboardOverview({
     pipeline,
     listingsData ?? [],
     authoredListings,
-  ).filter(row => row.day === calendarDayKey(now));
+  ).filter(row => row.day === calendarDayKey(now) && row.status === 'scheduled' && matchesTransactionFilter(row.transaction, transaction));
   const events = agenda(
     !operationalDataEnabled || weekQuery.isError ? [] : (weekQuery.data ?? []),
     pipeline,
     listingsData ?? [],
     authoredListings,
-  );
-  const nextViewing = todaysShowings.find(item => item.status === 'scheduled' && item.at >= now);
+  ).filter(row => matchesTransactionFilter(row.transaction, transaction));
+  const nextViewing = todaysShowings.find(item => item.at >= now);
   const entitlements = onboardingStatus?.entitlements;
   const profileCompletionScore = onboardingStatus?.profileCompletionScore ?? 0;
   const profileSetupFlags = onboardingStatus?.profileCompletionFlags ?? [];
@@ -235,14 +233,16 @@ export function AgentDashboardOverview({
     window.localStorage.setItem(GUIDANCE_STORAGE_KEY, JSON.stringify(next));
   };
 
-  const activeListingCount = stats?.activeListings ?? activeListings.length;
-  const inventoryLoading = Boolean(listingsLoading || authoredListingsLoading || statsLoading);
-  const inventoryFailed =
-    operationalDataEnabled && Boolean(listingsFailed || authoredFailed || statsFailed);
+  const inventoryLoading = Boolean(listingsLoading || authoredListingsLoading);
+  const inventoryFailed = operationalDataEnabled && Boolean(listingsFailed || authoredFailed);
+  const listingsAreBounded = (listingsData?.length ?? 0) >= workspaceInventoryLimit;
+  const scopedAuthored = authoredListings.filter(row =>
+    matchesTransactionFilter(authoredTransactionType(row.action), transaction),
+  );
   const inventory = agentListingProgress({
-    authored: authoredListings,
+    authored: scopedAuthored,
     active: activeListings,
-    hasHistory: Boolean(listingsData?.length || activeListingCount > 0),
+    hasHistory: Boolean(listingsData?.length),
     loading: inventoryLoading,
     failed: inventoryFailed,
   });
@@ -289,7 +289,13 @@ export function AgentDashboardOverview({
         label: needsProfileCompletion ? 'Continue setup' : dashboardJourney.label,
         href: needsProfileCompletion ? '/agent/setup' : dashboardJourney.href,
       };
-  const priorities = priorityRows(mail, inventory, nextViewing, now, setup);
+  const scopedInventory = transaction !== 'all' && ['empty', 'history'].includes(inventory.state)
+    ? undefined
+    : inventory;
+  const priorities = priorityRows(mail, scopedInventory, nextViewing, now, setup).map(row => ({
+    ...row,
+    href: row.href && workspaceHref(row.href, transaction),
+  }));
   const metrics = [
     {
       label: 'New enquiries',
@@ -315,8 +321,8 @@ export function AgentDashboardOverview({
     },
     {
       label: 'Active listings',
-      value: inventoryLoading || inventoryFailed ? null : activeListingCount,
-      hint: inventoryStatus,
+      value: listingsLoading || listingsFailed || !listingsData ? null : activeListings.length,
+      hint: listingsAreBounded ? 'In the latest loaded records' : transaction === 'all' ? inventoryStatus : 'Open inventory',
       icon: Building2,
       href: inventoryHref,
       tone: 'bg-teal-50 text-teal-700',
@@ -439,6 +445,7 @@ export function AgentDashboardOverview({
           </Button>
         </div>
 
+        {operationalDataEnabled && <WorkspaceTransaction />}
         {operationalDataEnabled && (
           <section
             aria-label="Today at a glance"
@@ -447,7 +454,7 @@ export function AgentDashboardOverview({
             {metrics.map(({ label, value, hint, icon: Icon, href, tone, failed }, i) => (
               <Link
                 key={label}
-                href={href}
+                href={workspaceHref(href, transaction)}
                 aria-label={'Open ' + label.toLowerCase()}
                 aria-describedby={'metric-' + i}
                 className={cn(
@@ -506,7 +513,6 @@ export function AgentDashboardOverview({
                 onClick={() => {
                   if (listingsFailed) void retryListings();
                   if (authoredFailed) void retryAuthored();
-                  if (statsFailed) void retryStats();
                 }}
               >
                 Retry listings
@@ -520,31 +526,6 @@ export function AgentDashboardOverview({
           </div>
         )}
         <div
-          className="flex flex-wrap items-center gap-2"
-          role="group"
-          aria-label="Filter workspace by transaction type"
-        >
-          <span className="text-sm font-medium text-slate-600">Workspace:</span>
-          {([
-            ['all', 'All work'],
-            ['sale', 'Sales'],
-            ['rent', 'Rentals'],
-            ['unknown', 'Unknown type'],
-          ] as const).map(([filter, label]) => {
-            return (
-              <button
-                key={filter}
-                type="button"
-                aria-pressed={transactionFilter === filter}
-                onClick={() => setTransactionFilter(filter)}
-                className="min-h-10 rounded-full border px-3 text-sm font-medium aria-pressed:border-primary aria-pressed:bg-blue-50 aria-pressed:text-primary"
-              >
-                {label}
-              </button>
-            );
-          })}
-        </div>
-        <div
           className={cn(
             'grid items-start gap-5',
             operationalDataEnabled && 'min-[1140px]:grid-cols-[minmax(0,1.7fr)_minmax(320px,1fr)]',
@@ -555,8 +536,9 @@ export function AgentDashboardOverview({
               rows={priorities}
               enabled={operationalDataEnabled}
               unavailable={!!pipelineFailed || inventoryFailed || !!todayQuery.isError}
+              transaction={transaction}
             />
-            {leadsReady && <OpportunityPanel pipeline={pipeline} transaction={transactionFilter} />}
+            {leadsReady && <OpportunityPanel pipeline={scopedPipeline} transaction={transaction} />}
           </div>
           {operationalDataEnabled && (
             <div className="grid min-w-0 gap-5">
@@ -569,9 +551,10 @@ export function AgentDashboardOverview({
                 loading={weekQuery.isLoading}
                 failed={weekQuery.isError}
                 retry={() => void weekQuery.refetch()}
+                transaction={transaction}
               />
               {canPublishListings && !inventoryFailed && (
-                <ListingPanel listings={activeListings} transaction={transactionFilter} />
+                <ListingPanel listings={activeListings} transaction={transaction} />
               )}
             </div>
           )}

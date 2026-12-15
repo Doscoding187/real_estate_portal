@@ -7,7 +7,8 @@ import { AgentJourneyStatusErrorState } from '@/components/agent/AgentJourneySta
 import { ShowingsCalendar } from '@/components/agent/ShowingsCalendar';
 import { FollowUpQueue } from '@/components/agent/FollowUpQueue';
 import { WorkspaceHeader, WorkspaceRetry } from '@/components/agent/WorkspaceHeader';
-import { agenda, clockTime, inbox, shiftDay } from '@/components/agent/today/workspace';
+import { agenda, clockTime, filterPipeline, inbox, matchesTransactionFilter, shiftDay, showingInventoryInput, workspaceInventoryLimit } from '@/components/agent/today/workspace';
+import { WorkspaceTransaction, workspaceHref, workspaceTransaction } from '@/components/agent/WorkspaceTransaction';
 import { panel, heading } from '@/components/agent/today/styles';
 import { Button } from '@/components/ui/button';
 import { useAgentOnboardingStatus } from '@/hooks/useAgentOnboardingStatus';
@@ -40,7 +41,10 @@ const sections = [
 export default function AgentProductivity() {
   const [, setLocation] = useLocation();
   const search = useSearch();
+  const transaction = workspaceTransaction(search);
   const active = productivityTab(search);
+  const calendarDate = calendarDateFromSearch(search);
+  const bookingOpen = new URLSearchParams(search).get('book') === '1';
   const inTasks = productivitySection(search) === 'tasks';
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -92,6 +96,10 @@ export default function AgentProductivity() {
     viewingOptions,
   );
   const listings = trpc.agent.getShowingListingOptions.useQuery(undefined, viewingOptions);
+  const inventory = trpc.agent.getMyListings.useQuery(showingInventoryInput, {
+    ...viewingOptions,
+    enabled: viewingOptions.enabled && transaction !== 'all',
+  });
   const utils = trpc.useUtils();
   const markRead = trpc.agent.markNotificationAsRead.useMutation({
     onSuccess: async () => {
@@ -102,9 +110,15 @@ export default function AgentProductivity() {
     },
     onError: error => toast.error(error.message || 'Unable to mark notification as read'),
   });
-  const mail = inbox(pipeline.data ?? {}, now);
-  const upcoming = agenda(showings.data ?? [], pipeline.data ?? {}, [], listings.data ?? []).filter(
-    row => row.status === 'scheduled' && row.at >= now,
+  const leads = pipeline.error ? {} : (pipeline.data ?? {});
+  const mail = inbox(filterPipeline(leads, transaction), now);
+  const upcoming = agenda(
+    showings.data ?? [],
+    leads,
+    inventory.error || transaction === 'all' ? [] : (inventory.data ?? []),
+    listings.error ? [] : (listings.data ?? []),
+  ).filter(
+    row => row.status === 'scheduled' && row.at >= now && matchesTransactionFilter(row.transaction, transaction),
   );
   return (
     <AgentAppShell>
@@ -149,14 +163,14 @@ export default function AgentProductivity() {
                   : 'Plan viewings and open the client’s conversation.'
               }
             >
-              <Button variant="outline" onClick={() => setLocation('/agent/leads')}>
+              <Button variant="outline" onClick={() => setLocation(workspaceHref('/agent/leads', transaction))}>
                 <Users size={16} />
                 Leads &amp; CRM
               </Button>
               {active !== 'calendar' && (
                 <Button
                   className="xl:hidden"
-                  onClick={() => setLocation(calendarDayHref(now) + '&book=1')}
+                  onClick={() => setLocation(workspaceHref(calendarDayHref(now) + '&book=1', transaction))}
                 >
                   <CalendarDays size={16} />
                   Book viewing
@@ -178,7 +192,7 @@ export default function AgentProductivity() {
                   <button
                     key={key}
                     aria-current={key === active ? 'page' : undefined}
-                    onClick={() => setLocation('/agent/productivity?tab=' + key)}
+                    onClick={() => setLocation(workspaceHref('/agent/productivity?tab=' + key, transaction))}
                     className="flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-semibold text-slate-600 hover:bg-slate-50 aria-[current=page]:bg-blue-50 aria-[current=page]:text-primary sm:flex-row sm:gap-2 sm:px-4 sm:text-sm"
                   >
                     <span className="relative">
@@ -197,11 +211,13 @@ export default function AgentProductivity() {
                 );
               })}
             </nav>
+            {active !== 'alerts' && <WorkspaceTransaction />}
             {active === 'calendar' && (
               <ShowingsCalendar
-                key={search}
-                initialDate={calendarDateFromSearch(search)}
-                initialBookingOpen={new URLSearchParams(search).get('book') === '1'}
+                key={`${calendarDate?.getTime()}-${bookingOpen}`}
+                initialDate={calendarDate}
+                initialBookingOpen={bookingOpen}
+                transaction={transaction}
               />
             )}
             {active === 'tasks' &&
@@ -210,19 +226,30 @@ export default function AgentProductivity() {
               ) : pipeline.isLoading ? (
                 <p role="status">Loading follow-ups…</p>
               ) : (
-                <FollowUpQueue mail={mail} now={now} />
+                <FollowUpQueue
+                  mail={mail}
+                  now={now}
+                  transaction={transaction}
+                  scheduled={transaction === 'all' ? mail.scheduled : inbox(leads, now).scheduled}
+                />
               ))}
             {active === 'showings' && (
               <section className={panel}>
                 <h2 className={cn(heading, 'p-5')}>Viewings in the next 30 days</h2>
                 {showings.error ? (
                   <WorkspaceRetry label="viewings" retry={() => void showings.refetch()} />
-                ) : showings.isLoading ? (
+                ) : showings.isLoading || (transaction !== 'all' && (inventory.isLoading || pipeline.isLoading)) ? (
                   <p className="p-5" role="status">
                     Loading viewings…
                   </p>
                 ) : (
                   <>
+                    {transaction !== 'all' && inventory.error && (
+                      <WorkspaceRetry label="some viewing property types" retry={() => void inventory.refetch()} />
+                    )}
+                    {transaction !== 'all' && (inventory.data?.length ?? 0) >= workspaceInventoryLimit && (
+                      <p className="px-5 pb-4 text-sm text-slate-600">Older properties can appear under Unknown type.</p>
+                    )}
                     {(pipeline.error || listings.error) && (
                       <WorkspaceRetry
                         label="some client or property names"
@@ -234,14 +261,14 @@ export default function AgentProductivity() {
                     )}
                     {!upcoming.length && (
                       <p className="px-5 pb-6 text-sm text-slate-600">
-                        No upcoming viewings in this period.
+                        {transaction === 'all' ? 'No upcoming viewings in this period.' : 'No upcoming viewings match this filter.'}
                       </p>
                     )}
                     {upcoming.map(viewing => (
                       <button
                         key={viewing.id}
                         className="flex w-full items-center gap-4 border-t border-slate-100 p-5 text-left hover:bg-slate-50"
-                        onClick={() => setLocation(calendarDayHref(viewing.at))}
+                        onClick={() => setLocation(workspaceHref(calendarDayHref(viewing.at), transaction))}
                       >
                         <time className="w-20 shrink-0 rounded-xl bg-blue-50 p-2 text-center text-xs font-medium text-primary">
                           {viewing.at.toLocaleDateString('en-ZA', {

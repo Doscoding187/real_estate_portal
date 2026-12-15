@@ -1,6 +1,6 @@
 import { readCorePropertyInformation } from '@shared/core-property-information';
 import { isLandVerticalAvailable } from '@shared/landLaunchPolicy';
-import { stages, type Pipeline, type Property, type Authored } from './today/workspace';
+import { authoredTransactionType, stages, type Pipeline, type Property, type Authored } from './today/workspace';
 
 export const listingTabs = [
   ['active', 'Active'],
@@ -50,16 +50,16 @@ export function privateInventoryRow(listing: Authored) {
     publicPropertyId: null,
     title: listing.title || 'Untitled listing',
     action: listing.action,
+    listingType: authoredTransactionType(listing.action),
     address: listing.address,
     city: listing.city,
     suburb: listing.suburb,
     province: listing.province,
-    price: Number(
-      listing.pricing?.askingPrice ||
-        listing.pricing?.monthlyRent ||
-        listing.pricing?.startingBid ||
-        0,
-    ),
+    price: Number((listing.action === 'rent'
+      ? listing.pricing?.monthlyRent
+      : listing.action === 'auction'
+        ? listing.pricing?.startingBid
+        : listing.pricing?.askingPrice) ?? 0),
     bedrooms: core.bedrooms?.status === 'known' ? core.bedrooms.value : null,
     bathrooms: core.bathrooms?.status === 'known' ? core.bathrooms.value : null,
     houseAreaM2: core.internalArea?.status === 'known' ? core.internalArea.valueM2 : null,
@@ -74,6 +74,17 @@ export function privateInventoryRow(listing: Authored) {
   };
 }
 
+export function propertyInventoryPrice(listing: Property) {
+  const price = listing.listingType === 'rent'
+    ? listing.pricing?.monthlyRent
+    : listing.listingType === 'auction'
+      ? listing.pricing?.startingBid
+      : listing.listingType === 'sale'
+        ? listing.pricing?.askingPrice
+        : null;
+  return Number(price ?? listing.price ?? 0);
+}
+
 export function propertyInventoryRow(
   listing: Property,
   counts: ReturnType<typeof enquiryIndex> | null,
@@ -85,13 +96,7 @@ export function propertyInventoryRow(
     listingId: listing.sourceListingId == null ? null : Number(listing.sourceListingId),
     publicPropertyId: listing.id,
     houseAreaM2: listing.internalAreaM2 ?? listing.area,
-    price: Number(
-      listing.pricing?.askingPrice ||
-        listing.pricing?.monthlyRent ||
-        listing.pricing?.startingBid ||
-        listing.price ||
-        0,
-    ),
+    price: propertyInventoryPrice(listing),
     enquiries: counts ? (count?.total ?? 0) : null,
     newEnquiries: count?.fresh,
   };

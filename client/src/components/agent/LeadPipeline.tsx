@@ -1,5 +1,5 @@
 import { isExplicitRentListing, withRentalPeriod } from '@/lib/rentPresentation';
-import type { Lead } from './today/workspace';
+import { leadContext, matchesTransactionFilter, type Lead, type TransactionFilter } from './today/workspace';
 import { ConversationList } from './ConversationList';
 import { WorkspaceRetry } from './WorkspaceHeader';
 import { calendarTimestamp } from '@/lib/agentCalendar';
@@ -280,9 +280,10 @@ interface LeadPipelineProps {
   className?: string;
   propertyId?: number;
   selectedLeadId?: number;
+  transaction?: TransactionFilter;
 }
 
-export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipelineProps) {
+export function LeadPipeline({ className, propertyId, selectedLeadId, transaction = 'all' }: LeadPipelineProps) {
   const [pipeline, setPipeline] = useState<Record<string, PipelineColumnState>>({
     new: { id: 'new', title: 'New Leads', leads: [], color: 'bg-blue-500' },
     contacted: { id: 'contacted', title: 'Connected', leads: [], color: 'bg-teal-500' },
@@ -536,16 +537,12 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
   }, [pipelineData]);
 
   const filteredLeads = (leads: Lead[]) => {
-    if (!searchQuery) return leads;
+    const query = searchQuery.trim().toLowerCase();
     return leads.filter(
       lead =>
-        lead.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        lead.email?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        lead.property?.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        lead.land?.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        lead.commercial?.listingTitle?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        lead.commercial?.assetName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        lead.commercial?.spaceIdentifier?.toLowerCase().includes(searchQuery.toLowerCase()),
+        matchesTransactionFilter(lead.property?.listingType, transaction) &&
+        (!query || [lead.name, lead.email, leadContext(lead), lead.commercial?.assetName, lead.commercial?.spaceIdentifier]
+          .some(value => value?.toLowerCase().includes(query))),
     );
   };
 
@@ -872,7 +869,7 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
         )}
       {display === 'List' ? (
         <ConversationList
-          filtered={Boolean(searchQuery || selectedSource || propertyId)}
+          filtered={Boolean(searchQuery || selectedSource || propertyId || transaction !== 'all')}
           groups={PIPELINE_STAGES.map(stage => ({
             ...stage,
             leads: filteredLeads(pipeline[stage.id].leads),

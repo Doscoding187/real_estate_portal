@@ -16,6 +16,8 @@ export const stages = [...openStages, 'won', 'closed', 'lost'] as const;
 export type Stage = (typeof stages)[number];
 export type Pipeline = Partial<Record<Stage, readonly Lead[]>>;
 export type TransactionFilter = 'all' | 'sale' | 'rent' | 'unknown';
+export const workspaceInventoryLimit = 50;
+export const showingInventoryInput = { status: 'all', limit: workspaceInventoryLimit };
 
 // Classify only from the canonical listing type. Enquiry wording and contact
 // details never imply transaction intent.
@@ -27,6 +29,36 @@ export function transactionType(value: unknown): Exclude<TransactionFilter, 'all
 
 export function matchesTransactionFilter(type: unknown, filter: TransactionFilter) {
   return filter === 'all' || transactionType(type) === filter;
+}
+
+export function authoredTransactionType(action: unknown) {
+  return action === 'sell' ? 'sale' : transactionType(action === 'rent' ? action : null);
+}
+
+export function filterPipeline(pipeline: Pipeline, filter: TransactionFilter) {
+  return Object.fromEntries(
+    stages.map(stage => [
+      stage,
+      (pipeline[stage] ?? []).filter(lead =>
+        matchesTransactionFilter(lead.property?.listingType, filter),
+      ),
+    ]),
+  ) as Record<Stage, Lead[]>;
+}
+
+export function isLiveProperty(status: unknown) {
+  return status === 'available' || status === 'published';
+}
+
+// Both inputs identify public properties. A showing's private listing ID is
+// never used to look up a public property's type.
+export function showingProperties(leads: Pipeline, properties: readonly Property[]) {
+  const index = new Map<number, NonNullable<Lead['property']> | Property>();
+  for (const lead of stages.flatMap(stage => leads[stage] ?? [])) {
+    if (lead.property) index.set(lead.property.id, lead.property);
+  }
+  for (const property of properties) index.set(property.id, property);
+  return index;
 }
 
 export function conversationHref(id: number) {
@@ -45,12 +77,13 @@ export function leadContext(lead: Lead) {
 }
 
 export function inbox(pipeline: Pipeline, now: Date) {
-  const active = openStages.flatMap(key => pipeline[key] ?? []);
+  const active = openStages
+    .flatMap(key => pipeline[key] ?? [])
+    .filter(lead => !['converted', 'closed', 'lost'].includes(lead.status));
   const fresh = (pipeline.new ?? []).filter(lead => lead.status === 'new');
   const today = calendarDayKey(now);
   const scheduled = active
     .flatMap(lead => {
-      if (['converted', 'closed', 'lost'].includes(lead.status)) return [];
       const at = calendarTimestamp(lead.nextFollowUp);
       if (!at) return [];
       return [{ lead, at, overdue: at < now }];
@@ -96,19 +129,20 @@ export function agenda(
     stages.flatMap(stage => leads[stage] ?? []).map(lead => [lead.id, lead.name]),
   );
   // Private authoring and public property IDs belong to separate namespaces.
-  const titles = new Map(properties.map(property => [property.id, property.title]));
+  const publicProperties = showingProperties(leads, properties);
   const drafts = new Map(authored.map(listing => [listing.id, listing.title]));
   return rows
     .flatMap(row => {
       const at = calendarTimestamp(row.scheduledAt);
       if (!at || row.status === 'cancelled') return [];
       const name = row.client?.name || (row.leadId && names.get(row.leadId)) || '';
+      const property = row.propertyId == null ? undefined : publicProperties.get(row.propertyId);
       const title =
         row.property?.title ||
-        (row.propertyId && titles.get(row.propertyId)) ||
+        property?.title ||
         (row.listingId && drafts.get(row.listingId)) ||
         'Property viewing';
-      return [{ id: row.id, at, day: calendarDayKey(at), status: row.status, name, title }];
+      return [{ id: row.id, at, day: calendarDayKey(at), status: row.status, name, title, transaction: transactionType(property?.listingType) }];
     })
     .sort((a, b) => a.at.getTime() - b.at.getTime());
 }
@@ -128,7 +162,7 @@ export type Priority = {
 
 export function priorityRows(
   mail: ReturnType<typeof inbox>,
-  inventory: Inventory,
+  inventory: Inventory | undefined,
   next: Appointment | undefined,
   now: Date,
   setup?: Priority,
@@ -164,7 +198,7 @@ export function priorityRows(
   if (enquiries.length) items.push(enquiries[0]);
   if (followUps.length) items.push(followUps[0]);
   if (setup) items.push(setup);
-  else if (!['loading', 'error'].includes(inventory.state)) {
+  else if (inventory && !['loading', 'error'].includes(inventory.state)) {
     items.push({
       key: 'inventory',
       group: 'Listings',

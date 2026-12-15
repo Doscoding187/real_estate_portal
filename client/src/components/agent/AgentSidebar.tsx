@@ -1,5 +1,6 @@
 import { productivitySection } from '@/lib/agentCalendar';
 import { useLocation, useSearch } from 'wouter';
+import { workspaceHref, workspaceTransaction } from './WorkspaceTransaction';
 import { useAuth } from '@/_core/hooks/useAuth';
 import { useAgentOnboardingStatus } from '@/hooks/useAgentOnboardingStatus';
 import { isAgentPlanEntitled } from '@/lib/agentJourney';
@@ -82,6 +83,7 @@ export function AgentSidebar({ mode = 'desktop' }: SidebarProps) {
     : 'AG';
 
   const search = useSearch();
+  const navigate = (href: string) => setLocation(workspaceHref(href, workspaceTransaction(search)));
   const currentPath =
     location === '/agent/productivity'
       ? location + '?tab=' + productivitySection(search)
@@ -138,13 +140,13 @@ export function AgentSidebar({ mode = 'desktop' }: SidebarProps) {
             title="Workspace"
             items={operateLinks}
             currentPath={currentPath}
-            onNavigate={setLocation}
+            onNavigate={navigate}
           />
           <SidebarSection
             title="Property"
             items={listings}
             currentPath={currentPath}
-            onNavigate={setLocation}
+            onNavigate={navigate}
             className="mt-5"
           />
           <SidebarSection

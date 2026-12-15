@@ -3,7 +3,9 @@ import { useLocation, useSearch } from 'wouter';
 import { AgentAppShell } from '@/components/agent/AgentAppShell';
 import { agentPageStyles } from '@/components/agent/agentPageStyles';
 import { WorkspaceHeader, WorkspaceRetry } from '@/components/agent/WorkspaceHeader';
+import { WorkspaceTransaction, workspaceHref, workspaceTransaction } from '@/components/agent/WorkspaceTransaction';
 import { panel } from '@/components/agent/today/styles';
+import { filterPipeline, inbox, stages, type Stage } from '@/components/agent/today/workspace';
 import { LeadPipeline } from '@/components/agent/LeadPipeline';
 import { AgentFeatureLockedState } from '@/components/agent/AgentFeatureLockedState';
 import { AgentJourneyStatusErrorState } from '@/components/agent/AgentJourneyStatusErrorState';
@@ -30,56 +32,8 @@ import {
   Users,
 } from 'lucide-react';
 
-type LeadPipelineItem = {
-  id: number;
-  name: string;
-  email: string;
-  phone: string;
-  status: string;
-  source: string;
-  consent: {
-    capturedAt: string | null;
-    version: string | null;
-    source: string | null;
-  };
-  delivery: {
-    status: string;
-    attempts: unknown;
-    lastAttemptAt: string | null;
-    lastError: string | null;
-  };
-  notes: string | null;
-  createdAt: string | Date;
-  property: {
-    id: number;
-    title: string;
-    city: string;
-    price: number;
-  } | null;
-  land?: { title: string } | null;
-  commercial?: {
-    listingTitle: string;
-    assetName: string;
-    spaceIdentifier: string;
-    useType: string;
-    rentableAreaM2: number | null;
-    city: string | null;
-    province: string | null;
-  } | null;
-};
-
-type PipelineData = {
-  new: LeadPipelineItem[];
-  contacted: LeadPipelineItem[];
-  viewing: LeadPipelineItem[];
-  offer: LeadPipelineItem[];
-  won: LeadPipelineItem[];
-  closed: LeadPipelineItem[];
-  lost: LeadPipelineItem[];
-};
-
 const STAGE_META: Array<{
-  key: keyof PipelineData;
+  key: Stage;
   label: string;
   tone: string;
 }> = [
@@ -237,6 +191,7 @@ function LeadResponseSummaryPanel({ summary }: { summary?: LeadResponseSummary }
 export default function AgentLeads() {
   const [, setLocation] = useLocation();
   const search = useSearch();
+  const transaction = workspaceTransaction(search);
   const [activeTab, setActiveTab] = useState('pipeline');
   const {
     status,
@@ -278,11 +233,6 @@ export default function AgentLeads() {
     enabled: leadsEnabled,
     refetchOnWindowFocus: false,
   });
-  const { data: stats } = trpc.agent.getDashboardStats.useQuery(undefined, {
-    enabled: leadsEnabled,
-    retry: false,
-  });
-
   const {
     data: pipelineData,
     error: pipelineError,
@@ -316,40 +266,20 @@ export default function AgentLeads() {
   );
 
   const pipeline = useMemo(
-    () =>
-      (pipelineData || {
-        new: [],
-        contacted: [],
-        viewing: [],
-        offer: [],
-        won: [],
-        closed: [],
-        lost: [],
-      }) as PipelineData,
-    [pipelineData],
+    () => filterPipeline(pipelineError ? {} : (pipelineData ?? {}), transaction),
+    [pipelineData, pipelineError, transaction],
   );
 
   const allLeads = useMemo(
-    () =>
-      [
-        ...pipeline.new,
-        ...pipeline.contacted,
-        ...pipeline.viewing,
-        ...pipeline.offer,
-        ...pipeline.won,
-        ...pipeline.closed,
-        ...pipeline.lost,
-      ] as LeadPipelineItem[],
+    () => stages.flatMap(stage => pipeline[stage]),
     [pipeline],
   );
 
   const selectedProperty =
     propertyId && leadsEnabled && !pipelineError
-      ? allLeads.find(lead => lead.property?.id === propertyId)?.property
+      ? stages.flatMap(stage => pipelineData?.[stage] ?? []).find(lead => lead.property?.id === propertyId)?.property
       : null;
-  const activeLeadCount = allLeads.filter(
-    lead => !['converted', 'closed', 'lost'].includes(lead.status),
-  ).length;
+  const mail = inbox(pipeline, new Date());
   const propertyLinkedCount = allLeads.filter(lead =>
     Boolean(lead.property || lead.commercial || lead.land),
   ).length;
@@ -434,35 +364,36 @@ export default function AgentLeads() {
             >
               {propertyId && (
                 <>
-                  <Button variant="outline" onClick={() => setLocation('/agent/listings')}>
+                  <Button variant="outline" onClick={() => setLocation(workspaceHref('/agent/listings', transaction))}>
                     Listings
                   </Button>
-                  <Button variant="outline" onClick={() => setLocation('/agent/leads')}>
+                  <Button variant="outline" onClick={() => setLocation(workspaceHref('/agent/leads', transaction))}>
                     All leads
                   </Button>
                 </>
               )}
               <Button
                 variant="outline"
-                onClick={() => setLocation('/agent/productivity?tab=calendar')}
+                onClick={() => setLocation(workspaceHref('/agent/productivity?tab=calendar', transaction))}
               >
                 <CalendarDays size={16} />
                 Calendar
               </Button>
-              <Button onClick={() => setLocation('/agent/productivity?tab=tasks')}>
+              <Button onClick={() => setLocation(workspaceHref('/agent/productivity?tab=tasks', transaction))}>
                 <ListChecks size={16} />
                 Follow-ups
               </Button>
             </WorkspaceHeader>
+            {activeTab !== 'activity' && <WorkspaceTransaction />}
             {pipelineError ? (
               <WorkspaceRetry label="lead totals" retry={() => void reloadPipeline()} />
             ) : (
               <dl className={cn(panel, 'grid grid-cols-2 gap-y-4 py-4 sm:grid-cols-4')}>
                 {[
-                  { label: 'Active Leads', count: pipelineData && activeLeadCount },
-                  { label: 'New enquiries', count: pipelineData?.new.length },
+                  { label: 'Active Leads', count: pipelineData && mail.active.length },
+                  { label: 'New enquiries', count: pipelineData && mail.fresh.length },
                   { label: 'Property linked', count: pipelineData && propertyLinkedCount },
-                  { label: 'New this week · all', count: stats?.newLeadsThisWeek },
+                  { label: 'Follow-ups due', count: pipelineData && mail.due.length },
                 ].map(({ label, count }) => (
                   <div key={label} className="px-4 even:border-l sm:border-l sm:first:border-0">
                     <dt className="text-xs font-medium text-slate-600">{label}</dt>
@@ -496,6 +427,7 @@ export default function AgentLeads() {
                   key={propertyId ?? 'all'}
                   propertyId={propertyId}
                   selectedLeadId={selectedLeadId}
+                  transaction={transaction}
                 />
               </TabsContent>
 
@@ -542,7 +474,7 @@ export default function AgentLeads() {
 
                 <Card className={agentPageStyles.panel}>
                   <CardHeader>
-                    <CardTitle>Response discipline{propertyId ? ' · all leads' : ''}</CardTitle>
+                    <CardTitle>Response discipline{propertyId || transaction !== 'all' ? ' · all leads' : ''}</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-4">
                     {responseError ? (
