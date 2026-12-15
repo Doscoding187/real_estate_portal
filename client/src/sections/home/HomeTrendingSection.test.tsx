@@ -86,7 +86,12 @@ describe('HomeTrendingSection', () => {
             priceFrom: 1_250_000,
             priceTo: 2_450_000,
             bedroomRange: { min: 1, max: 3 },
-            highlights: ['Apartments', 'Security estate'],
+            highlights: ['Security estate'],
+            unitTypes: [
+              { structuralType: 'apartment', bedrooms: 1, priceFrom: 1_250_000, availabilityState: 'available' },
+              { structuralType: 'freestanding-house', bedrooms: 3, priceFrom: 2_450_000, availabilityState: 'available' },
+              { structuralType: 'townhouse', bedrooms: 2, priceFrom: 1_800_000, availabilityState: 'sold_out' },
+            ],
           },
         ],
       },
@@ -227,12 +232,15 @@ describe('HomeTrendingSection', () => {
     const stripSpace = (value: string) => value.replace(/\s+/g, '');
     const price = screen.getByText(content => stripSpace(content) === stripSpace(priceRange));
     expect(heading.compareDocumentPosition(price) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByText('New development')).toBeInTheDocument();
-    expect(screen.getByText('Sandton, Johannesburg')).toBeInTheDocument();
-    // Development-level facts only — no individual unit specification row.
-    expect(screen.getByText('1–3 Bedrooms')).toBeInTheDocument();
-    expect(screen.getByText('Apartments')).toBeInTheDocument();
+    // Stated classification badge replaces the generic badge.
     expect(screen.getByText('Security estate')).toBeInTheDocument();
+    expect(screen.queryByText('New development')).not.toBeInTheDocument();
+    expect(screen.getByText('Sandton, Johannesburg')).toBeInTheDocument();
+    // Offering row (eligible units only) + overall bedroom range; no unit specs.
+    expect(screen.getByText('Apartments')).toBeInTheDocument();
+    expect(screen.getByText('Houses')).toBeInTheDocument();
+    expect(screen.queryByText('Townhouses')).not.toBeInTheDocument();
+    expect(screen.getByText('1–3 bedrooms')).toBeInTheDocument();
     expect(screen.queryByText('64 m²')).not.toBeInTheDocument();
     expect(screen.queryByText('2-bed Apartment')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Sample Heights/ })).toHaveAttribute(
@@ -246,6 +254,7 @@ describe('HomeTrendingSection', () => {
       developmentType: 'residential',
       transactionType: 'for_sale',
       sortOption: 'date_desc',
+      includeUnitSize: true,
       pageSize: 10,
     });
     expect(searchDevelopmentsUseQuery.mock.calls[0][1]).toMatchObject({ enabled: true });
@@ -326,12 +335,19 @@ describe('HomeTrendingSection', () => {
       expect(
         screen.getByRole('heading', { level: 2, name: 'New developments in Gauteng' }),
       ).toBeInTheDocument();
-      // Whole developments with configuration-matched sample imagery.
+      // Whole developments: classification badges, single/multi offerings,
+      // the +3-types indicator, a long name, and a missing-information card.
       expect(screen.getByText('Sample Amberfield Heights')).toBeInTheDocument();
       expect(screen.getByText('Sample Sapphire Residences')).toBeInTheDocument();
-      expect(screen.getAllByText('New development')).toHaveLength(4);
-      expect(screen.getByText('1–3 Bedrooms')).toBeInTheDocument();
-      expect(screen.getByText('Freestanding homes')).toBeInTheDocument();
+      expect(screen.getByText('Lifestyle estate')).toBeInTheDocument();
+      expect(screen.getByText('Security estate')).toBeInTheDocument();
+      expect(screen.getByText('Residential complex')).toBeInTheDocument();
+      expect(screen.getAllByText('New development')).toHaveLength(2);
+      expect(screen.getByText('1–3 bedrooms')).toBeInTheDocument();
+      expect(screen.getByText('+1 more')).toBeInTheDocument();
+      expect(screen.getByText('Sample Cedar Junction Riverside Village')).toBeInTheDocument();
+      expect(screen.getByText('Sample Kloof View')).toBeInTheDocument();
+      expect(screen.getAllByTestId('development-fact-rows')).toHaveLength(5);
       expect(screen.getByRole('button', { name: 'Gauteng' })).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole('button', { name: 'Save Sample Amberfield Heights' }));
@@ -345,7 +361,10 @@ describe('HomeTrendingSection', () => {
   it('renders sparse preview developments and the empty preview state', () => {
     window.history.replaceState({}, '', '/?preview=sparse');
     const sparse = renderSection({ activeHeroTab: 'developments' });
-    expect(screen.getAllByText('New development')).toHaveLength(2);
+    // Sparse shows the first two developments, both classification-badged.
+    expect(screen.queryByText('New development')).not.toBeInTheDocument();
+    expect(screen.getByText('Lifestyle estate')).toBeInTheDocument();
+    expect(screen.getAllByTestId('development-fact-rows')).toHaveLength(2);
     sparse.unmount();
 
     window.history.replaceState({}, '', '/?preview=empty');

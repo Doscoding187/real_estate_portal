@@ -30,8 +30,12 @@ import {
   type TrendingRailCard,
 } from './useTrendingRailQuery';
 import {
-  developmentFactItems,
+  developmentBedroomItem,
+  developmentClassificationBadge,
+  developmentClassificationBadgeForLabel,
+  developmentFactRows,
   developmentPriceLabel,
+  offeringItemsForKeys,
   useDevelopmentRailQuery,
 } from './useDevelopmentRailQuery';
 import {
@@ -257,29 +261,40 @@ export function HomeTrendingSection({
           <Carousel opts={{ align: 'start', loop: false }} className="w-full" aria-label="Explore property carousel (preview data)">
             <CarouselContent className="-ml-3.5 justify-start pb-2">
               {isDevelopmentsTab
-                ? mockProjects.map(item => (
-                    <CarouselItem key={item.id} className="basis-[77%] pl-3.5 sm:basis-[64%] md:basis-1/2 lg:basis-1/4">
-                      <SimpleHomeListingCard
-                        id={item.id}
-                        title={item.name}
-                        city=""
-                        locationLabel={item.locationLabels.join(', ')}
-                        image={item.image}
-                        href={item.href}
-                        price={item.priceFrom}
-                        priceRangeLabel={developmentPriceLabel(item)}
-                        titleFirst
-                        detailItems={developmentFactItems(item)}
-                        listingType="sale"
-                        badgeLabel="New development"
-                        favoriteLabel={{
-                          save: `Save ${item.name}`,
-                          remove: `Remove ${item.name} from saved`,
-                        }}
-                        onFavoriteClick={() => toast.info('Preview data — saving is disabled in preview.')}
-                      />
-                    </CarouselItem>
-                  ))
+                ? mockProjects.map(item => {
+                    const badge = developmentClassificationBadgeForLabel(item.classification);
+                    const bedroom = developmentBedroomItem({
+                      unitTypes: [],
+                      bedroomRange: item.bedroomRange,
+                    });
+                    return (
+                      <CarouselItem key={item.id} className="basis-[77%] pl-3.5 sm:basis-[64%] md:basis-1/2 lg:basis-1/4">
+                        <SimpleHomeListingCard
+                          id={item.id}
+                          title={item.name}
+                          city=""
+                          locationLabel={item.locationLabels.join(', ')}
+                          image={item.image}
+                          href={item.href}
+                          price={item.priceFrom}
+                          priceRangeLabel={developmentPriceLabel(item)}
+                          titleFirst
+                          factRows={[
+                            offeringItemsForKeys(item.offerings ?? []),
+                            bedroom ? [bedroom] : [],
+                          ]}
+                          listingType="sale"
+                          badgeLabel={badge?.label ?? 'New development'}
+                          badgeIcon={badge?.icon}
+                          favoriteLabel={{
+                            save: `Save ${item.name}`,
+                            remove: `Remove ${item.name} from saved`,
+                          }}
+                          onFavoriteClick={() => toast.info('Preview data — saving is disabled in preview.')}
+                        />
+                      </CarouselItem>
+                    );
+                  })
                 : mockListings.map(item => (
                     <CarouselItem key={item.id} className="basis-[77%] pl-3.5 sm:basis-[64%] md:basis-1/2 lg:basis-1/4">
                       <SimpleHomeListingCard
@@ -422,25 +437,28 @@ export function HomeTrendingSection({
           >
             <CarouselContent className="-ml-3.5 justify-start pb-2">
               {isDevelopmentsTab
-                ? projectItems.map(item => (
-                    <CarouselItem
-                      key={item.id}
-                      className="basis-[77%] pl-3.5 sm:basis-[64%] md:basis-1/2 lg:basis-1/4"
-                    >
-                      <div className="relative h-full">
-                        <SimpleHomeListingCard
-                          id={String(item.id)}
-                          title={item.name}
-                          city=""
-                          locationLabel={item.locationLabels.join(', ')}
-                          image={item.images[0] ?? ''}
-                          href={item.canonicalRoute}
-                          price={item.priceFrom}
-                          priceRangeLabel={developmentPriceLabel(item)}
-                          titleFirst
-                          detailItems={developmentFactItems(item)}
-                          listingType="sale"
-                          badgeLabel="New development"
+                ? projectItems.map(item => {
+                    const badge = developmentClassificationBadge(item);
+                    return (
+                      <CarouselItem
+                        key={item.id}
+                        className="basis-[77%] pl-3.5 sm:basis-[64%] md:basis-1/2 lg:basis-1/4"
+                      >
+                        <div className="relative h-full">
+                          <SimpleHomeListingCard
+                            id={String(item.id)}
+                            title={item.name}
+                            city=""
+                            locationLabel={item.locationLabels.join(', ')}
+                            image={item.images[0] ?? ''}
+                            href={item.canonicalRoute}
+                            price={item.priceFrom}
+                            priceRangeLabel={developmentPriceLabel(item)}
+                            titleFirst
+                            factRows={developmentFactRows(item)}
+                            listingType="sale"
+                            badgeLabel={badge?.label ?? 'New development'}
+                            badgeIcon={badge?.icon}
                           isSaved={savedDevelopments.isSaved(String(item.id))}
                           favoriteLabel={{
                             save: `Save ${item.name}`,
@@ -471,10 +489,11 @@ export function HomeTrendingSection({
                               previous => new Set(previous).add(item.images[0] ?? ''),
                             )
                           }
-                        />
-                      </div>
-                    </CarouselItem>
-                  ))
+                          />
+                        </div>
+                      </CarouselItem>
+                    );
+                  })
                 : trendingItems.map(item => (
                 <CarouselItem
                   key={item.id}

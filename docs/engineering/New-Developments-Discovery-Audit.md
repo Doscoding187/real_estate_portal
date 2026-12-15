@@ -681,3 +681,48 @@ populated unchanged). Full CI on the correction commit recorded on PR #829.
 Limitations unchanged: live inventory unverified locally (no backend/DB
 Authority; D-007); rental/mixed-use/account-saving/caps/monetisation deferred.
 Next: founder approval of revised visuals, then merge decision.
+
+---
+
+# Phase 1 final refinement — card design (2026-12-15)
+
+_Status: **implemented on PR #829; awaiting founder approval of final preview. Not merged/deployed.**_
+
+Founder-approved final project-card design: classification badge (icon +
+stated classification, generic fallback) top-left, name 14px → price range
+13px → location, divider, fixed two-row facts (offerings max two named +
+"+N more", then overall bedroom range), reserved row space so every card
+keeps identical height (verified: facts area 46px on all five preview cards,
+desktop + mobile).
+
+Authoritative data notes:
+
+- Offerings derive from eligible units (available + priced) and their own
+  `structuralType` values (shared `STRUCTURAL_TYPES` taxonomy; deterministic
+  order Apartments → Houses → Townhouses → Duplexes with distinct shared
+  icons in `propertyFactIcons`). Cluster homes have no distinct structural
+  value and are **not** guessed. Bedroom range derives from the same eligible
+  units.
+- **API change (flagged):** `structuralType` was already produced by
+  `publicDevelopmentSearchService` under `includeUnitSize`, but the public
+  `searchDevelopments` router input was strict without the field. Smallest
+  coherent fix implemented: one additive optional `includeUnitSize` boolean
+  on that procedure (no service change, no migration). Without it, offerings
+  could only be inferred from names/highlights, which the mandate forbids.
+- Classification badge: exact-match (case-insensitive) against developer-
+  stated highlights only (Security/Lifestyle/Eco/Golf/Country estate,
+  Residential complex, Retirement village); otherwise generic badge.
+- Shared icons extended in `propertyFactIcons.ts`
+  (`DEVELOPMENT_OFFERING_ICONS`, `DEVELOPMENT_CLASSIFICATION_ICONS`) for reuse.
+
+Card: additive `titleFirst` typography (14px name / 13px price / 10px badge),
+`badgeIcon`, and `factRows` (fixed two-row area, reserved empty rows,
+"+N more"). Buy/Rent rendering paths unchanged. Preview now demonstrates
+apartment-only, houses-only, apartments+houses, 3+ types (long name), and
+missing-information developments with configuration-matched imagery.
+
+Screenshots: `docs/engineering/assets/new-developments-final/` (desktop +
+mobile populated preview, Buy populated unchanged). Focused tests incl.
+hook helpers, card hierarchy/fact-rows, section badges/offerings/save,
+preview scenarios, hero, and the router contract case — see PR #829.
+Next: founder approval of final preview, then merge decision.
