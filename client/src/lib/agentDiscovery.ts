@@ -207,6 +207,8 @@ export type AgentDiscoveryQueryState = {
   sort: ResultsSort;
   /** True when the URL represents an explicit focused search. */
   isFocused: boolean;
+  /** True only for an explicit full-results view (mode=results). */
+  isFullResults: boolean;
 };
 
 /**
@@ -254,6 +256,7 @@ export function parseAgentDiscoveryQuery(search: string): AgentDiscoveryQuerySta
     language,
     sort,
     isFocused,
+    isFullResults: params.get('mode') === 'results',
   };
 }
 

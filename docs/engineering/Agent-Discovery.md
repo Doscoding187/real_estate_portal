@@ -441,3 +441,56 @@ approved hero (Iteration 4, incl. full-bleed photo-edge fix `059c7d0e`).
 
 No push/PR without founder approval. Next section per founder plan:
 professional discovery/agent cards refinement on request.
+
+---
+
+## Iteration 6 — three-state progressive discovery (2026-12-14, local checkpoint)
+
+Founder refinement: hero submission must not discard the landing page.
+Three states on one route/state authority:
+
+- **A Default discovery** — hero + bounded mixed collection (now 4 on
+  desktop, tabs retained) + specialisation/geography/trust/CTA.
+  "Explore all agents" only when more eligible agents exist.
+- **B Contextual matching preview** — hero submit, area chip or
+  specialisation tile updates the discovery section in place: adaptive
+  heading ("Find an agent to help you sell your property in Centurion",
+  "Find property professionals in {area}", "Discover {spec} specialists",
+  intent phrasing per founder §4), supporting copy, applied-filter chips
+  with per-criterion removal + Clear search, matching count, up to four
+  relevant portrait cards (relevant-rotated), and "View all N matching
+  agents" only when more than four match. Hero, specialisation,
+  geography, trust and CTA all remain mounted below. Finder picks stay
+  pending until Find submits; tiles/chips activate preview immediately
+  and scroll the discovery section into view.
+- **C Full search results** — entered only via Explore/View-all actions
+  (or a shared `mode=results` link). Compact header (Back to Discovery
+  preserving criteria, context title, Edit search toggle revealing the
+  finder), refine sidebar without duplicated name/service controls
+  (language + discovery-order note + clear), sort select, existing
+  horizontal result cards and empty states.
+- **Shared state/back-forward:** all entry points write the same
+  canonical URL query state; external URL changes (back/forward, pasted
+  links) re-apply to component state without fighting write-back
+  (last-written tracking). Legacy bare `canonicalPlaceId` links keep
+  rail-only semantics. Profile return preserves context via URL +
+  microsite history back.
+- Removed in full results: sidebar name input and service-chip row
+  (finder owns name/intent; applied chips allow removal). "Clear all
+  filters" renamed to "Clear search" throughout.
+- Journey-tiles section removed (Iteration 5 already); intent pills in
+  the hero are the single intent control on the landing page.
+
+Verification: Agents 21/21 + lib/microsite/dialog/professionals/routes/
+governance suites green in the full regression run (117 total across
+the set); `lint:check` 0 errors; `type-check` ✓; production build ✓.
+Browser journeys verified end-to-end (default → chip preview with
+sections retained → combined Sell+Centurion+Residential preview →
+Explore all → compact full results → Back to Discovery; mobile
+preview; honest Commercial empty preview), screenshots in
+`/tmp/opencode/agent-interaction-shots/`, 0px overflow. Backend `:5000`
+still down post-reboot (stale local DB PID preserved), so captures use
+labelled dev-preview fixtures; canonical typing remains
+component-tested.
+
+No push/PR without founder approval.

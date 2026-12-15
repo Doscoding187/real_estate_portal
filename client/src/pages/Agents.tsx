@@ -1,6 +1,7 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { trpc } from '@/lib/trpc';
 import {
+  ArrowLeft,
   ArrowRight,
   ArrowUpRight,
   Building2,
@@ -662,7 +663,11 @@ export default function Agents() {
   const [journeyIntent, setJourneyIntent] = useState<AgentJourneyIntent | null>(
     initialQuery.intent,
   );
-  const [submitted, setSubmitted] = useState(initialQuery.isFocused);
+  const [previewApplied, setPreviewApplied] = useState(initialQuery.isFocused);
+  const [viewAll, setViewAll] = useState(initialQuery.isFullResults);
+  const [showFullFinder, setShowFullFinder] = useState(false);
+  const discoveryRef = useRef<HTMLElement | null>(null);
+  const lastUrlRef = useRef(rawSearch);
   const [selectedPlace, setSelectedPlace] = useState<CanonicalPlaceSelection | null>(null);
   const [placeCleared, setPlaceCleared] = useState(false);
   const [placeExplicitlySelected, setPlaceExplicitlySelected] = useState(
@@ -736,7 +741,8 @@ export default function Agents() {
     gridPlaceId ||
     selectedLanguage,
   );
-  const resultsMode = submitted || hasActiveFilters;
+  const resultsMode = viewAll;
+  const isContextual = previewApplied && hasActiveFilters;
 
   // Keep the URL shareable/back-safe: serialise canonical query state
   // (debounced for typing), preserving the dev preview param.
@@ -760,6 +766,7 @@ export default function Agents() {
         preserveParams: previewState !== 'live' ? [['preview', previewState]] : [],
       });
       if (target !== current) {
+        lastUrlRef.current = target ? `?${target}` : '';
         navigate(`/agents${target ? `?${target}` : ''}`, { replace: true });
       }
     }, 300);
@@ -779,6 +786,27 @@ export default function Agents() {
     navigate,
   ]);
 
+  // Browser back/forward or a pasted shared link: when the URL changes
+  // other than by our own write-back, re-apply it to component state.
+  useEffect(() => {
+    const normalize = (value: string) => (value.startsWith('?') ? value.slice(1) : value);
+    if (normalize(rawSearch) === normalize(lastUrlRef.current)) return;
+    lastUrlRef.current = rawSearch;
+    const parsed = parseAgentDiscoveryQuery(rawSearch);
+    setSearchQuery(parsed.query);
+    setServiceIntent(parsed.serviceIntent);
+    setSelectedSpecialization(parsed.specialization);
+    setSelectedLanguage(parsed.language);
+    setSort(parsed.sort);
+    setJourneyIntent(parsed.intent);
+    setPreviewApplied(parsed.isFocused);
+    setViewAll(parsed.isFullResults);
+    setShowFullFinder(false);
+    setSelectedPlace(null);
+    setPlaceCleared(false);
+    setPlaceExplicitlySelected(parsed.isFocused && parsed.canonicalPlaceId !== null);
+  }, [rawSearch]);
+
   const filteredAgents = useMemo(() => {
     const query = searchQuery.trim();
     return agents.filter(
@@ -797,10 +825,10 @@ export default function Agents() {
   );
 
   const landingAgents = useMemo(() => {
-    if (landingTab === 'all') return landingDiscoverySet(agents, todaySeed(), 8);
+    if (landingTab === 'all') return landingDiscoverySet(agents, todaySeed(), 4);
     return rotateAgentsFairly(agents, todaySeed())
       .filter(agent => matchesLandingTab(agent, landingTab))
-      .slice(0, 8);
+      .slice(0, 4);
   }, [agents, landingTab]);
 
   const leadIntent: AgentJourneyIntent | null =
@@ -820,14 +848,21 @@ export default function Agents() {
     }
   };
 
+  const scrollToDiscovery = () => {
+    try {
+      discoveryRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    } catch {
+      // Non-browser/test environments: mode change is enough.
+    }
+  };
+
   const applyJourney = (journey: AgentJourneyIntent) => {
     const filter = resolveJourneyFilter(journey, facets);
     setServiceIntent(filter.serviceIntent);
     setSelectedSpecialization(filter.specialization);
     if (filter.searchTerm) setSearchQuery(filter.searchTerm);
     setJourneyIntent(journey);
-    setSubmitted(true);
-    scrollToTop();
+    setPreviewApplied(true);
   };
 
   const clearFilters = () => {
@@ -840,24 +875,47 @@ export default function Agents() {
     setPlaceCleared(true);
     setPlaceExplicitlySelected(false);
     setJourneyIntent(null);
-    setSubmitted(false);
+    setPreviewApplied(false);
+    setViewAll(false);
+    setShowFullFinder(false);
   };
 
-  const handlePlaceChange = (place: CanonicalPlaceSelection | null) => {
+  const backToDiscovery = () => {
+    setViewAll(false);
+    setTimeout(() => scrollToDiscovery(), 60);
+  };
+
+  const handlePlaceChange = (place: CanonicalPlaceSelection | null, activatePreview = false) => {
     setSelectedPlace(place);
     setPlaceCleared(place === null);
-    setPlaceExplicitlySelected(place !== null);
-    if (place !== null) setSubmitted(true);
+    if (place === null) {
+      setPlaceExplicitlySelected(false);
+      return;
+    }
+    if (viewAll) {
+      setPlaceExplicitlySelected(true);
+      return;
+    }
+    if (activatePreview) {
+      setPlaceExplicitlySelected(true);
+      setPreviewApplied(true);
+    }
+    // Finder picks on the landing page stay pending until Find agents
+    // submits, so the contextual preview only follows an explicit search.
   };
 
   const selectAreaFacet = (canonicalPlaceId: string, label: string) => {
-    handlePlaceChange({
-      canonicalPlaceId,
-      label,
-      placeType: 'locality',
-      scope: 'locality',
-      administrativeContext: null,
-    });
+    handlePlaceChange(
+      {
+        canonicalPlaceId,
+        label,
+        placeType: 'locality',
+        scope: 'locality',
+        administrativeContext: null,
+      },
+      true,
+    );
+    scrollToDiscovery();
   };
 
   const handleJourneySelect = (journey: AgentJourneyIntent | null) => {
@@ -876,24 +934,34 @@ export default function Agents() {
       place ? `${withPlace} in ${place}` : withoutPlace;
     if (journeyIntent === 'sell')
       return intentTitle(
-        'Find an agent to sell your property',
-        'Find an agent to sell your property',
+        'Find an agent to help you sell your property',
+        'Find an agent to help you sell your property',
       );
     if (journeyIntent === 'buy')
       return intentTitle(
-        'Find an agent to buy your property',
-        'Find an agent to buy your property',
+        'Find an agent to help you buy a property',
+        'Find an agent to help you buy a property',
       );
-    if (journeyIntent === 'rent') return intentTitle('Find a rental agent', 'Find a rental agent');
+    if (journeyIntent === 'rent')
+      return intentTitle(
+        'Find an agent to help you find a rental',
+        'Find an agent to help you find a rental',
+      );
     if (journeyIntent === 'let')
       return intentTitle(
-        'Find an agent to let your property',
-        'Find an agent to let your property',
+        'Find an agent to help you let your property',
+        'Find an agent to help you let your property',
       );
     if (journeyIntent === 'developments')
-      return intentTitle('Find new-development agents', 'Find new-development agents');
+      return intentTitle(
+        'Find an agent for new developments',
+        'Find an agent for new developments',
+      );
     if (journeyIntent === 'investment')
-      return intentTitle('Find investment agents', 'Find investment agents');
+      return intentTitle(
+        'Find an agent for property investment',
+        'Find an agent for property investment',
+      );
     if (place) return `Find property professionals in ${place}`;
     if (selectedSpecialization) return `Discover ${selectedSpecialization} specialists`;
     if (serviceIntent === 'buy_or_sell') return 'Agents who can help you buy or sell';
@@ -1032,9 +1100,11 @@ export default function Agents() {
         event.preventDefault();
         if (journeyIntent) applyJourney(journeyIntent);
         else {
-          setSubmitted(true);
-          scrollToTop();
+          if (selectedPlace) setPlaceExplicitlySelected(true);
+          setPreviewApplied(true);
         }
+        if (resultsMode) scrollToTop();
+        else scrollToDiscovery();
       }}
     >
       <div className="space-y-4">
@@ -1164,29 +1234,30 @@ export default function Agents() {
           <div className="mx-auto max-w-[1280px] px-5 md:px-8">
             {resultsMode ? (
               <div>
-                <nav aria-label="Breadcrumb" className="mb-3 text-sm">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
                   <button
                     type="button"
-                    onClick={clearFilters}
-                    className="inline-flex min-h-[44px] items-center font-semibold text-[#005CA8] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#005CA8]"
+                    onClick={backToDiscovery}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#DCE6F0] bg-white px-4 text-sm font-semibold text-[#005CA8] transition hover:border-[#005CA8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#005CA8]"
                   >
-                    Find your agent
+                    <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                    Back to Discovery
                   </button>
-                  <span aria-hidden="true" className="text-slate-400">
-                    {' '}
-                    /{' '}
-                  </span>
-                  <span aria-current="page" className="text-[#64748B]">
-                    Search results
-                  </span>
-                </nav>
-                <h1 className="text-[28px] font-bold leading-[1.12] tracking-[-0.025em] text-[#10223E] md:text-4xl">
+                  <button
+                    type="button"
+                    aria-expanded={showFullFinder}
+                    onClick={() => setShowFullFinder(open => !open)}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 px-2 text-sm font-semibold text-[#005CA8] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#005CA8]"
+                  >
+                    <Search className="h-4 w-4" aria-hidden="true" />
+                    {showFullFinder ? 'Hide search' : 'Edit search'}
+                  </button>
+                </div>
+                <h1 className="text-2xl font-bold leading-[1.15] tracking-[-0.02em] text-[#10223E] md:text-3xl">
                   {resultsTitle}
                 </h1>
-                <p className="mb-5 mt-2 text-sm leading-6 text-[#475569] md:text-base">
-                  {resultsSubtitle}
-                </p>
-                {finderForm}
+                <p className="mb-4 mt-1.5 text-sm leading-6 text-[#475569]">{resultsSubtitle}</p>
+                {showFullFinder && finderForm}
               </div>
             ) : (
               <div className="grid items-stretch gap-10 py-10 md:py-12 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:gap-6 lg:py-0">
@@ -1295,20 +1366,6 @@ export default function Agents() {
                 </h2>
                 <div className="mt-4 space-y-4 border-t border-slate-100 pt-4">
                   <div>
-                    <label htmlFor="refine-name" className="mb-2 block text-sm font-medium">
-                      Agent or agency name
-                    </label>
-                    <Input
-                      id="refine-name"
-                      type="search"
-                      value={searchQuery}
-                      onChange={event => setSearchQuery(event.target.value)}
-                      placeholder="e.g. Thandi"
-                      aria-label="Refine by agent or agency name"
-                      className="min-h-[44px]"
-                    />
-                  </div>
-                  <div>
                     <label htmlFor="refine-language" className="mb-2 block text-sm font-medium">
                       Language
                     </label>
@@ -1339,7 +1396,7 @@ export default function Agents() {
                     onClick={clearFilters}
                     className="inline-flex min-h-[44px] items-center text-sm font-semibold text-[#0F4C75] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
                   >
-                    Clear all filters
+                    Clear search
                   </button>
                 </div>
               </aside>
@@ -1368,31 +1425,6 @@ export default function Agents() {
                       <option value="experienced">Most experienced</option>
                     </select>
                   </div>
-                </div>
-
-                <div
-                  className="mt-4 flex flex-wrap items-center gap-2"
-                  role="group"
-                  aria-label="Service"
-                >
-                  {SERVICE_INTENTS.map(intent => {
-                    const selected = serviceIntent === intent.value;
-                    return (
-                      <button
-                        key={intent.value}
-                        type="button"
-                        aria-pressed={selected}
-                        onClick={() => selectServiceIntent(intent.value)}
-                        className={`inline-flex min-h-[44px] items-center rounded-full border px-4 text-sm font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75] ${
-                          selected
-                            ? 'border-[#0F4C75] bg-[#0F4C75] text-white'
-                            : 'border-slate-300 bg-white text-slate-700 hover:border-[#0F4C75] hover:text-[#0F4C75]'
-                        }`}
-                      >
-                        {intent.label}
-                      </button>
-                    );
-                  })}
                 </div>
 
                 {hasActiveFilters && (
@@ -1494,7 +1526,7 @@ export default function Agents() {
                       Try a different name, specialization or area.
                     </p>
                     <Button variant="outline" onClick={clearFilters}>
-                      Clear search and filters
+                      Clear search
                     </Button>
                   </div>
                 ) : (
@@ -1506,7 +1538,7 @@ export default function Agents() {
                       clearing a filter — we won’t silently show unrelated agents.
                     </p>
                     <Button variant="outline" onClick={clearFilters}>
-                      Clear all filters
+                      Clear search
                     </Button>
                   </div>
                 )}
@@ -1514,27 +1546,33 @@ export default function Agents() {
             </div>
           ) : (
             <>
-              {servingSection}
+              {!isContextual && servingSection}
 
               {/* Mixed portrait discovery — one set, exposure tabs, no duplication */}
-              <section aria-labelledby="agents-discover" className="mb-14">
+              <section
+                ref={discoveryRef}
+                aria-labelledby="agents-discover"
+                className="mb-14 scroll-mt-24"
+              >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <h2
                       id="agents-discover"
                       className="text-2xl font-bold text-slate-900 md:text-3xl"
                     >
-                      Discover property professionals
+                      {isContextual ? resultsTitle : 'Discover property professionals'}
                     </h2>
                     <p className="mt-1 text-slate-600">
-                      Different strengths, different backgrounds. Find the right fit for you.
+                      {isContextual
+                        ? resultsSubtitle
+                        : 'Different strengths, different backgrounds. Find the right fit for you.'}
                     </p>
                   </div>
-                  {agents.length > landingAgents.length && (
+                  {!isContextual && agents.length > landingAgents.length && (
                     <button
                       type="button"
                       onClick={() => {
-                        setSubmitted(true);
+                        setViewAll(true);
                         scrollToTop();
                       }}
                       className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-[#0F4C75] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
@@ -1544,66 +1582,202 @@ export default function Agents() {
                   )}
                 </div>
 
-                {agents.length > 0 && (
-                  <div
-                    className="mt-5 flex flex-wrap gap-2"
-                    role="group"
-                    aria-label="Discovery collections"
-                  >
-                    {LANDING_TABS.map(tab => {
-                      const selected = landingTab === tab.value;
-                      return (
-                        <button
-                          key={tab.value}
-                          type="button"
-                          aria-pressed={selected}
-                          onClick={() => setLandingTab(tab.value)}
-                          className={`inline-flex min-h-[44px] items-center rounded-full border px-4 text-sm font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75] ${
-                            selected
-                              ? 'border-[#0F4C75] bg-[#0F4C75] text-white'
-                              : 'border-slate-300 bg-white text-slate-700 hover:border-[#0F4C75] hover:text-[#0F4C75]'
-                          }`}
-                        >
-                          {tab.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {landingAgents.length > 0 ? (
+                {isContextual ? (
                   <>
-                    <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-                      {landingAgents.map(agent => (
-                        <PortraitCard
-                          key={agent.id}
-                          agent={agent}
-                          leadIntent={leadIntent}
-                          context={cardContext}
-                        />
-                      ))}
+                    <div
+                      className="mt-4 flex flex-wrap items-center gap-2 text-sm"
+                      aria-live="polite"
+                    >
+                      <span className="font-medium text-slate-600">
+                        {filteredAgents.length}{' '}
+                        {filteredAgents.length === 1 ? 'matching agent' : 'matching agents'}
+                      </span>
+                      {gridPlaceId && effectivePlace && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-3 py-1 font-medium text-[#0F4C75]">
+                          {effectivePlace.label}
+                          <button
+                            type="button"
+                            aria-label={`Remove ${effectivePlace.label} filter`}
+                            onClick={() => handlePlaceChange(null)}
+                            className="ml-1 inline-flex min-h-[24px] min-w-[24px] items-center justify-center rounded-full hover:bg-blue-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      )}
+                      {serviceIntent !== 'all' && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-3 py-1 font-medium text-[#0F4C75]">
+                          {SERVICE_INTENTS.find(intent => intent.value === serviceIntent)?.label}
+                          <button
+                            type="button"
+                            aria-label="Remove service filter"
+                            onClick={() => selectServiceIntent('all')}
+                            className="ml-1 inline-flex min-h-[24px] min-w-[24px] items-center justify-center rounded-full hover:bg-blue-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      )}
+                      {selectedSpecialization && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-3 py-1 font-medium text-[#0F4C75]">
+                          {selectedSpecialization}
+                          <button
+                            type="button"
+                            aria-label={`Remove ${selectedSpecialization} filter`}
+                            onClick={() => setSelectedSpecialization(null)}
+                            className="ml-1 inline-flex min-h-[24px] min-w-[24px] items-center justify-center rounded-full hover:bg-blue-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      )}
+                      {selectedLanguage && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-3 py-1 font-medium text-[#0F4C75]">
+                          {selectedLanguage}
+                          <button
+                            type="button"
+                            aria-label={`Remove ${selectedLanguage} filter`}
+                            onClick={() => setSelectedLanguage(null)}
+                            className="ml-1 inline-flex min-h-[24px] min-w-[24px] items-center justify-center rounded-full hover:bg-blue-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      )}
+                      {searchQuery.trim() && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-3 py-1 font-medium text-[#0F4C75]">
+                          “{searchQuery.trim()}”
+                          <button
+                            type="button"
+                            aria-label="Remove search filter"
+                            onClick={() => setSearchQuery('')}
+                            className="ml-1 inline-flex min-h-[24px] min-w-[24px] items-center justify-center rounded-full hover:bg-blue-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={clearFilters}
+                        className="inline-flex min-h-[44px] items-center px-2 font-semibold text-[#0F4C75] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
+                      >
+                        Clear search
+                      </button>
                     </div>
-                    <p className="mt-6 text-center text-sm text-slate-500">
-                      Discovery rotates daily, with a discovery opportunity for suitable emerging
-                      professionals. Experience is not the default ranking.
-                    </p>
+
+                    {filteredAgents.length > 0 ? (
+                      <>
+                        <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+                          {sortAgentsForResults(filteredAgents, 'relevant', todaySeed())
+                            .slice(0, 4)
+                            .map(agent => (
+                              <PortraitCard
+                                key={agent.id}
+                                agent={agent}
+                                leadIntent={leadIntent}
+                                context={cardContext}
+                              />
+                            ))}
+                        </div>
+                        {filteredAgents.length > 4 && (
+                          <div className="mt-8 text-center">
+                            <Button
+                              type="button"
+                              className="min-h-[48px] bg-[#005CA8] px-6 font-semibold hover:bg-[#004780]"
+                              onClick={() => {
+                                setViewAll(true);
+                                scrollToTop();
+                              }}
+                            >
+                              View all {filteredAgents.length} matching agents
+                              <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" />
+                            </Button>
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <div className="py-12 text-center">
+                        <MapPin className="mx-auto mb-4 h-14 w-14 text-muted-foreground" />
+                        <h3 className="mb-2 text-xl font-semibold">
+                          No agents match those filters
+                        </h3>
+                        <p className="mx-auto mb-6 max-w-md text-muted-foreground">
+                          Coverage is matched to the exact area selected. Try widening your area or
+                          clearing a filter — we won’t silently show unrelated agents.
+                        </p>
+                        <Button variant="outline" onClick={clearFilters}>
+                          Clear search
+                        </Button>
+                      </div>
+                    )}
                   </>
-                ) : agents.length > 0 ? (
-                  <p className="py-10 text-center text-muted-foreground">
-                    {landingTab === 'early'
-                      ? 'No agents with 1–3 years declared experience are listed right now.'
-                      : landingTab === 'experienced'
-                        ? 'No agents with 10 or more years declared experience are listed right now.'
-                        : landingTab === 'verified'
-                          ? 'No agents with verified credentials are listed right now.'
-                          : 'No agents found'}
-                  </p>
                 ) : (
-                  <div className="py-12 text-center">
-                    <Building2 className="mx-auto mb-4 h-16 w-16 text-muted-foreground" />
-                    <h3 className="mb-2 text-xl font-semibold">No agents found</h3>
-                    <p className="text-muted-foreground">Check back soon for available agents</p>
-                  </div>
+                  <>
+                    {agents.length > 0 && (
+                      <div
+                        className="mt-5 flex flex-wrap gap-2"
+                        role="group"
+                        aria-label="Discovery collections"
+                      >
+                        {LANDING_TABS.map(tab => {
+                          const selected = landingTab === tab.value;
+                          return (
+                            <button
+                              key={tab.value}
+                              type="button"
+                              aria-pressed={selected}
+                              onClick={() => setLandingTab(tab.value)}
+                              className={`inline-flex min-h-[44px] items-center rounded-full border px-4 text-sm font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75] ${
+                                selected
+                                  ? 'border-[#0F4C75] bg-[#0F4C75] text-white'
+                                  : 'border-slate-300 bg-white text-slate-700 hover:border-[#0F4C75] hover:text-[#0F4C75]'
+                              }`}
+                            >
+                              {tab.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {landingAgents.length > 0 ? (
+                      <>
+                        <div className="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+                          {landingAgents.map(agent => (
+                            <PortraitCard
+                              key={agent.id}
+                              agent={agent}
+                              leadIntent={leadIntent}
+                              context={cardContext}
+                            />
+                          ))}
+                        </div>
+                        <p className="mt-6 text-center text-sm text-slate-500">
+                          Discovery rotates daily, with a discovery opportunity for suitable
+                          emerging professionals. Experience is not the default ranking.
+                        </p>
+                      </>
+                    ) : agents.length > 0 ? (
+                      <p className="py-10 text-center text-muted-foreground">
+                        {landingTab === 'early'
+                          ? 'No agents with 1–3 years declared experience are listed right now.'
+                          : landingTab === 'experienced'
+                            ? 'No agents with 10 or more years declared experience are listed right now.'
+                            : landingTab === 'verified'
+                              ? 'No agents with verified credentials are listed right now.'
+                              : 'No agents found'}
+                      </p>
+                    ) : (
+                      <div className="py-12 text-center">
+                        <Building2 className="mx-auto mb-4 h-16 w-16 text-muted-foreground" />
+                        <h3 className="mb-2 text-xl font-semibold">No agents found</h3>
+                        <p className="text-muted-foreground">
+                          Check back soon for available agents
+                        </p>
+                      </div>
+                    )}
+                  </>
                 )}
               </section>
 
@@ -1626,8 +1800,8 @@ export default function Agents() {
                         type="button"
                         onClick={() => {
                           setSelectedSpecialization(facet.label);
-                          setSubmitted(true);
-                          scrollToTop();
+                          setPreviewApplied(true);
+                          scrollToDiscovery();
                         }}
                         className="group overflow-hidden rounded-2xl border border-slate-200 bg-white text-left shadow-sm transition hover:border-[#0F4C75] hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0F4C75]"
                       >
