@@ -1,6 +1,6 @@
 # Agent Operating Engine — MVP Journey (living report)
 
-_Last updated 2026-12-14 · PR #825 merged · Connected workspace preview pending founder acceptance · Production unavailable_
+_Last updated 2026-12-15 · PR #825 merged · Listings and connected workspace pending founder acceptance · Production unavailable_
 
 This file is the authoritative engineering record for the Agent MVP
 workstream. It is synchronized to the founder's Obsidian vault
@@ -248,3 +248,14 @@ Branch feat/agent-first-opportunity-20261214 on 4b2c80c1. Edward endorsed the To
 - Verification passed for 84 client cases in 12 suites and 69 server cases in four suites with SKIP_DB_INIT=1. The mocked router exercises SQL predicates, zero-row conflicts, audit behaviour, note length, custody gates and visitor visibility. Chromium completed Tasks → CRM → completion → Viewings → CRM history → booking → alerts with sample data at 390 and 1366 px. Empty and failed queue states, list search and board switching passed. No page overflow at 320, 390, 768, 1024 or 1366 px.
 - pnpm run lint:tsnocheck-baseline, pnpm run lint:check (warnings, zero errors), pnpm run type-check, pnpm run build (Vite large-chunk warning) and git diff --check passed locally. Full lint began during the last UI edits. All 17 changed files passed a separate ESLint check with warnings at 13bb3054. Repeat the ordered validation on the eventual integration candidate.
 - Pending founder preview approval and GitHub checks. The updated agent.dashboard-showings.smoke.test.ts was not run. Prove actual persistence, competing completions, rescheduling and cross-agent denial on an authorised isolated MySQL target before claiming database verification. D-007 still blocks production. Next proposed increment connects Listings to the same shell and follows a corrected draft through publication, its first enquiry and the next recorded action.
+
+### 2026-12-15 — Listings to first opportunity, local 690ede8a
+
+Branch `feat/agent-first-opportunity-20261214` on `4b2c80c1`. Local source checkpoint only, awaiting founder inspection. No push, PR, CI or deployment for this workspace.
+
+- Keep one agent workspace from Today through Listings, Leads & CRM and Tasks. Separate private authoring IDs from public property IDs. A stale review link never opens an unrelated record. Show rejection feedback in the editor, preserve normal validation and reopen the same submission in private review. Leave photo readiness to the full editor.
+- Reuse the agent’s authorised conversation feed for live inventory counts and property-specific CRM links. Distinguish unavailable counts from zero. Hide inventory on loss of access. Limit search to 50 loaded items per status and saved-work suggestions to the 24 recent records returned to Today.
+- 98 tests in eight suites passed with `pnpm exec vitest run --config vitest.client.config.ts --no-file-parallelism AgentListings.presentation.test AgentListingInventoryCard.lifecycle.test agentListingActionIds.test AgentListingAccessGate.test AgentDashboardOverview.test ListingWizard.persistence.test listingEditorNavigation.test AgentLeads.test`.
+- Chromium on the isolated sample preview at 390 and 1366 px verified review feedback → Pricing → Preview → resubmission, draft continuation, empty and failed states, grid and list, property → matching conversations → callback → Tasks → same conversation, and return to Listings. Also checked inventory width at 320, 768 and 1024 px. No uncaught page or console errors in these runs.
+- Ordered checks passed on the unchanged source at 690ede8a. Ran `pnpm run lint:tsnocheck-baseline`, `pnpm run lint:check` (18,234 warnings, zero errors), `pnpm run type-check`, `pnpm run build` (Vite large chunks) and `git diff --check origin/main..HEAD`. The frontend guard uses the same Vite build. No separate alias run. Repeat applicable checks on any changed integration candidate.
+- Sample data, mocked API and in-memory updates only. No database operations, real image upload, admin publication, public enquiry delivery, persistent callback, role isolation or live environment verification in this increment. Server, database and full CI suites were not run. Next prove one newly approved public property → enquiry → correct owner → persisted follow-up and viewing after reload, plus denial to another agent, under separate Database Authority approval. D-007 blocks live release.
