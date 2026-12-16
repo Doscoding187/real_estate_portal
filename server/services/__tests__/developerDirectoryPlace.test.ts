@@ -111,6 +111,39 @@ describe('canonical Place developer directory filter', () => {
     ]);
   });
 
+  it('matches sector by declared focus or demonstrated projects and returns demonstrated sectors', async () => {
+    queryResults.push(
+      [
+        {
+          publisher: {
+            id: 17,
+            name: 'Sandton Homes',
+            publisherType: 'developer',
+            authorityKind: 'developer_first_party',
+          },
+        },
+      ],
+      [{ publisherId: 17, count: 2 }],
+      [
+        { publisherId: 17, developmentType: 'residential' },
+        { publisherId: 17, developmentType: 'mixed_use' },
+      ],
+    );
+
+    const result = await listPublicCataloguePublishers({ sector: 'residential', limit: 25, offset: 0 });
+
+    const publisherQuery = new MySqlDialect().sqlToQuery(queryObservations[0].where[0] as SQL);
+    // Declared side: exact-token match over lowercased propertyFocus JSON.
+    expect(publisherQuery.sql).toContain('property_focus');
+    // Demonstrated side: eligible developments of the mapped type.
+    expect(publisherQuery.sql).toMatch(/`developments`\.`development_?[Tt]ype`/);
+    expect(publisherQuery.params).toContain('residential');
+    expect(result[0]).toMatchObject({
+      id: 17,
+      demonstratedSectors: ['residential', 'mixed_use'],
+    });
+  });
+
   it('keeps the public directory unfiltered when no Place was selected', async () => {
     await listPublicCataloguePublishers({ limit: 25, offset: 0 });
 

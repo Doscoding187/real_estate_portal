@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SimpleDevelopmentCard } from '@/components/SimpleDevelopmentCard';
+import { DeveloperEnquiryDialog } from '@/components/developer/DeveloperEnquiryDialog';
 import {
   CanonicalPlaceSelector,
   type CanonicalPlaceSelection,
@@ -56,6 +57,7 @@ export default function DeveloperPublisherPage() {
   const [placeSelection, setPlaceSelection] = useState<CanonicalPlaceSelection | null>(null);
   const slug = params?.slug || '';
   const [page, setPage] = useState(0);
+  const [enquiryOpen, setEnquiryOpen] = useState(false);
   useEffect(() => setPage(0), [slug, scope.canonicalPlaceId, scope.invalid]);
   const profileQuery = trpc.developer.getPublicDeveloperBySlug.useQuery(
     { slug },
@@ -238,6 +240,13 @@ export default function DeveloperPublisherPage() {
                     Website
                   </a>
                 )}
+                <button
+                  type="button"
+                  onClick={() => setEnquiryOpen(true)}
+                  className="inline-flex min-h-[44px] items-center rounded-md bg-white px-4 font-semibold text-indigo-900 hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+                >
+                  Send enquiry
+                </button>
               </div>
             </div>
           </div>
@@ -412,6 +421,12 @@ export default function DeveloperPublisherPage() {
           </div>
         )}
       </div>
+      <DeveloperEnquiryDialog
+        open={enquiryOpen}
+        onOpenChange={setEnquiryOpen}
+        cataloguePublisherId={profile.cataloguePublisherId}
+        publisherName={profile.name}
+      />
       <div className="bg-slate-100 py-6">
         <p className="container text-center text-xs leading-relaxed text-slate-600">
           Developer information is provided for identification purposes only.

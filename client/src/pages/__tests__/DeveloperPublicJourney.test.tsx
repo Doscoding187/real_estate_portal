@@ -8,6 +8,7 @@ const state = vi.hoisted(() => ({
   directory: {} as Record<string, unknown>,
   projectLookup: vi.fn(),
   directoryLookup: vi.fn(),
+  captureLeadMutate: vi.fn(),
 }));
 vi.mock('@/components/location/CanonicalPlaceSelector', () => ({
   CanonicalPlaceSelector: ({
@@ -62,6 +63,9 @@ vi.mock('@/lib/trpc', () => ({
           state.directoryLookup(input, options);
           return state.directory;
         },
+      },
+      captureLead: {
+        useMutation: () => ({ mutate: state.captureLeadMutate, isPending: false }),
       },
     },
   },
@@ -200,6 +204,26 @@ describe('Public developer profile', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Choose an area');
     expect(screen.queryByRole('heading', { name: 'Local Homes' })).not.toBeInTheDocument();
   });
+  it('sends a company enquiry through publisher custody with identity intact', () => {
+    state.captureLeadMutate.mockClear();
+    render(<DeveloperPublisherPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'Send enquiry' }));
+    fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Jane Buyer' } });
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'jane@example.com' } });
+    fireEvent.change(screen.getByLabelText('Phone'), { target: { value: '0821234567' } });
+    fireEvent.click(screen.getByLabelText(/I agree to Property Listify passing my details/));
+    fireEvent.click(screen.getByRole('button', { name: 'Send enquiry to Local Builder' }));
+    expect(state.captureLeadMutate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cataloguePublisherId: 44,
+        name: 'Jane Buyer',
+        email: 'jane@example.com',
+        sourceSurface: 'developer_profile',
+        consent: expect.objectContaining({ accepted: true }),
+      }),
+    );
+  });
+
   it('paginates at the server and keeps the exact project Place', () => {
     state.projects = {
       ...ready,
@@ -252,19 +276,44 @@ describe('Developer directory', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(retry).toHaveBeenCalled();
   });
-  it('retains the selected Place when clearing other filters', () => {
+  it('retains the selected Place when clearing other filters in URL state', () => {
     state.directory = { ...ready, data: [] };
     render(<DeveloperDirectoryPage />);
     fireEvent.change(screen.getByLabelText('Developer reach'), { target: { value: 'national' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Clear name and reach filters' }));
-    expect(state.directoryLookup).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        canonicalPlaceId: 'pl-place-01-000000000000000000000001',
-        brandTier: undefined,
-      }),
-      expect.anything(),
+    expect(state.navigate).toHaveBeenCalledWith(
+      '/developers?canonicalPlaceId=pl-place-01-000000000000000000000001&tier=national',
+      { replace: true },
     );
-    expect(state.navigate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    // Clearing writes URL state with the selected Place preserved.
+    expect(state.navigate).toHaveBeenLastCalledWith(
+      '/developers?canonicalPlaceId=pl-place-01-000000000000000000000001',
+      { replace: true },
+    );
+  });
+
+  it('writes sector selection to URL state with the Place preserved', () => {
+    render(<DeveloperDirectoryPage />);
+    fireEvent.change(screen.getByLabelText('Sector'), { target: { value: 'commercial' } });
+    expect(state.navigate).toHaveBeenCalledWith(
+      '/developers?canonicalPlaceId=pl-place-01-000000000000000000000001&sector=commercial',
+      { replace: true },
+    );
+  });
+
+  it('renders labelled preview publishers without live queries', () => {
+    window.history.replaceState({}, '', '/?preview=populated');
+    try {
+      render(<DeveloperDirectoryPage />);
+      expect(screen.getByText('Sample Amberfield Homes')).toBeInTheDocument();
+      expect(screen.getByText('Sample Harbour Workspace')).toBeInTheDocument();
+      expect(screen.getByText('Preview data')).toBeInTheDocument();
+      expect(
+        state.directoryLookup.mock.calls.every(([, options]) => options.enabled === false),
+      ).toBe(true);
+    } finally {
+      window.history.replaceState({}, '', '/');
+    }
   });
   it('paginates real requests without counting the lookahead record as displayed', () => {
     state.directory = {
@@ -278,13 +327,10 @@ describe('Developer directory', () => {
     render(<DeveloperDirectoryPage />);
     expect(screen.getAllByRole('link', { name: 'View projects' })).toHaveLength(24);
     fireEvent.click(screen.getByRole('button', { name: 'Next developers' }));
-    expect(state.directoryLookup).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        canonicalPlaceId: 'pl-place-01-000000000000000000000001',
-        offset: 24,
-        limit: 25,
-      }),
-      expect.anything(),
+    // Page lives in URL state; the next fetch uses offset 24 once applied.
+    expect(state.navigate).toHaveBeenCalledWith(
+      '/developers?canonicalPlaceId=pl-place-01-000000000000000000000001&page=1',
+      { replace: true },
     );
   });
   it('updates the location URL through an explicit canonical Place choice', () => {
@@ -292,6 +338,7 @@ describe('Developer directory', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Area' }));
     expect(state.navigate).toHaveBeenCalledWith(
       '/developers?canonicalPlaceId=pl-place-01-000000000000000000000002',
+      { replace: true },
     );
   });
 });

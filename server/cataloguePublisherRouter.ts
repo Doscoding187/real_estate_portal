@@ -68,6 +68,9 @@ const listPublishersSchema = z
     authorityKind: z.enum(['platform_reference', 'developer_first_party']).optional(),
     isVisible: z.boolean().optional(),
     search: z.string().optional(),
+    sector: z.enum(['residential', 'commercial', 'industrial', 'mixed_use', 'land']).optional(),
+    specialization: z.string().trim().min(1).max(80).optional(),
+    sort: z.enum(['relevant', 'name', 'recent']).optional(),
     canonicalPlaceId: z
       .string()
       .trim()
