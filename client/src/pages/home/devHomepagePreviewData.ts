@@ -156,7 +156,7 @@ export function devPreviewListings(listingType: 'sale' | 'rent', sparse: boolean
 
 /**
  * Sample developments for the New Developments rail preview: whole projects
- * (one card per development) demonstrating the final card design —
+ * (one card per development) demonstrating the final card design:
  * apartment-only, freestanding-house, apartments+houses, three-or-more
  * property types (with a long name), and missing optional information.
  * Imagery matches each stated configuration; hrefs stay on the public
@@ -434,6 +434,8 @@ export type DevPreviewDirectoryPublisher = {
   propertyFocus: string[];
   demonstratedSectors: string[];
   developmentCount: number;
+  /** Sample public-activation date for the New-to-Property-Listify preview. */
+  createdAt?: string;
 };
 
 export const DEV_PREVIEW_DIRECTORY_PUBLISHERS: DevPreviewDirectoryPublisher[] = [
@@ -448,6 +450,7 @@ export const DEV_PREVIEW_DIRECTORY_PUBLISHERS: DevPreviewDirectoryPublisher[] = 
     propertyFocus: ['residential'],
     demonstratedSectors: ['residential'],
     developmentCount: 6,
+    createdAt: '2024-02-01',
   },
   {
     id: -102,
@@ -460,6 +463,7 @@ export const DEV_PREVIEW_DIRECTORY_PUBLISHERS: DevPreviewDirectoryPublisher[] = 
     propertyFocus: ['commercial', 'industrial'],
     demonstratedSectors: [],
     developmentCount: 0,
+    createdAt: '2026-11-20',
   },
   {
     id: -103,
@@ -472,6 +476,7 @@ export const DEV_PREVIEW_DIRECTORY_PUBLISHERS: DevPreviewDirectoryPublisher[] = 
     propertyFocus: ['mixed-use', 'residential'],
     demonstratedSectors: ['residential', 'mixed_use'],
     developmentCount: 4,
+    createdAt: '2025-06-15',
   },
   {
     id: -104,
@@ -484,5 +489,6 @@ export const DEV_PREVIEW_DIRECTORY_PUBLISHERS: DevPreviewDirectoryPublisher[] = 
     propertyFocus: ['residential', 'luxury'],
     demonstratedSectors: ['residential'],
     developmentCount: 3,
+    createdAt: '2026-12-01',
   },
 ];

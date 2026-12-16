@@ -338,3 +338,192 @@ Next: founder preview approval → merge (API included in same PR; sequence
 with production API deploy per PR #829 lesson). Engine follow-ups recorded
 above (taxonomy governance, commercial publisher linkage, declared-area
 canonicalization, first-party profile maintenance surface).
+
+---
+
+# V4 founder-approved design implementation (local, pre-approval)
+
+_Status: **implemented locally in the Phase 1 worktree; NOT committed/pushed pending founder visual approval (mandate §12 gate).**_
+
+Replaces the Phase 1 directory presentation with the approved V4
+experience (Agents-consistent light photographic hero, intention tiles,
+bounded company collection, photographic sector tiles, residential
+launches carousel reusing the approved project-card design, province
+tiles, new-to-Property-Listify from genuine `createdAt`, genuine research
+guides, acquisition CTA to `/advertise/sell/developers`). Three-state
+progressive discovery: landing (A) → contextual matching in place (B) →
+full results via `mode=results` (C), all criteria URL-owned with Back
+preserving search. Developer Reach tier removed from public UI/badges.
+
+Authority boundaries honoured: Showcase, Building-Next and Stories render
+**only** in labelled dev previews (no ready directory placement/editorial
+authority — billboard engine is location-targeted); Retail tile matches
+through declared Commercial with on-page disclosure; commercial
+demonstrated portfolio remains an engine gap (declared-only matching).
+Basic SEO (title/description/canonical via Helmet) added; no thin
+generated pages.
+
+Evidence: focused suites green (lib URL/facets, journey incl. sector URL
+write, preview isolation, enquiry custody; server sector filter +
+demonstrated sectors; province ordering preserved). Screenshots:
+`docs/engineering/assets/developer-discovery-v4/` (landing, contextual
+matching, full results, mobile). Local backend unavailable — live shots
+show honest states; populated shots are labelled preview data.
+
+Next: founder visual approval → commit, push, full CI on final candidate.
+
+---
+
+# V4.1 founder visual refinement (local, pre-approval)
+
+_Status: **implemented locally on top of PR #830 head `d8ecb1b7`; NOT committed/pushed pending founder visual approval (mandate §12 gate).**_
+
+Bounded presentation correction only; backend/engine integration unchanged.
+Hero restored to V4 composition (copy left, residential/commercial/industrial
+photographic collage right, full-width finder bar below — no squeezed
+column). Intentions are one compact row on desktop (swipeable snap row on
+narrower widths) with an expandable contextual-pathway panel; every pathway
+lands on a functional destination. Showcase rebuilt as split billboard
+(info left, imagery right, synced prev/next + dots) with sector-appropriate
+facts — preview fixtures only (billboard engine is location-targeted; no
+directory placement authority yet). Launches preview imagery curated
+residential-only. "Trending in South African development" preview-only
+editorial cards placed after locations. Guides wrapped in the common page
+container (fixes full-bleed `.home-section` overflow outside the homepage
+canvas). Root `overflow-x-clip` guard; measured 0px page overflow at
+1440/768/390. Screenshots: `docs/engineering/assets/developer-discovery-v4/`
+(full-page desktop + mobile, showcase-after-next sync verified in DOM).
+Focused journey/lib tests green after corrections. V4.1 HTML reference was
+not present on this machine; implementation follows the mandate text + V4.
+
+Next: founder visual approval → commit/push + full CI on final candidate.
+
+---
+
+# V4.1 founder visual refinement (local, pre-approval)
+
+_Status: **implemented locally on top of PR #830 head `d8ecb1b7`; NOT committed/pushed pending founder visual approval.**_
+
+Bounded presentation correction only (backend/engine integration unchanged):
+hero restored to V4 composition (copy left, residential/commercial/industrial
+collage right, full-width finder bar beneath, name search included);
+intentions are one compact desktop row (swipeable snap-row below lg) with an
+expandable contextual-pathway panel whose actions are all functional;
+showcase rebuilt as split billboard (info left with icon fact line,
+description and feature chips; rounded inset imagery right with side arrows
+and dots; info+imagery sync; 5s auto-rotation pausing on hover/focus);
+latest launches keep residential inventory with curated residential preview
+imagery, joined by a real mixed-use launches section (same project
+authority) and preview-only Commercial/Industrial launch sections (no
+publisher linkage exists — sector-appropriate facts only, labelled);
+"Behind the development" spotlight (real first launch's developer-authored
+description in production, labelled sample in preview); "Trending in South
+African development" preview-only editorial cards after locations; guides
+wrapped in the common page container (fixes full-bleed `.home-section`
+outside the homepage canvas); root overflow guard (0px overflow measured at
+1440/768/390). Screenshots: `docs/engineering/assets/developer-discovery-v4/`
+(full-page desktop/mobile, showcase + next-campaign sync, launches, mixed).
+Focused journey/lib tests green after corrections. V4.1 HTML was not present
+on this machine; implemented from the mandate spec against approved V4.
+
+Next: founder visual approval → commit, push, full CI on final candidate.
+
+Founder V4.1 follow-up (same local gate): finder bar rebalanced with the
+Developer name field removed (name search remains via full-results URL
+state), showcase image inset rounder with side arrows on the image, taller
+artwork, single-line icon facts, fuller description + feature chips and 5s
+auto-rotation (pause on hover/focus); launches are separate carousels
+(Residential and Mixed-use on real inventory, Commercial and Industrial
+preview-only with matched card sizing); Behind-the-development spotlight
+added; em dashes removed from page copy. Still uncommitted pending approval.
+
+---
+
+# Part B — Functional verification (V4.1 gate, 2026-12-16)
+
+_Search bar corrected to the approved unified component (one rounded
+container, aligned labels/values, dividers, borderless desktop fields,
+aligned Find button, quick-discovery chips beneath; sidebar fields in
+results remain bordered by design). No commit/push pending approval._
+
+Status key: **V**isually implemented · **C**onnected to authority ·
+**T** verified by automated tests · **B** blocked (live runtime unavailable) ·
+**N**ot implemented. Source-traced + component/contract tests; live DB
+verification blocked (backend/DB Authority unavailable, not bypassed).
+
+| Journey / section | Authority | Status | Evidence / notes |
+| --- | --- | --- | --- |
+| Onboarding → public eligibility | org approval (`status`, `isVerified` on approve) + publisher visibility/authority condition | V·C·T | Pending/rejected excluded by `publicPublisherAuthorityCondition`; one publisher per org (unique index); zero-project approved companies appear nationally |
+| Profile synchronisation | `cataloguePublishers` + org fallbacks, read live per query (no server cache; facets query 5-min client stale only) | V·C·T | No directory-owned copies; admin/registration changes reflect on next fetch |
+| Name search | server `LIKE` on name/head-office | V·C·T | Sidebar/results only (by founder design) |
+| Canonical location | place-assigned eligible developments (exact canonical membership) | V·C·T | Declared `operatingProvinces` and head-office text are **not** coverage proof and are not matched |
+| Sector matching | declared `propertyFocus` (normalized) OR demonstrated eligible `developmentType` | V·C·T | Mocked-SQL contract tests; commercial/industrial demonstrated = declared-only (honest) |
+| Specialisation matching | declared focus exact-token, combined AND with sector (cannot cross sectors) | V·C·T | Facet counts derive from recent-100 fetch (see P2-2) |
+| Fair ordering / pagination | server daily rotation (unfiltered), demonstrated-first (sector), province preserved; URL page | V·C·T | Midnight rotation boundary can drift between pages (P3) |
+| Intention tiles (6) | residential/commercial sector filters, launches/locations anchors, clear+collect | V·C·T | All destinations functional; no invented classifications or return claims |
+| Sector tiles (6) | same sector authority (Retail via declared Commercial, disclosed on-page) | V·C·T | Retail has no distinct declared/demonstrated source today |
+| Showcase billboard | — (location-targeted engine only) | V·B/**N** production | Preview fixtures only, labelled paid-placement preview; absent in production |
+| Residential + mixed-use launches | Listing Engine via `searchDevelopments` + publication eligibility | V·C·T/B | Approved project card; province rollup; unpublished excluded server-side; live counts blocked |
+| Commercial/industrial launches | — (no publisher linkage) | V·**N** | Preview-only labelled concepts; absent in production |
+| Building-next / Trending / Stories | — (no editorial authority) | V·**N** | Preview-only labelled concepts; absent in production |
+| Locations (9 provinces) | Canonical Place Authority + derived matching | V·C·T | No counts/coverage fabricated |
+| New to Property Listify | publisher `createdAt` (genuine activation record) | V·C·T | 90-day window over recent-100 fetch (P2-3); wording truthful (not "emerging") |
+| Guides | `CITY_GUIDES` + `/services/guides` (genuine routes) | V·C | Aligned in common container; one card links to homepage insights anchor |
+| Company enquiry | `cataloguePublisher.captureLead` → `capturePublicLead` custody | V·C·T/B | Consent+honeypot+rate-limit+idempotent capture id server-side; live delivery **blocked** (no submission made). P2: dialog toasts success on capture even if email delivery later fails (lead remains captured) |
+| Profile navigation/return | `/developer/:slug` + place-preserving hrefs | V·C·T | Browser back preserves full criteria; explicit Back link preserves place only (P3) |
+| SEO | Helmet title/description/canonical (`toAbsoluteUrl`) | V·C | Client-side only; prerendering is the known platform follow-up (P3) |
+
+## Findings (MVP classification)
+
+- **P0:** none found.
+- **P1:** none confirmed in code. Live end-to-end verification remains
+  **blocked** (backend/DB Authority unavailable) — not a product defect,
+  but launch sign-off needs one funded live pass (directory populated,
+  enquiry delivery into workspace, launch carousels with real inventory).
+- **P2:** (1) enquiry success feedback overstates email delivery when only
+  capture succeeded — surface `delivered` state in Phase 1.1; (2) facet
+  counts from recent-100 subset, can understate at scale — server facet
+  aggregation follow-up; (3) New-to window also bounded by recent-100;
+  (4) declared operating areas unused (engine gap, by design); commercial
+  demonstrated linkage absent (engine gap, by design).
+- **P3:** midnight rotation pagination drift; profile Back link drops
+  sector/search criteria (browser back does not); "Verified developer"
+  wording vs internal approval semantics; client-only SEO.
+
+## Production-ready vs preview-only
+
+Production: hero/finder, intentions, collection, sector tiles, residential
++ mixed-use launches, locations, new-to (when data exists), guides,
+acquisition, profiles, enquiries. Preview-only: Showcase, Commercial +
+Industrial launches, Building-next/Trending, Stories — all labelled,
+production-absent.
+
+Next: founder approval → commit/push + full CI on final candidate.
+
+---
+
+# Final bounded corrections (2026-12-16, founder-approved §1–4)
+
+_Status: **ready to commit/push to PR #830 on founder delivery instruction; merge/deploy still separate approvals.**_
+
+1. **Declared operating coverage:** `operatingProvinces` values now resolve
+   through Canonical Place Authority (active province names, shared
+   `normalizePlaceQuery`, ambiguity fails closed). Only province-scope
+   Places gain declared matches; city/suburb scope and the homepage
+   province rail remain project-derived. No schema change.
+2. **Enquiry accuracy:** dialog distinguishes captured vs delivered from the
+   custody result (`delivered` flag); captured-not-delivered copy says the
+   enquiry was received and saved, never claims email delivery.
+3. **Sector+specialisation correctness:** combined filters now require
+   *demonstrated* sector evidence (eligible projects of that sector) plus
+   declared specialisation; declared-only sector+spec combinations no
+   longer match, and sectors with no demonstrated source (industrial)
+   match nothing combined. Regression-tested at SQL level.
+4. **Counts honesty:** facet chips/selects no longer display recent-100
+   subset counts as platform totals (counts removed from presentation;
+   ordering/cap retained internally for facet ranking).
+
+Live verification remains blocked (no backend/DB Authority in this
+environment): one funded live pass after API deployment from merged main
+(populated directory, enquiry delivery into workspace, launch carousels
+with real inventory) closes Part B §8/§5 items.

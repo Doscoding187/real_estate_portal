@@ -7,8 +7,11 @@ import {
   developerOrganisations,
   developments,
   leads,
+  place,
+  placeName,
   users,
 } from '../../drizzle/schema';
+import { normalizePlaceQuery } from '../../shared/placeAuthority';
 import { assertCataloguePublisherContentMutation } from './cataloguePublisherMutationPolicy';
 import { publicDevelopmentEligibilityConditions } from './publicDevelopmentEligibility';
 import {
@@ -737,6 +740,108 @@ function sectorMatchCondition(sector: PublisherSector) {
   return declared ?? demonstrated;
 }
 
+/**
+ * Resolve developer-declared operating provinces (stored province-name
+ * strings) to canonical province Place IDs. Resolution uses the Place
+ * Authority's own normalization over active province names; a normalized
+ * name mapping to more than one province is ambiguous and resolves to
+ * nothing (fail closed). Unrecognized values never match.
+ */
+export function resolveDeclaredProvincePlaceIds(
+  values: readonly unknown[],
+  provinces: ReadonlyArray<{ placeId: string; names: readonly string[] }>,
+): string[] {
+  const byNormalizedName = new Map<string, Set<string>>();
+  for (const province of provinces) {
+    for (const name of province.names) {
+      const normalized = normalizePlaceQuery(name);
+      if (!normalized) continue;
+      const ids = byNormalizedName.get(normalized) ?? new Set<string>();
+      ids.add(province.placeId);
+      byNormalizedName.set(normalized, ids);
+    }
+  }
+  const resolved: string[] = [];
+  for (const value of values) {
+    if (typeof value !== 'string') continue;
+    const normalized = normalizePlaceQuery(value);
+    const ids = normalized ? byNormalizedName.get(normalized) : undefined;
+    if (ids && ids.size === 1) {
+      const [placeId] = [...ids];
+      if (!resolved.includes(placeId)) resolved.push(placeId);
+    }
+  }
+  return resolved;
+}
+
+/**
+ * Publisher IDs whose declared operating provinces resolve to the given
+ * canonical province. Province-level only: a province declaration never
+ * establishes city/suburb coverage and is never used for non-province
+ * Places. Candidates use the same visibility/authority rules as discovery.
+ */
+async function listDeclaredPublisherIdsForProvince(
+  database: Awaited<ReturnType<typeof getDb>>,
+  provincePlaceId: string,
+): Promise<number[]> {
+  if (!database) return [];
+  const provinceRows = await database
+    .select({ placeId: place.placeId })
+    .from(place)
+    .where(
+      and(
+        eq(place.placeType, 'province'),
+        eq(place.lifecycleStatus, 'active'),
+        eq(place.searchEligible, 1),
+      ),
+    );
+  const provinceIds = provinceRows.map(row => row.placeId).filter(id => typeof id === 'string');
+  if (!provinceIds.includes(provincePlaceId)) return [];
+  const nameRows = await database
+    .select({ placeId: placeName.placeId, name: placeName.name })
+    .from(placeName)
+    .where(
+      and(
+        inArray(placeName.placeId, provinceIds),
+        eq(placeName.nameState, 'active'),
+        or(eq(placeName.nameRole, 'preferred_public'), eq(placeName.isSearchable, 1)),
+      ),
+    );
+  const namesByProvince = new Map<string, string[]>();
+  for (const row of nameRows) {
+    const names = namesByProvince.get(row.placeId) ?? [];
+    names.push(row.name);
+    namesByProvince.set(row.placeId, names);
+  }
+  const provinces = provinceIds.map(placeId => ({
+    placeId,
+    names: namesByProvince.get(placeId) ?? [],
+  }));
+  const candidates = await database
+    .select({ id: cataloguePublishers.id, operatingProvinces: cataloguePublishers.operatingProvinces })
+    .from(cataloguePublishers)
+    .leftJoin(
+      developerOrganisations,
+      eq(cataloguePublishers.developerOrganisationId, developerOrganisations.id),
+    )
+    .where(
+      and(
+        eq(cataloguePublishers.isVisible, 1),
+        publicPublisherAuthorityCondition(),
+        inArray(cataloguePublishers.publisherType, ['developer', 'hybrid']),
+        sql`${cataloguePublishers.operatingProvinces} IS NOT NULL`,
+      ),
+    );
+  const ids: number[] = [];
+  for (const candidate of candidates) {
+    const values = Array.isArray(candidate.operatingProvinces) ? candidate.operatingProvinces : [];
+    if (resolveDeclaredProvincePlaceIds(values, provinces).includes(provincePlaceId)) {
+      ids.push(Number(candidate.id));
+    }
+  }
+  return ids;
+}
+
 export async function listPublicCataloguePublishers(filters: PublisherFilters = {}) {
   const database = await getDb();
   if (!database) throw new Error('Database not available');
@@ -782,6 +887,27 @@ export async function listPublicCataloguePublishers(filters: PublisherFilters = 
           ),
       ),
     );
+    // Declared operating coverage (canonical province scope only): an
+    // approved publisher declaring this province matches even without
+    // published projects here. Province declarations never establish
+    // city/suburb coverage, and the homepage province scope above stays
+    // project-derived only.
+    if (!provinceScope && filters.canonicalPlaceId) {
+      const scopeRows = await database
+        .select({ searchScope: place.searchScope })
+        .from(place)
+        .where(eq(place.placeId, filters.canonicalPlaceId))
+        .limit(1);
+      if (scopeRows[0]?.searchScope === 'province') {
+        const declaredIds = await listDeclaredPublisherIdsForProvince(
+          database,
+          filters.canonicalPlaceId,
+        );
+        for (const id of declaredIds) {
+          if (!publisherIds.includes(id)) publisherIds.push(id);
+        }
+      }
+    }
     if (!publisherIds.length) return [];
     conditions.push(inArray(cataloguePublishers.id, publisherIds));
     conditions.push(inArray(cataloguePublishers.publisherType, ['developer', 'hybrid']));
@@ -804,7 +930,15 @@ export async function listPublicCataloguePublishers(filters: PublisherFilters = 
     );
   }
   if (filters.sector) {
-    const sectorCondition = sectorMatchCondition(filters.sector);
+    // Sector + specialisation combined: the stored taxonomy does not link a
+    // declared specialisation to a sector, so an independent AND of declared
+    // values could falsely claim e.g. industrial apartment expertise. Only
+    // demonstrated projects in that sector can support the combination;
+    // where no demonstrated source exists (industrial today), the combined
+    // filter matches nothing rather than inventing expertise.
+    const sectorCondition = filters.specialization
+      ? (demonstratedSectorCondition(filters.sector) ?? sql`1 = 0`)
+      : sectorMatchCondition(filters.sector);
     if (sectorCondition) conditions.push(sectorCondition);
   }
   if (filters.specialization?.trim()) {

@@ -48,6 +48,11 @@ vi.mock('react-helmet-async', () => ({ Helmet: () => null }));
 vi.mock('@/components/ListingNavbar', () => ({ ListingNavbar: () => null }));
 vi.mock('@/lib/trpc', () => ({
   trpc: {
+    properties: {
+      searchDevelopments: {
+        useQuery: () => ({ data: { items: [] }, isLoading: false, isError: false, refetch: vi.fn() }),
+      },
+    },
     developer: {
       getPublicDeveloperBySlug: { useQuery: () => state.profile },
       getPublicDevelopmentsForPublisher: {
@@ -72,6 +77,7 @@ vi.mock('@/lib/trpc', () => ({
 }));
 import DeveloperPublisherPage from '../DeveloperPublisherPage';
 import DeveloperDirectoryPage from '../DeveloperDirectoryPage';
+import { enquiryOutcomeMessage } from '@/components/developer/DeveloperEnquiryDialog';
 const brand = {
   cataloguePublisherId: 44,
   name: 'Local Builder',
@@ -246,8 +252,21 @@ describe('Public developer profile', () => {
     );
   });
 });
+describe('company enquiry outcome wording', () => {
+  it('does not represent capture as delivery when notification failed', () => {
+    expect(enquiryOutcomeMessage({ delivered: true }, 'Local Builder')).toBe(
+      'Your enquiry has been sent to Local Builder.',
+    );
+    expect(enquiryOutcomeMessage({ delivered: false }, 'Local Builder')).toBe(
+      'Your enquiry has been received and saved for Local Builder. The team will follow up shortly.',
+    );
+    expect(enquiryOutcomeMessage(undefined, 'Local Builder')).toContain('saved for Local Builder');
+  });
+});
+
 describe('Developer directory', () => {
-  it('retains the exact project Place in its API and project/profile links', () => {
+  it('retains the exact project Place in its API and profile links (full results)', () => {
+    state.search = '?canonicalPlaceId=pl-place-01-000000000000000000000001&mode=results';
     render(<DeveloperDirectoryPage />);
     expect(state.directoryLookup).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -257,15 +276,18 @@ describe('Developer directory', () => {
       }),
       expect.objectContaining({ enabled: true }),
     );
-    expect(screen.getByRole('link', { name: 'View projects' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'View developer' })).toHaveAttribute(
       'href',
-      '/developer/local-builder?canonicalPlaceId=pl-place-01-000000000000000000000001#developments',
+      '/developer/local-builder?canonicalPlaceId=pl-place-01-000000000000000000000001',
     );
-    expect(screen.getByRole('link', { name: 'Developer profile' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Local Builder' })).toHaveAttribute(
       'href',
       '/developer/local-builder?canonicalPlaceId=pl-place-01-000000000000000000000001',
     );
     expect(screen.queryByText(/trusted property developers/)).not.toBeInTheDocument();
+    // Ungoverned reach tiers are no longer public filters or badges.
+    expect(screen.queryByLabelText('Developer reach')).not.toBeInTheDocument();
+    expect(screen.queryByText('regional')).not.toBeInTheDocument();
   });
   it('shows retry for an API failure rather than a no-developers message', () => {
     const retry = vi.fn();
@@ -277,14 +299,10 @@ describe('Developer directory', () => {
     expect(retry).toHaveBeenCalled();
   });
   it('retains the selected Place when clearing other filters in URL state', () => {
+    state.search = '?canonicalPlaceId=pl-place-01-000000000000000000000001&sector=commercial';
     state.directory = { ...ready, data: [] };
     render(<DeveloperDirectoryPage />);
-    fireEvent.change(screen.getByLabelText('Developer reach'), { target: { value: 'national' } });
-    expect(state.navigate).toHaveBeenCalledWith(
-      '/developers?canonicalPlaceId=pl-place-01-000000000000000000000001&tier=national',
-      { replace: true },
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Clear search' })[0]);
     // Clearing writes URL state with the selected Place preserved.
     expect(state.navigate).toHaveBeenLastCalledWith(
       '/developers?canonicalPlaceId=pl-place-01-000000000000000000000001',
@@ -294,7 +312,7 @@ describe('Developer directory', () => {
 
   it('writes sector selection to URL state with the Place preserved', () => {
     render(<DeveloperDirectoryPage />);
-    fireEvent.change(screen.getByLabelText('Sector'), { target: { value: 'commercial' } });
+    fireEvent.change(screen.getByLabelText('Development sector'), { target: { value: 'commercial' } });
     expect(state.navigate).toHaveBeenCalledWith(
       '/developers?canonicalPlaceId=pl-place-01-000000000000000000000001&sector=commercial',
       { replace: true },
@@ -305,9 +323,11 @@ describe('Developer directory', () => {
     window.history.replaceState({}, '', '/?preview=populated');
     try {
       render(<DeveloperDirectoryPage />);
-      expect(screen.getByText('Sample Amberfield Homes')).toBeInTheDocument();
-      expect(screen.getByText('Sample Harbour Workspace')).toBeInTheDocument();
-      expect(screen.getByText('Preview data')).toBeInTheDocument();
+      // Amberfield appears in the collection and the Behind-the-development spotlight.
+      expect(screen.getAllByText('Sample Amberfield Homes')).toHaveLength(2);
+      // Harbour appears in the collection and in New-to-Property-Listify.
+      expect(screen.getAllByText('Sample Harbour Workspace')).toHaveLength(2);
+      expect(screen.getAllByText('Preview data').length).toBeGreaterThan(0);
       expect(
         state.directoryLookup.mock.calls.every(([, options]) => options.enabled === false),
       ).toBe(true);
@@ -316,6 +336,7 @@ describe('Developer directory', () => {
     }
   });
   it('paginates real requests without counting the lookahead record as displayed', () => {
+    state.search = '?canonicalPlaceId=pl-place-01-000000000000000000000001&mode=results';
     state.directory = {
       ...ready,
       data: Array.from({ length: 25 }, (_, index) => ({
@@ -325,17 +346,17 @@ describe('Developer directory', () => {
       })),
     };
     render(<DeveloperDirectoryPage />);
-    expect(screen.getAllByRole('link', { name: 'View projects' })).toHaveLength(24);
+    expect(screen.getAllByRole('link', { name: /View developer/ })).toHaveLength(24);
     fireEvent.click(screen.getByRole('button', { name: 'Next developers' }));
     // Page lives in URL state; the next fetch uses offset 24 once applied.
     expect(state.navigate).toHaveBeenCalledWith(
-      '/developers?canonicalPlaceId=pl-place-01-000000000000000000000001&page=1',
+      '/developers?canonicalPlaceId=pl-place-01-000000000000000000000001&page=1&mode=results',
       { replace: true },
     );
   });
   it('updates the location URL through an explicit canonical Place choice', () => {
     render(<DeveloperDirectoryPage />);
-    fireEvent.click(screen.getByRole('button', { name: 'Area' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Where are you looking?' }));
     expect(state.navigate).toHaveBeenCalledWith(
       '/developers?canonicalPlaceId=pl-place-01-000000000000000000000002',
       { replace: true },

@@ -14,6 +14,18 @@ import { createLeadCaptureRequestId, publicLeadConsent } from '@/lib/leadCapture
 import { trpc } from '@/lib/trpc';
 
 /**
+ * Customer-facing outcome copy: lead *capture* (saved into custody) must
+ * never be represented as email *delivery* when the authority reports the
+ * notification was not delivered.
+ */
+export function enquiryOutcomeMessage(result: unknown, publisherName: string): string {
+  const delivered = (result as { delivered?: unknown } | null)?.delivered === true;
+  return delivered
+    ? `Your enquiry has been sent to ${publisherName}.`
+    : `Your enquiry has been received and saved for ${publisherName}. The team will follow up shortly.`;
+}
+
+/**
  * Company-level enquiry for a developer profile. Routes through the existing
  * publisher lead custody (`cataloguePublisher.captureLead`) with the
  * publisher's identity — no development/unit context is fabricated.
@@ -39,8 +51,8 @@ export function DeveloperEnquiryDialog({
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const mutation = trpc.cataloguePublisher.captureLead.useMutation({
-    onSuccess: () => {
-      toast.success(`Your enquiry has been sent to ${publisherName}.`);
+    onSuccess: result => {
+      toast.success(enquiryOutcomeMessage(result, publisherName));
       onOpenChange(false);
       setCaptureRequestId(createLeadCaptureRequestId());
     },

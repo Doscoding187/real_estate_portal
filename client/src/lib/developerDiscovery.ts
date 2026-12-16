@@ -32,6 +32,8 @@ export interface DeveloperDiscoveryState {
   tier?: DeveloperTier;
   sort: DeveloperSort;
   page: number;
+  /** Full-results mode (State C); absent = discovery landing (States A/B). */
+  resultsMode: boolean;
 }
 
 export const DEFAULT_DEVELOPER_DISCOVERY_STATE: DeveloperDiscoveryState = {
@@ -39,6 +41,7 @@ export const DEFAULT_DEVELOPER_DISCOVERY_STATE: DeveloperDiscoveryState = {
   search: '',
   sort: 'relevant',
   page: 0,
+  resultsMode: false,
 };
 
 /** Normalize a declared focus/specialisation value for matching and facets. */
@@ -76,6 +79,7 @@ export function parseDeveloperDiscoveryQuery(search: string): DeveloperDiscovery
         : undefined,
     sort: sortRaw === 'name' || sortRaw === 'recent' ? sortRaw : 'relevant',
     page: Number.isFinite(pageRaw) && pageRaw > 0 ? pageRaw : 0,
+    resultsMode: params.get('mode')?.trim().toLowerCase() === 'results',
   };
 }
 
@@ -90,6 +94,7 @@ export function buildDeveloperDiscoveryQuery(state: DeveloperDiscoveryState): st
   if (state.tier) params.set('tier', state.tier);
   if (state.sort !== 'relevant') params.set('sort', state.sort);
   if (state.page > 0) params.set('page', String(state.page));
+  if (state.resultsMode) params.set('mode', 'results');
   const query = params.toString();
   return query ? `?${query}` : '';
 }
@@ -98,7 +103,7 @@ export type DeveloperFocusFacet = { label: string; value: string; count: number 
 
 /**
  * Specialisation facets counted from live directory rows (declared
- * propertyFocus values, normalized). Counted once per publisher, capped —
+ * propertyFocus values, normalized). Counted once per publisher, capped:
  * never a hardcoded taxonomy. Unknown/free-text values still count as
  * declared data; matching normalizes the same way.
  */
