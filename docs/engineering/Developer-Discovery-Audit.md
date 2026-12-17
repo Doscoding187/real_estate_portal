@@ -527,3 +527,85 @@ Live verification remains blocked (no backend/DB Authority in this
 environment): one funded live pass after API deployment from merged main
 (populated directory, enquiry delivery into workspace, launch carousels
 with real inventory) closes Part B §8/§5 items.
+
+---
+
+# Developer Brand Experience V2 (local, pre-approval)
+
+_Status: **implemented locally in `feat/developer-brand-experience-20261217` based on PR #830 head `c1207090`; NOT committed/pushed pending founder visual approval.**_
+
+Profile becomes a company microsite on existing authorities only: navy
+brand hero (logo/initials, sectors, declared provinces, Explore/Contact/
+Share, factual approval line — Verified/Trusted badges removed); genuine
+featured-project imagery attributed by caption, brand panel when no
+eligible project exists; synchronised featured showcase (single project
+static, none omitted); About with defined at-a-glance facts (established,
+eligible published count from server facts, demonstrated sectors, declared
+provinces); portfolio on existing eligible inventory with status chips
+(All/Selling now/Coming soon/Sold out — sold-out never labelled completed),
+canonical place filter, conditional bedroom/price filters only when the
+portfolio supports them, approved project cards with save-to-device;
+declared vs demonstrated locations distinguished; contact section reusing
+PR #830 enquiry custody; sticky profile nav and mobile bottom action bar;
+Organization structured data (replaces RealEstateAgent). Server adds only
+`getPublicPublisherProfileFacts` (eligible count, demonstrated sectors,
+demonstrated/declared province labels) merged into the existing profile
+response — no schema change. Preview fixtures cover established
+residential, commercial/industrial declared-only, and zero-project
+companies; production ignores preview params. Screenshots:
+`docs/engineering/assets/developer-brand-v2/`. Focused journey/server
+tests green; full gates repeat at approval commit stage.
+
+Next: founder visual approval → commit/push on this branch + full CI.
+
+---
+
+# Developer Brand Experience V3 visual correction (local, pre-approval)
+
+_Status: **implemented locally in `feat/developer-brand-experience-20261217` (based on PR #830 head `c1207090`, preserved untouched); NOT committed/pushed pending founder visual approval.**_
+
+Bounded presentation redesign of `/developer/:slug` only; all backend facts,
+enquiry custody, eligibility and filtering logic preserved. Company-first
+editorial composition per approved V3 reference: Property Listify host nav,
+distinct sticky company website nav, immersive full-width hero (genuine
+featured-project photography captioned by project, or designed brand panel
+when no eligible project exists), synchronised featured showcase (dark
+editorial panel, side arrows on image, dots), editorial About with hairline
+facts (no dashboard stat cards, no Verified/Trusted badges — factual
+"Company profile approved by Property Listify" line only), curated
+borderless portfolio on cream with status/area/bedroom/price filters only
+where supported, Where-we-develop hairline rows distinguishing declared vs
+demonstrated provinces, dark contact section reusing PR #830 enquiry
+custody, mobile bottom action bar. Adaptive: zero-project companies omit
+showcase/portfolio filters/empty stats and empty nav destinations.
+Organization structured data retained. Screenshots:
+`docs/engineering/assets/developer-brand-v3/` (cedar/harbour/highveld,
+desktop + mobile, 0px overflow). Focused journey tests green after
+intentional heading/badge expectation updates.
+
+Next: founder visual approval → commit/push on this branch + full CI.
+
+V4.1 correction (same gate): unified finder bar (Location/Property type/Bedrooms/Budget/Explore matching developments) overlapping the hero base, shown only for portfolios of 3+; showcase rotation offset so the hero project is not repeated first; editorial borderless portfolio cards with status chips and underline discovery links; destination tiles from demonstrated provinces (first genuine project image per province, click filters portfolio); declared-only provinces remain hairline rows; sector-adaptive contact topics preset the existing enquiry message; zero-project profiles omit finder/filters/zero stats and empty nav destinations. Screenshots in `docs/engineering/assets/developer-brand-v3/`.
+
+---
+
+# Developer Brand Experience V4 — independent brand storefront (founder-approved delivery)
+
+_Status: **founder visual approval granted 2026-12-17. Delivery candidate on `feat/developer-brand-experience-20261217`, based on accepted dependency PR #830 / `c120709021898f338bdb44b694022ae2b1966a3b` (merged to main as `235e4cb36b51270bc8c828fbd68d8b438d78a18c`). PR #830 remains under its coordinated frontend/API release hold; this work inherits that hold and must not be merged or deployed without separate authorisation.**_
+
+Bounded redesign of `/developer/:slug` that supersedes the V3/V4.1 composition while keeping every existing authority intact (canonical Place selection, public eligibility, enquiry custody, save-to-device, approved imagery, no schema or data change).
+
+- **Independent brand hero:** navy company hero with company positioning, approved/demonstrated facts in a three-column stats line, logo/initials fallback, and the company's own supplied brand image (preview placeholder when no approved company image exists) in a standalone brand panel captioned as sample/portfolio. The hero no longer shares imagery with the spotlight. Fixed site-header offset and sticky company-nav offset corrected across breakpoints.
+- **Hosted company nav:** sticky company website bar (logo/monogram, section links, Share, Get in touch) with mobile-safe layout and anchor scroll offsets clearing both headers.
+- **Unified finder:** single location/property type/bedrooms/budget bar shown only where the portfolio supports those options; canonical Place selection; scrolls and filters in place.
+- **Independent spotlight:** project carousel with image-left / forest panel-right, side arrows, dots, keyboard/ARIA labels, and rotation ordering that does not repeat the hero project.
+- **Editorial About:** company description, sector tags, head-office line, approved about imagery, and a factual stats card. Company-stated and eligible-on-Property-Listify counts are explicitly disclaimed.
+- **Sector-adaptive portfolio:** tabs only where multiple sectors exist (Cedar: All/Residential/Mixed-use; Harbour commercial-only: no sector tabs and no bedroom/price controls), canonical location, status, bedroom and price filters only when supported, active-filter chip, reset, honest invalid/empty/no-match/error/loading states, and existing approved cards with save.
+- **Two-column regional discovery:** stacked province buttons (published first, declared-only distinguished), province guide image banner, city and locality drill-down, live counts, region mini-cards with brand-adaptive imagery, honest declared-only panel, and `View all developments in {area}` applying the region/area filter to the portfolio.
+- **Preview-only stories and contact:** editorial stories section rendered only from fixture data (labelled Preview data, no editorial engine), then dark contact section with sector-adaptive topic buttons presetting the existing enquiry message. Preview enquiry/saving stay disabled.
+- **Server (additive only):** `listPublicDevelopments` projects `developmentType` and unit `structuralType`/`unitSize` for existing approved imagery and size facts; `getPublicPublisherProfileFacts` adds `demonstratedPlaces` (province/city/locality Place IDs and labels) from the canonical Place search projection. No schema, migration, eligibility or authority changes.
+- **Preview fixtures:** clearly isolated Cedar (6 projects across Gauteng/Western Cape, residential/mixed-use), Harbour (commercial-only, declared industrial, KwaZulu-Natal/Gauteng) and Highveld (zero projects, declared-only Gauteng); production ignores preview params.
+- **Verification:** focused Vitest suite 41/41 across 5 files (21 client journey tests including independent hero/spotlight, sector tabs, province→city→locality drill-down + portfolio apply, Harbour commercial-only filters/topics, Highveld zero-project state, no em dashes across previews; 20 server contract tests), `pnpm type-check` clean, `pnpm lint:check` 0 errors (pre-existing warnings only), `pnpm build` succeeded, `schema:sanity` and Place admission/URL checks passed. Playwright desktop 1440x1000 and mobile 390x844 evidence in `docs/engineering/assets/developer-brand-v4/` (cedar desktop/mobile, harbour desktop, highveld desktop, full-page and section captures); 0 console/page errors, 0px mobile overflow. Preview verification was local only and is not represented as live integration verification. Production was unavailable — no live/API, database or deployment checks performed.
+- **Remaining production verification (consolidated launch-readiness session):** live populated developer profile against the deployed API; real enquiry delivery into the publisher workspace; live verification of demonstrated/declared geography and commercial eligibility; production isolation of preview parameters and preview-only stories.
+
+Next: commit/push on this branch, open PR with explicit PR #830 dependency, and run full required CI. Do not merge or deploy without separate authorisation.

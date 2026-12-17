@@ -339,7 +339,9 @@ function findExistingMediaAttachment(value: unknown, existing: unknown[]): unkno
   );
 }
 
-function expectedMediaType(category: DeveloperMediaCategory): 'image' | 'video' | 'floorplan' | 'pdf' {
+function expectedMediaType(
+  category: DeveloperMediaCategory,
+): 'image' | 'video' | 'floorplan' | 'pdf' {
   if (category === 'development_image' || category === 'unit_gallery') return 'image';
   if (category === 'development_video') return 'video';
   if (category === 'development_document') return 'pdf';
@@ -399,7 +401,8 @@ async function authorizeDeveloperMediaCollection(input: {
     } catch (error) {
       throw new TRPCError({
         code: 'BAD_REQUEST',
-        message: error instanceof Error ? error.message : 'Developer media confirmation is invalid.',
+        message:
+          error instanceof Error ? error.message : 'Developer media confirmation is invalid.',
       });
     }
     const canonicalUrl = resolveMediaDeliveryUrl(receipt.key);
@@ -416,7 +419,10 @@ async function authorizeDeveloperMediaCollection(input: {
         : typeof item.key === 'string'
           ? item.key.trim()
           : '';
-    if ((suppliedUrl && suppliedUrl !== canonicalUrl) || (suppliedKey && suppliedKey !== receipt.key)) {
+    if (
+      (suppliedUrl && suppliedUrl !== canonicalUrl) ||
+      (suppliedKey && suppliedKey !== receipt.key)
+    ) {
       throw new TRPCError({
         code: 'BAD_REQUEST',
         message: 'Developer media attachment does not match its confirmed storage object.',
@@ -498,7 +504,10 @@ async function authorizeDeveloperDevelopmentMedia(input: {
 
   if (input.incoming.unitTypes !== undefined) {
     if (!Array.isArray(input.incoming.unitTypes)) {
-      throw new TRPCError({ code: 'BAD_REQUEST', message: 'Unit media requires a unit type array.' });
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: 'Unit media requires a unit type array.',
+      });
     }
     const currentUnits =
       input.context.developmentId === null
@@ -513,7 +522,8 @@ async function authorizeDeveloperDevelopmentMedia(input: {
 
     result.unitTypes = await Promise.all(
       input.incoming.unitTypes.map(async (rawUnit: any) => {
-        if (!rawUnit || typeof rawUnit !== 'object' || rawUnit.baseMedia === undefined) return rawUnit;
+        if (!rawUnit || typeof rawUnit !== 'object' || rawUnit.baseMedia === undefined)
+          return rawUnit;
         const unitId = typeof rawUnit.id === 'string' ? rawUnit.id.trim() : '';
         const existingBaseMedia = unitId ? existingById.get(unitId) : undefined;
         const isPersistedUnit = Boolean(existingBaseMedia);
@@ -758,9 +768,10 @@ function validateDevelopmentData(input: any, _userId: number) {
 
 function rejectRetiredDevelopmentGeography(input: Record<string, unknown>) {
   const retiredFields = ['city', 'province', 'suburb', 'locationId'];
-  const location = input.location && typeof input.location === 'object'
-    ? input.location as Record<string, unknown>
-    : {};
+  const location =
+    input.location && typeof input.location === 'object'
+      ? (input.location as Record<string, unknown>)
+      : {};
   const supplied = retiredFields.filter(
     field =>
       Object.prototype.hasOwnProperty.call(input, field) ||
@@ -769,7 +780,8 @@ function rejectRetiredDevelopmentGeography(input: Record<string, unknown>) {
   if (supplied.length) {
     throw new TRPCError({
       code: 'BAD_REQUEST',
-      message: 'Development geography must be assigned through the reviewed canonical Place workflow.',
+      message:
+        'Development geography must be assigned through the reviewed canonical Place workflow.',
     });
   }
 }
@@ -902,9 +914,7 @@ export async function listPublicDevelopments(options: {
     }
     const matchingDevelopmentIds = await listDevelopmentIdsForCanonicalPlace(canonicalPlaceId);
     conditions.push(
-      matchingDevelopmentIds.length
-        ? inArray(developments.id, matchingDevelopmentIds)
-        : sql`1 = 0`,
+      matchingDevelopmentIds.length ? inArray(developments.id, matchingDevelopmentIds) : sql`1 = 0`,
     );
   }
   if (developerId) conditions.push(eq(developments.cataloguePublisherId, developerId));
@@ -925,6 +935,7 @@ export async function listPublicDevelopments(options: {
       priceTo: developments.priceTo,
       status: developments.status,
       transactionType: developments.transactionType,
+      developmentType: developments.developmentType,
       isFeatured: developments.isFeatured,
       rating: developments.rating,
       highlights: developments.highlights,
@@ -960,6 +971,7 @@ export async function listPublicDevelopments(options: {
             name: unitTypes.name,
             bedrooms: unitTypes.bedrooms,
             structuralType: unitTypes.structuralType,
+            unitSize: unitTypes.unitSize,
             basePriceFrom: unitTypes.basePriceFrom,
             basePriceTo: unitTypes.basePriceTo,
             monthlyRentFrom: unitTypes.monthlyRentFrom,
@@ -981,6 +993,8 @@ export async function listPublicDevelopments(options: {
       label: string;
       priceFrom: number | null;
       priceTo: number | null;
+      structuralType: string | null;
+      unitSize: number | null;
     }>
   >();
 
@@ -1013,6 +1027,11 @@ export async function listPublicDevelopments(options: {
       label,
       priceFrom,
       priceTo,
+      structuralType: unit.structuralType != null ? String(unit.structuralType) : null,
+      unitSize:
+        unit.unitSize != null && Number.isFinite(Number(unit.unitSize))
+          ? Number(unit.unitSize)
+          : null,
     });
   }
 
@@ -1371,8 +1390,10 @@ export async function createDevelopment(
       null,
     ),
     // The wizard mirrors its tagline to subtitle; keep both equal on create as on update.
-    tagline: mirrorTagline((developmentData as any).tagline, (developmentData as any).subtitle) ?? null,
-    subtitle: mirrorTagline((developmentData as any).tagline, (developmentData as any).subtitle) ?? null,
+    tagline:
+      mirrorTagline((developmentData as any).tagline, (developmentData as any).subtitle) ?? null,
+    subtitle:
+      mirrorTagline((developmentData as any).tagline, (developmentData as any).subtitle) ?? null,
     description: sanitizeString((developmentData as any).description),
     address: sanitizeString((developmentData as any).address),
     postalCode: sanitizeString((developmentData as any).postalCode),
@@ -2026,7 +2047,8 @@ export async function updateDevelopment(
       if ('images' in authorizedMedia) {
         persistedPayload.images = JSON.stringify(normalizeImages(authorizedMedia.images));
       }
-      if ('videos' in authorizedMedia) persistedPayload.videos = JSON.stringify(authorizedMedia.videos);
+      if ('videos' in authorizedMedia)
+        persistedPayload.videos = JSON.stringify(authorizedMedia.videos);
       if ('floorPlans' in authorizedMedia) {
         persistedPayload.floorPlans = JSON.stringify(authorizedMedia.floorPlans);
       }
@@ -3952,10 +3974,7 @@ export async function saveDraft(
       message: `Developer profile for user ID ${developerId} not found`,
     });
   }
-  assertLandDevelopmentDraftOperationAvailable(
-    wizardState,
-    'Land development draft preparation',
-  );
+  assertLandDevelopmentDraftOperationAvailable(wizardState, 'Land development draft preparation');
 
   try {
     const draftPayload = {
