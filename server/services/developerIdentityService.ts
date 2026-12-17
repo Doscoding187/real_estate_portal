@@ -7,8 +7,11 @@ import {
   developerOrganisations,
   developments,
   leads,
+  place,
+  placeName,
   users,
 } from '../../drizzle/schema';
+import { normalizePlaceQuery } from '../../shared/placeAuthority';
 import { assertCataloguePublisherContentMutation } from './cataloguePublisherMutationPolicy';
 import { publicDevelopmentEligibilityConditions } from './publicDevelopmentEligibility';
 import {
@@ -62,11 +65,19 @@ export interface UpdateCataloguePublisherInput {
   isContactVerified?: boolean;
 }
 
+export type PublisherSector = 'residential' | 'commercial' | 'industrial' | 'mixed_use' | 'land';
+export type PublisherSort = 'relevant' | 'name' | 'recent';
+
 export interface PublisherFilters {
   brandTier?: 'national' | 'regional' | 'boutique';
   isSubscriber?: boolean;
   isVisible?: boolean;
   authorityKind?: PublisherAuthorityKind;
+  /** Declared-or-demonstrated sector match (see sectorMatchCondition). */
+  sector?: PublisherSector;
+  /** Declared specialisation match over normalized propertyFocus values. */
+  specialization?: string;
+  sort?: PublisherSort;
   search?: string;
   canonicalPlaceId?: string;
   /**
@@ -663,6 +674,174 @@ async function listDevelopmentIdsForProvince(provincePlaceId: string): Promise<n
   return listDevelopmentIdsForCanonicalPlaces(memberIds);
 }
 
+/**
+ * Declared sector values as stored in propertyFocus by the registration
+ * wizard (IDs are lowercase; mixed-use also appears hyphenated). Land has
+ * no declared vocabulary today, so land matches demonstrated projects only.
+ */
+const SECTOR_DECLARED_VALUES: Record<PublisherSector, readonly string[]> = {
+  residential: ['residential'],
+  commercial: ['commercial'],
+  industrial: ['industrial'],
+  mixed_use: ['mixed_use', 'mixed-use'],
+  land: [],
+};
+
+/**
+ * Development types that demonstrate a sector through eligible published
+ * projects. Commercial/industrial demonstrated experience cannot be derived
+ * today: commercial developments are excluded from the residential public
+ * eligibility authority and commercial assets carry no publisher linkage.
+ */
+const SECTOR_DEMONSTRATED_TYPES: Record<PublisherSector, readonly string[]> = {
+  residential: ['residential'],
+  commercial: ['commercial'],
+  industrial: [],
+  mixed_use: ['mixed_use'],
+  land: ['land'],
+};
+
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, character => `\\${character}`);
+}
+
+/** Exact-token match over the lowercased JSON text of propertyFocus. */
+function declaredFocusCondition(values: readonly string[]) {
+  const patterns = values
+    .map(value => value.trim().toLowerCase())
+    .filter(Boolean)
+    .map(value => `%${escapeLikePattern(`"${value}"`)}%`);
+  if (!patterns.length) return undefined;
+  return or(
+    ...patterns.map(
+      pattern =>
+        sql`LOWER(CAST(${cataloguePublishers.propertyFocus} AS CHAR)) LIKE ${pattern} ESCAPE '\\'`,
+    ),
+  );
+}
+
+/** EXISTS eligible demonstrated-sector development for the publisher row. */
+function demonstratedSectorCondition(sector: PublisherSector) {
+  const types = SECTOR_DEMONSTRATED_TYPES[sector];
+  if (!types.length) return undefined;
+  return sql`EXISTS (
+    SELECT 1 FROM ${developments}
+    WHERE ${developments.cataloguePublisherId} = ${cataloguePublishers.id}
+      AND ${inArray(developments.developmentType, [...types] as Array<'residential' | 'commercial' | 'mixed_use' | 'land'>)}
+      AND ${publicDevelopmentEligibilityConditions()}
+  )`;
+}
+
+/** Declared-or-demonstrated sector match; each side only where supported. */
+function sectorMatchCondition(sector: PublisherSector) {
+  const declared = declaredFocusCondition(SECTOR_DECLARED_VALUES[sector]);
+  const demonstrated = demonstratedSectorCondition(sector);
+  if (declared && demonstrated) return or(declared, demonstrated);
+  return declared ?? demonstrated;
+}
+
+/**
+ * Resolve developer-declared operating provinces (stored province-name
+ * strings) to canonical province Place IDs. Resolution uses the Place
+ * Authority's own normalization over active province names; a normalized
+ * name mapping to more than one province is ambiguous and resolves to
+ * nothing (fail closed). Unrecognized values never match.
+ */
+export function resolveDeclaredProvincePlaceIds(
+  values: readonly unknown[],
+  provinces: ReadonlyArray<{ placeId: string; names: readonly string[] }>,
+): string[] {
+  const byNormalizedName = new Map<string, Set<string>>();
+  for (const province of provinces) {
+    for (const name of province.names) {
+      const normalized = normalizePlaceQuery(name);
+      if (!normalized) continue;
+      const ids = byNormalizedName.get(normalized) ?? new Set<string>();
+      ids.add(province.placeId);
+      byNormalizedName.set(normalized, ids);
+    }
+  }
+  const resolved: string[] = [];
+  for (const value of values) {
+    if (typeof value !== 'string') continue;
+    const normalized = normalizePlaceQuery(value);
+    const ids = normalized ? byNormalizedName.get(normalized) : undefined;
+    if (ids && ids.size === 1) {
+      const [placeId] = [...ids];
+      if (!resolved.includes(placeId)) resolved.push(placeId);
+    }
+  }
+  return resolved;
+}
+
+/**
+ * Publisher IDs whose declared operating provinces resolve to the given
+ * canonical province. Province-level only: a province declaration never
+ * establishes city/suburb coverage and is never used for non-province
+ * Places. Candidates use the same visibility/authority rules as discovery.
+ */
+async function listDeclaredPublisherIdsForProvince(
+  database: Awaited<ReturnType<typeof getDb>>,
+  provincePlaceId: string,
+): Promise<number[]> {
+  if (!database) return [];
+  const provinceRows = await database
+    .select({ placeId: place.placeId })
+    .from(place)
+    .where(
+      and(
+        eq(place.placeType, 'province'),
+        eq(place.lifecycleStatus, 'active'),
+        eq(place.searchEligible, 1),
+      ),
+    );
+  const provinceIds = provinceRows.map(row => row.placeId).filter(id => typeof id === 'string');
+  if (!provinceIds.includes(provincePlaceId)) return [];
+  const nameRows = await database
+    .select({ placeId: placeName.placeId, name: placeName.name })
+    .from(placeName)
+    .where(
+      and(
+        inArray(placeName.placeId, provinceIds),
+        eq(placeName.nameState, 'active'),
+        or(eq(placeName.nameRole, 'preferred_public'), eq(placeName.isSearchable, 1)),
+      ),
+    );
+  const namesByProvince = new Map<string, string[]>();
+  for (const row of nameRows) {
+    const names = namesByProvince.get(row.placeId) ?? [];
+    names.push(row.name);
+    namesByProvince.set(row.placeId, names);
+  }
+  const provinces = provinceIds.map(placeId => ({
+    placeId,
+    names: namesByProvince.get(placeId) ?? [],
+  }));
+  const candidates = await database
+    .select({ id: cataloguePublishers.id, operatingProvinces: cataloguePublishers.operatingProvinces })
+    .from(cataloguePublishers)
+    .leftJoin(
+      developerOrganisations,
+      eq(cataloguePublishers.developerOrganisationId, developerOrganisations.id),
+    )
+    .where(
+      and(
+        eq(cataloguePublishers.isVisible, 1),
+        publicPublisherAuthorityCondition(),
+        inArray(cataloguePublishers.publisherType, ['developer', 'hybrid']),
+        sql`${cataloguePublishers.operatingProvinces} IS NOT NULL`,
+      ),
+    );
+  const ids: number[] = [];
+  for (const candidate of candidates) {
+    const values = Array.isArray(candidate.operatingProvinces) ? candidate.operatingProvinces : [];
+    if (resolveDeclaredProvincePlaceIds(values, provinces).includes(provincePlaceId)) {
+      ids.push(Number(candidate.id));
+    }
+  }
+  return ids;
+}
+
 export async function listPublicCataloguePublishers(filters: PublisherFilters = {}) {
   const database = await getDb();
   if (!database) throw new Error('Database not available');
@@ -708,6 +887,27 @@ export async function listPublicCataloguePublishers(filters: PublisherFilters = 
           ),
       ),
     );
+    // Declared operating coverage (canonical province scope only): an
+    // approved publisher declaring this province matches even without
+    // published projects here. Province declarations never establish
+    // city/suburb coverage, and the homepage province scope above stays
+    // project-derived only.
+    if (!provinceScope && filters.canonicalPlaceId) {
+      const scopeRows = await database
+        .select({ searchScope: place.searchScope })
+        .from(place)
+        .where(eq(place.placeId, filters.canonicalPlaceId))
+        .limit(1);
+      if (scopeRows[0]?.searchScope === 'province') {
+        const declaredIds = await listDeclaredPublisherIdsForProvince(
+          database,
+          filters.canonicalPlaceId,
+        );
+        for (const id of declaredIds) {
+          if (!publisherIds.includes(id)) publisherIds.push(id);
+        }
+      }
+    }
     if (!publisherIds.length) return [];
     conditions.push(inArray(cataloguePublishers.id, publisherIds));
     conditions.push(inArray(cataloguePublishers.publisherType, ['developer', 'hybrid']));
@@ -729,6 +929,51 @@ export async function listPublicCataloguePublishers(filters: PublisherFilters = 
       or(like(cataloguePublishers.name, term), like(cataloguePublishers.headOfficeLocation, term)),
     );
   }
+  if (filters.sector) {
+    // Sector + specialisation combined: the stored taxonomy does not link a
+    // declared specialisation to a sector, so an independent AND of declared
+    // values could falsely claim e.g. industrial apartment expertise. Only
+    // demonstrated projects in that sector can support the combination;
+    // where no demonstrated source exists (industrial today), the combined
+    // filter matches nothing rather than inventing expertise.
+    const sectorCondition = filters.specialization
+      ? (demonstratedSectorCondition(filters.sector) ?? sql`1 = 0`)
+      : sectorMatchCondition(filters.sector);
+    if (sectorCondition) conditions.push(sectorCondition);
+  }
+  if (filters.specialization?.trim()) {
+    const declared = declaredFocusCondition([filters.specialization]);
+    if (declared) conditions.push(declared);
+  }
+
+  // Ordering: explicit name/recent always win. Relevant (default) rotates
+  // fairly by day when unfiltered nationally, puts demonstrated-sector
+  // publishers first when a sector filter is applied, and keeps the
+  // established createdAt order for place-scoped and specialization-only
+  // lists. Province scope keeps its count-based ordering below unless an
+  // explicit sort overrides it.
+  const demonstratedForOrder = filters.sector
+    ? demonstratedSectorCondition(filters.sector)
+    : undefined;
+  const orderByArgs =
+    filters.sort === 'name'
+      ? [asc(cataloguePublishers.name), desc(cataloguePublishers.id)]
+      : filters.sort === 'recent'
+        ? [desc(cataloguePublishers.createdAt), desc(cataloguePublishers.id)]
+        : filters.sector && demonstratedForOrder
+          ? [
+              sql`CASE WHEN ${demonstratedForOrder} THEN 0 ELSE 1 END`,
+              desc(cataloguePublishers.createdAt),
+              desc(cataloguePublishers.id),
+            ]
+          : filters.sector || filters.specialization
+            ? [desc(cataloguePublishers.createdAt), desc(cataloguePublishers.id)]
+            : provinceScope || filters.canonicalPlaceId !== undefined
+              ? [desc(cataloguePublishers.createdAt), desc(cataloguePublishers.id)]
+              : [
+                  sql`MD5(CONCAT(DATE_FORMAT(UTC_DATE(), '%Y%m%d'), '-', ${cataloguePublishers.id}))`,
+                  desc(cataloguePublishers.id),
+                ];
 
   const orderedPublisherQuery = database
     .select({ publisher: cataloguePublishers })
@@ -738,7 +983,7 @@ export async function listPublicCataloguePublishers(filters: PublisherFilters = 
       eq(cataloguePublishers.developerOrganisationId, developerOrganisations.id),
     )
     .where(and(...conditions))
-    .orderBy(desc(cataloguePublishers.createdAt), desc(cataloguePublishers.id));
+    .orderBy(...orderByArgs);
   // Province scope orders by development counts, so paging happens after counting.
   const rows = provinceScope
     ? await orderedPublisherQuery
@@ -766,6 +1011,25 @@ export async function listPublicCataloguePublishers(filters: PublisherFilters = 
   const countByPublisher = new Map(
     developmentCounts.map(row => [Number(row.publisherId), Number(row.count)]),
   );
+  // Demonstrated sectors: distinct eligible development types per publisher
+  // (same conditions as the counts above, so place scope stays exact).
+  const sectorRows = await database
+    .select({
+      publisherId: developments.cataloguePublisherId,
+      developmentType: developments.developmentType,
+    })
+    .from(developments)
+    .where(and(...developmentCountConditions))
+    .groupBy(developments.cataloguePublisherId, developments.developmentType);
+  const demonstratedByPublisher = new Map<number, string[]>();
+  for (const row of sectorRows) {
+    const publisherId = Number(row.publisherId);
+    const sector = typeof row.developmentType === 'string' ? row.developmentType : null;
+    if (!Number.isSafeInteger(publisherId) || publisherId <= 0 || !sector) continue;
+    const sectors = demonstratedByPublisher.get(publisherId) ?? [];
+    if (!sectors.includes(sector)) sectors.push(sector);
+    demonstratedByPublisher.set(publisherId, sectors);
+  }
   if (provinceScope) {
     const statsByPublisher = new Map<
       number,
@@ -793,13 +1057,23 @@ export async function listPublicCataloguePublishers(filters: PublisherFilters = 
         activeDevelopments: statsByPublisher.get(publisher.id)?.activeDevelopments ?? 0,
         sellingNow: statsByPublisher.get(publisher.id)?.sellingNow ?? 0,
         launchingSoon: statsByPublisher.get(publisher.id)?.launchingSoon ?? 0,
+        demonstratedSectors: demonstratedByPublisher.get(publisher.id) ?? [],
       }))
-      .sort(
-        (left, right) =>
+      .sort((left, right) => {
+        if (filters.sort === 'name') {
+          return left.name.localeCompare(right.name) || right.id - left.id;
+        }
+        if (filters.sort === 'recent') {
+          return (
+            String(right.createdAt).localeCompare(String(left.createdAt)) || right.id - left.id
+          );
+        }
+        return (
           right.sellingNow - left.sellingNow ||
           right.activeDevelopments - left.activeDevelopments ||
-          left.name.localeCompare(right.name),
-      )
+          left.name.localeCompare(right.name)
+        );
+      })
       .slice(start, start + (filters.limit ?? 50));
   }
   return publishers.map(publisher => ({
@@ -809,6 +1083,7 @@ export async function listPublicCataloguePublishers(filters: PublisherFilters = 
     ownerType: publisher.authorityKind === 'platform_reference' ? 'platform' : 'developer',
     isSubscriber: publisher.authorityKind === 'developer_first_party' ? 1 : 0,
     developmentCount: countByPublisher.get(publisher.id) ?? 0,
+    demonstratedSectors: demonstratedByPublisher.get(publisher.id) ?? [],
   }));
 }
 

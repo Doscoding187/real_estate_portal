@@ -192,6 +192,7 @@ describe('exact place scope is unchanged', () => {
   it('still resolves through the exact-place lookup and adds no province fields', async () => {
     queryResults.push(
       [{ publisherId: 17 }],
+      [{ searchScope: 'locality' }],
       [publisher(17, 'Sandton Homes')],
       [{ publisherId: 17, count: 1, sellingNow: 1, launchingSoon: 0 }],
     );
@@ -204,8 +205,8 @@ describe('exact place scope is unchanged', () => {
 
     expect(mockIdsForPlace).toHaveBeenCalledWith(SANDTON);
     expect(mockLoadProjection).not.toHaveBeenCalled();
-    expect(queryObservations[1].limits).toEqual([25]);
-    expect(queryObservations[1].offsets).toEqual([24]);
+    expect(queryObservations[2].limits).toEqual([25]);
+    expect(queryObservations[2].offsets).toEqual([24]);
     expect(result[0]).toMatchObject({ id: 17, developmentCount: 1 });
     expect(result[0]).not.toHaveProperty('sellingNow');
   });

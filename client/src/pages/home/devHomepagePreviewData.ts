@@ -156,7 +156,7 @@ export function devPreviewListings(listingType: 'sale' | 'rent', sparse: boolean
 
 /**
  * Sample developments for the New Developments rail preview: whole projects
- * (one card per development) demonstrating the final card design —
+ * (one card per development) demonstrating the final card design:
  * apartment-only, freestanding-house, apartments+houses, three-or-more
  * property types (with a long name), and missing optional information.
  * Imagery matches each stated configuration; hrefs stay on the public
@@ -419,5 +419,76 @@ export const DEV_PREVIEW_PROFESSIONALS: DevPreviewProfessional[] = [
     agentsCount: 9,
     forSaleCount: 37,
     toRentCount: 12,
+  },
+];
+
+/** Directory-page preview publishers (labelled sample companies, preview only). */
+export type DevPreviewDirectoryPublisher = {
+  id: number;
+  slug: string;
+  brandName: string;
+  logoUrl: string | null;
+  brandTier: 'national' | 'regional' | 'boutique';
+  headOfficeLocation: string;
+  about: string;
+  propertyFocus: string[];
+  demonstratedSectors: string[];
+  developmentCount: number;
+  /** Sample public-activation date for the New-to-Property-Listify preview. */
+  createdAt?: string;
+};
+
+export const DEV_PREVIEW_DIRECTORY_PUBLISHERS: DevPreviewDirectoryPublisher[] = [
+  {
+    id: -101,
+    slug: 'preview-amberfield',
+    brandName: 'Sample Amberfield Homes',
+    logoUrl: null,
+    brandTier: 'regional',
+    headOfficeLocation: 'Midrand',
+    about: 'Sample residential developer building family estates and apartments.',
+    propertyFocus: ['residential'],
+    demonstratedSectors: ['residential'],
+    developmentCount: 6,
+    createdAt: '2024-02-01',
+  },
+  {
+    id: -102,
+    slug: 'preview-harbour-workspace',
+    brandName: 'Sample Harbour Workspace',
+    logoUrl: null,
+    brandTier: 'national',
+    headOfficeLocation: 'Umhlanga, Durban',
+    about: 'Sample commercial developer (declared focus; no published projects yet).',
+    propertyFocus: ['commercial', 'industrial'],
+    demonstratedSectors: [],
+    developmentCount: 0,
+    createdAt: '2026-11-20',
+  },
+  {
+    id: -103,
+    slug: 'preview-cedar-mixed',
+    brandName: 'Sample Cedar Mixed Developments',
+    logoUrl: null,
+    brandTier: 'national',
+    headOfficeLocation: 'Cape Town',
+    about: 'Sample mixed-use developer combining homes, workspace and retail.',
+    propertyFocus: ['mixed-use', 'residential'],
+    demonstratedSectors: ['residential', 'mixed_use'],
+    developmentCount: 4,
+    createdAt: '2025-06-15',
+  },
+  {
+    id: -104,
+    slug: 'preview-highveld-estates',
+    brandName: 'Sample Highveld Estates',
+    logoUrl: null,
+    brandTier: 'boutique',
+    headOfficeLocation: 'Pretoria',
+    about: 'Sample boutique developer of security estates and cluster homes.',
+    propertyFocus: ['residential', 'luxury'],
+    demonstratedSectors: ['residential'],
+    developmentCount: 3,
+    createdAt: '2026-12-01',
   },
 ];

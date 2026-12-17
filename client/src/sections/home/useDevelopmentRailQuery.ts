@@ -1,7 +1,7 @@
 // Data hook for the homepage New Developments rail (docs/product/homepage/trending-properties.md).
 //
 // One card per eligible residential development for sale, from the existing
-// project-level public search authority (`properties.searchDevelopments` —
+// project-level public search authority (`properties.searchDevelopments`:
 // the same authority as the /new-developments directory and the homepage
 // Newly launched module). No frontend aggregation into development records:
 // the server projects each development and its unit types in one response.
@@ -39,6 +39,10 @@ export interface DevelopmentRailProject {
   bedroomRange: { min: number | null; max: number | null };
   highlights: string[];
   unitTypes: DevelopmentRailUnit[];
+  /** Developer-authored project description (spotlight section). */
+  description?: string | null;
+  /** Publisher identity for spotlight attribution. */
+  publisher?: { name: string; slug?: string | null } | null;
 }
 
 function positive(value: number | null | undefined): number | null {
@@ -161,7 +165,7 @@ export function developmentFactRows(project: DevelopmentRailProject): SimpleHome
 /**
  * Development classifications the badge may state, in deterministic priority
  * order. A classification is used only when a developer-stated highlight
- * exactly matches it (case-insensitive) — never inferred from names or
+ * exactly matches it (case-insensitive): never inferred from names or
  * marketing descriptions.
  */
 const CLASSIFICATION_DEFINITIONS: Array<{
