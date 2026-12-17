@@ -829,10 +829,7 @@ export const developerRouter = router({
       z
         .object({
           tab: z.enum(['buy', 'rent', 'developments']),
-          canonicalPlaceId: z
-            .string()
-            .trim()
-            .refine(isPlaceId, 'Choose an approved canonical Place'),
+          canonicalPlaceId: z.string().trim().refine(isPlaceId, 'Choose an approved canonical Place'),
           limit: z.number().int().min(1).max(10).optional(),
         })
         .strict(),
@@ -860,8 +857,7 @@ export const developerRouter = router({
           developmentName: development.name,
           transactionType: development.transactionType,
           status: development.status,
-          listingType:
-            development.transactionType === 'for_rent' ? ('rent' as const) : ('sale' as const),
+          listingType: development.transactionType === 'for_rent' ? ('rent' as const) : ('sale' as const),
           bedroomRange: development.bedroomRange,
           availabilityState: development.availabilityState,
           publisherName: development.publisher.name,
@@ -900,18 +896,18 @@ export const developerRouter = router({
         kind: 'listing' as const,
         title: card.title,
         canonicalPlaceId: card.canonicalPlaceId ?? null,
-        locationLabels:
-          card.locationLabels ?? [card.suburb, card.city, card.province].filter(Boolean),
+        locationLabels: card.locationLabels ?? [card.suburb, card.city, card.province].filter(Boolean),
         priceFrom: card.price ?? null,
         priceTo: card.price ?? null,
         image: card.image ?? '',
         href: card.href,
-        listingType: input.tab === 'rent' ? ('rent' as const) : ('sale' as const),
+        listingType: input.tab === 'rent' ? 'rent' as const : 'sale' as const,
         bedrooms: card.bedrooms ?? null,
         bathrooms: card.bathrooms ?? null,
         area: card.area ?? null,
         yardSize: card.yardSize ?? null,
-        parkingCount: Number(cardsById.get(String(card.id))?.parking?.compactValue || 0) || null,
+        parkingCount:
+          Number(cardsById.get(String(card.id))?.parking?.compactValue || 0) || null,
         propertyType: card.propertyType ?? null,
         unitType: undefined,
       }));
