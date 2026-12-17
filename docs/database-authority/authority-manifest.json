@@ -33,7 +33,10 @@
     "VITE_API_URL",
     "VITE_API_BASE_URL"
   ],
-  "approvedLocalHosts": ["127.0.0.1", "::1"],
+  "approvedLocalHosts": [
+    "127.0.0.1",
+    "::1"
+  ],
   "approvedLocalCommands": [
     "db:authority:status",
     "db:authority:manifest",
@@ -44,6 +47,7 @@
     "db:authority:identity:preflight",
     "db:authority:identity:disposal-plan",
     "db:authority:identity:provision",
+    "db:authority:identity:reconcile-plan",
     "db:worktree:create",
     "db:migrate:plan",
     "db:migrate:apply",
@@ -75,7 +79,9 @@
     "db:ple-reviewer:prepare",
     "db:ple-reviewer:verify"
   ],
-  "destructiveLocalCommands": ["db:worktree:dispose"],
+  "destructiveLocalCommands": [
+    "db:worktree:dispose"
+  ],
   "prohibitedCommandCategories": [
     "db:push and schema push",
     "schema generation outside an approved migration task",

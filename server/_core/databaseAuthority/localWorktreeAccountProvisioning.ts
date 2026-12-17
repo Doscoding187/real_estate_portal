@@ -7,12 +7,16 @@ import type { AuthoritySqlConnection } from './connectionAuthority';
 import {
   activateLocalWorktreeCredentialVersion,
   deriveLocalWorktreeAccountName,
+  inspectActiveLocalWorktreeCredentialPlanBinding,
   inspectLocalCredentialAccountReferences,
   listLocalWorktreeCredentialMetadata,
   localWorktreeCredentialDirectoryExists,
   prepareLocalWorktreeCredentialDirectory,
   readActiveLocalWorktreeCredentialUrl,
+  readActiveLocalWorktreeCredentialUrlForPlanReconciliation,
+  reconcileActiveLocalWorktreeCredentialPlanBinding,
   storeProvisionedLocalWorktreeCredential,
+  LOCAL_WORKTREE_CREDENTIAL_ROLES,
   type LocalWorktreeCredentialBinding,
   type LocalWorktreeCredentialRole,
 } from './localWorktreeCredentialStore';
@@ -29,9 +33,9 @@ import {
   normalizedPhysicalSchema,
 } from './schemaCongruency';
 
-const EXPECTED_MANIFEST_DIGEST = '6a08b783f489a683b2274ac68c83e81c220d4cd8ac9803130e4f76edcde02ac8';
-const EXPECTED_MIGRATION_HEAD = '0218_sl_place_publication_lifecycle.sql';
-const EXPECTED_MIGRATION_COUNT = 219;
+const EXPECTED_MANIFEST_DIGEST = '03c432f7262df96da3b3fe52d86fc12d6a676d6733ae48da9d0b14404813bf16';
+const EXPECTED_MIGRATION_HEAD = '0222_create_agency_specialisations.sql';
+const EXPECTED_MIGRATION_COUNT = 223;
 const SHA256 = /^[a-f0-9]{64}$/;
 const ROLE_ORDER: readonly LocalWorktreeCredentialRole[] = ['migration', 'read-only'];
 
@@ -84,6 +88,41 @@ export type LocalWorktreeAccountProvisioningInput = {
     password: string;
     role: LocalWorktreeCredentialRole;
   }) => Promise<LocalProvisionedRoleEvidence>;
+  verifyMigrationReadiness?: (input: {
+    connection: AuthoritySqlConnection;
+    binding: LocalWorktreeCredentialBinding;
+    plan: LocalWorktreeAccountPlan;
+    root?: string;
+  }) => Promise<string>;
+};
+
+export type LocalWorktreeProvisioningBaseInput = Omit<
+  LocalWorktreeAccountProvisioningInput,
+  'phase'
+>;
+
+export type LocalWorktreeCredentialPlanReconciliationRole = {
+  role: LocalWorktreeCredentialRole;
+  credentialVersion: number;
+  accountName: string;
+  accountHost: '127.0.0.1';
+  previousPlanDigest: string;
+  currentPlanDigest: string;
+  grantPlanDigest: string;
+  changed: boolean;
+  recovered: boolean;
+};
+
+export type LocalWorktreePlanReconciliationResult = {
+  targetFingerprintHash: string;
+  ownershipKey: string;
+  planDigest: string;
+  manifestDigest: string;
+  physicalMigrationHead: string;
+  roles: readonly LocalWorktreeCredentialPlanReconciliationRole[];
+  reconciledRoles: readonly LocalWorktreeCredentialRole[];
+  alreadyCurrentRoles: readonly LocalWorktreeCredentialRole[];
+  executionAuthority: 'database-identity-provision';
 };
 
 function rowsFromResult(result: unknown): Array<Record<string, unknown>> {
@@ -103,7 +142,7 @@ function rowValue(row: Record<string, unknown>, ...keys: string[]): unknown {
   return undefined;
 }
 
-function assertExactAuthorityBinding(input: LocalWorktreeAccountProvisioningInput): void {
+function assertExactAuthorityBinding(input: LocalWorktreeProvisioningBaseInput): void {
   const { authority, decision, identity, binding, plan, approvedPlanDigest } = input;
   assertAuthorizedDatabaseOperation(authority, decision, ['database-identity-provision']);
   const context = authority.context;
@@ -384,6 +423,24 @@ function readCredentialPassword(
   return password;
 }
 
+function readCredentialPasswordForReconciliation(
+  binding: LocalWorktreeCredentialBinding,
+  role: LocalWorktreeCredentialRole,
+  credentialRoot?: string,
+): string {
+  let url: URL;
+  try {
+    url = new URL(readActiveLocalWorktreeCredentialUrlForPlanReconciliation(binding, role, credentialRoot));
+  } catch {
+    throw new Error(`Local account provisioning refused: active ${role} credential is unavailable for reconciliation.`);
+  }
+  const password = decodeURIComponent(url.password);
+  if (!password || decodeURIComponent(url.username) !== deriveLocalWorktreeAccountName(binding, role)) {
+    throw new Error(`Local account provisioning refused: active ${role} credential does not match the planned account.`);
+  }
+  return password;
+}
+
 async function verifyExistingInitialRoles(input: LocalWorktreeAccountProvisioningInput): Promise<void> {
   const metadata = listLocalWorktreeCredentialMetadata(input.binding, input.credentialRoot);
   for (const role of ROLE_ORDER) {
@@ -405,9 +462,76 @@ async function verifyExistingInitialRoles(input: LocalWorktreeAccountProvisionin
   }
 }
 
+async function resolveMigrationHead(
+  connection: AuthoritySqlConnection,
+  input: LocalWorktreeProvisioningBaseInput,
+): Promise<string> {
+  if (input.verifyMigrationReadiness) {
+    return input.verifyMigrationReadiness({
+      connection,
+      binding: input.binding,
+      plan: input.plan,
+      root: input.root,
+    });
+  }
+  return verifyFullMigrationHead(connection, input);
+}
+
+function assertZeroCount(rows: Array<Record<string, unknown>>, label: string): void {
+  if (rows.length !== 1) {
+    throw new Error(`Local account provisioning refused: ${label} evidence is incomplete.`);
+  }
+  const count = Number(rowValue(rows[0], 'relation_count'));
+  if (!Number.isSafeInteger(count) || count !== 0) {
+    throw new Error(`Local account provisioning refused: ${label} is present and requires separate review.`);
+  }
+}
+
+async function assertActiveCredentialAccountRestrictions(
+  connection: AuthoritySqlConnection,
+  accountName: string,
+): Promise<void> {
+  const rows = rowsFromResult(await connection.execute(
+    "SELECT plugin AS authentication_plugin, account_locked, password_expired " +
+      "FROM mysql.user WHERE User = ? AND Host = '127.0.0.1'",
+    [accountName],
+  ));
+  if (
+    rows.length !== 1 ||
+    String(rowValue(rows[0], 'authentication_plugin') ?? '') !== 'caching_sha2_password' ||
+    String(rowValue(rows[0], 'account_locked') ?? '') !== 'N' ||
+    String(rowValue(rows[0], 'password_expired') ?? '') !== 'N'
+  ) {
+    throw new Error('Local account provisioning refused: active role authentication or account restriction differs from the approved model.');
+  }
+  const proxyRows = rowsFromResult(await connection.execute(
+    "SELECT COUNT(*) AS relation_count FROM mysql.proxies_priv " +
+      "WHERE (User = ? AND Host = '127.0.0.1') OR (Proxied_user = ? AND Proxied_host = '127.0.0.1')",
+    [accountName, accountName],
+  ));
+  assertZeroCount(proxyRows, 'a proxy identity relationship');
+  const roleRows = rowsFromResult(await connection.execute(
+    'SELECT COUNT(*) AS relation_count FROM mysql.role_edges ' +
+      "WHERE (FROM_USER = ? AND FROM_HOST = '127.0.0.1') OR (TO_USER = ? AND TO_HOST = '127.0.0.1')",
+    [accountName, accountName],
+  ));
+  assertZeroCount(roleRows, 'a role membership');
+  const defaultRoleRows = rowsFromResult(await connection.execute(
+    'SELECT COUNT(*) AS relation_count FROM mysql.default_roles ' +
+      "WHERE (USER = ? AND HOST = '127.0.0.1') OR (DEFAULT_ROLE_USER = ? AND DEFAULT_ROLE_HOST = '127.0.0.1')",
+    [accountName, accountName],
+  ));
+  assertZeroCount(defaultRoleRows, 'a default role assignment');
+  const globalGrantRows = rowsFromResult(await connection.execute(
+    'SELECT COUNT(*) AS relation_count FROM mysql.global_grants WHERE USER = ? AND HOST = ?',
+    [accountName, '127.0.0.1'],
+  ));
+  assertZeroCount(globalGrantRows, 'a global privilege grant');
+}
+
 async function verifyFullMigrationHead(
   connection: AuthoritySqlConnection,
-  input: LocalWorktreeAccountProvisioningInput,
+  input: Pick<LocalWorktreeAccountProvisioningInput, 'binding' | 'plan' | 'root'>,
 ): Promise<string> {
   const manifest = loadAndValidateMigrationManifest({
     migrationsDirectory: join(input.root ?? process.cwd(), 'server/migrations'),
@@ -530,7 +654,7 @@ export async function provisionLocalWorktreeAccountRoles(
     throw new Error('Local account provisioning refused: initial migration/read-only role credentials are not present.');
   }
   await verifyExistingInitialRoles(input);
-  const head = await verifyFullMigrationHead(input.connection, input);
+  const head = await resolveMigrationHead(input.connection, input);
   assertNoSecretReferences(input.plan, ['runtime'], input.credentialRoot);
   await assertNoAccountCollision(input.connection, input.plan, ['runtime']);
 
@@ -570,6 +694,177 @@ export async function provisionLocalWorktreeAccountRoles(
     physicalMigrationHead: head,
     expectedNextOperation: 'run read-only Authority status and readiness checks before application startup',
     executionAuthority: 'database-identity-provision',
+  });
+}
+
+export async function reconcileLocalWorktreeCredentialPlanBindings(
+  input: LocalWorktreeProvisioningBaseInput,
+): Promise<LocalWorktreePlanReconciliationResult> {
+  assertExactAuthorityBinding(input);
+  await assertTargetSchemaExists(input.connection, input.binding.databaseName);
+  await selectAndVerifyTarget(input.connection, input.binding);
+  await assertGeneratedPasswordSupport(input.connection);
+  const physicalMigrationHead = await resolveMigrationHead(input.connection, input);
+  if (!localWorktreeCredentialDirectoryExists(input.binding, input.credentialRoot)) {
+    throw new Error('Local plan binding reconciliation refused: target role credential storage is absent.');
+  }
+
+  const activeStates = LOCAL_WORKTREE_CREDENTIAL_ROLES.map(role =>
+    inspectActiveLocalWorktreeCredentialPlanBinding(input.binding, role, input.credentialRoot),
+  ).filter((state): state is NonNullable<typeof state> => state !== null);
+  for (const requiredRole of ROLE_ORDER) {
+    if (!activeStates.some(state => state.role === requiredRole)) {
+      throw new Error(`Local plan binding reconciliation refused: active ${requiredRole} credential is absent.`);
+    }
+  }
+
+  const plannedEntries: Array<{
+    state: (typeof activeStates)[number];
+    previousPlanDigest: string;
+    recovered: boolean;
+  }> = [];
+  const currentRoles: LocalWorktreeCredentialRole[] = [];
+
+  for (const state of activeStates) {
+    const role = state.role;
+    const expectedRoleGrantDigest = expectedGrantDigest(input.plan, role);
+    if (
+      state.credentialVersion !== 1 ||
+      state.accountName !== input.plan.accounts[role] ||
+      state.accountHost !== '127.0.0.1'
+    ) {
+      throw new Error('Local plan binding reconciliation refused: active account identity or credential version differs from the canonical plan.');
+    }
+    if (
+      state.recordVersion !== 2 ||
+      !state.rolePlanDigest ||
+      !state.grantPlanDigest ||
+      !state.pointerRolePlanDigest ||
+      !state.pointerGrantPlanDigest ||
+      !SHA256.test(state.rolePlanDigest) ||
+      !SHA256.test(state.grantPlanDigest) ||
+      !SHA256.test(state.pointerRolePlanDigest) ||
+      !SHA256.test(state.pointerGrantPlanDigest)
+    ) {
+      throw new Error('Local plan binding reconciliation refused: previous plan binding evidence is missing, legacy, incomplete, or malformed.');
+    }
+    if (
+      state.grantPlanDigest !== expectedRoleGrantDigest ||
+      state.pointerGrantPlanDigest !== expectedRoleGrantDigest
+    ) {
+      throw new Error('Local plan binding reconciliation refused: effective grant plan digest differs from the current canonical plan.');
+    }
+    const password = readCredentialPasswordForReconciliation(input.binding, role, input.credentialRoot);
+    const evidence = await input.verifyRole({
+      accountName: state.accountName,
+      password,
+      role,
+    });
+    if (
+      evidence.currentUser !== `${state.accountName}@127.0.0.1` ||
+      evidence.selectedDatabase !== input.binding.databaseName
+    ) {
+      throw new Error('Local plan binding reconciliation refused: active role login is bound to a different account or database.');
+    }
+    const observedGrantDigest = exactAccountGrantDigest(evidence.grants, input.plan, role);
+    if (observedGrantDigest !== expectedRoleGrantDigest) {
+      throw new Error('Local plan binding reconciliation refused: live role grants differ from the current canonical plan.');
+    }
+    await assertActiveCredentialAccountRestrictions(input.connection, state.accountName);
+
+    const recordCurrent = state.rolePlanDigest === input.plan.planDigest;
+    const pointerCurrent = state.pointerRolePlanDigest === input.plan.planDigest;
+    if (recordCurrent && pointerCurrent) {
+      currentRoles.push(role);
+      continue;
+    }
+    if (recordCurrent && !pointerCurrent) {
+      plannedEntries.push({
+        state,
+        previousPlanDigest: state.pointerRolePlanDigest,
+        recovered: true,
+      });
+      continue;
+    }
+    if (
+      !recordCurrent &&
+      state.pointerRolePlanDigest === state.rolePlanDigest
+    ) {
+      plannedEntries.push({
+        state,
+        previousPlanDigest: state.rolePlanDigest,
+        recovered: false,
+      });
+      continue;
+    }
+    throw new Error('Local plan binding reconciliation refused: previous and current plan bindings are inconsistent or unrecognised.');
+  }
+
+  const roles: LocalWorktreeCredentialPlanReconciliationRole[] = [];
+  for (const role of currentRoles) {
+    const state = activeStates.find(candidate => candidate.role === role)!;
+    roles.push({
+      role,
+      credentialVersion: state.credentialVersion,
+      accountName: state.accountName,
+      accountHost: state.accountHost,
+      previousPlanDigest: input.plan.planDigest,
+      currentPlanDigest: input.plan.planDigest,
+      grantPlanDigest: expectedGrantDigest(input.plan, role),
+      changed: false,
+      recovered: false,
+    });
+  }
+  for (const entry of plannedEntries) {
+    const role = entry.state.role;
+    const expectedRoleGrantDigest = expectedGrantDigest(input.plan, role);
+    const reconciled = reconcileActiveLocalWorktreeCredentialPlanBinding(
+      input.binding,
+      role,
+      {
+        currentPlanDigest: input.plan.planDigest,
+        grantPlanDigest: expectedRoleGrantDigest,
+      },
+      input.credentialRoot,
+    );
+    if (reconciled.previousPlanDigest !== entry.previousPlanDigest || !reconciled.changed) {
+      throw new Error('Local plan binding reconciliation refused: credential metadata update did not match verified evidence.');
+    }
+    roles.push({
+      role: reconciled.role,
+      credentialVersion: reconciled.credentialVersion,
+      accountName: reconciled.accountName,
+      accountHost: reconciled.accountHost,
+      previousPlanDigest: reconciled.previousPlanDigest,
+      currentPlanDigest: reconciled.currentPlanDigest,
+      grantPlanDigest: reconciled.grantPlanDigest,
+      changed: reconciled.changed,
+      recovered: entry.recovered || reconciled.recovered,
+    });
+  }
+
+  const after = listLocalWorktreeCredentialMetadata(input.binding, input.credentialRoot);
+  for (const role of LOCAL_WORKTREE_CREDENTIAL_ROLES) {
+    const active = after.find(item => item.role === role && item.active);
+    if (!active) continue;
+    if (
+      active.rolePlanDigest !== input.plan.planDigest ||
+      active.grantPlanDigest !== expectedGrantDigest(input.plan, role)
+    ) {
+      throw new Error('Local plan binding reconciliation refused: post-update credential plan binding verification failed.');
+    }
+  }
+
+  return Object.freeze({
+    targetFingerprintHash: input.binding.targetFingerprintHash,
+    ownershipKey: input.binding.ownershipKey,
+    planDigest: input.plan.planDigest,
+    manifestDigest: input.plan.manifest.digest,
+    physicalMigrationHead,
+    roles: Object.freeze(roles.sort((left, right) => left.role.localeCompare(right.role))),
+    reconciledRoles: Object.freeze(plannedEntries.map(entry => entry.state.role)),
+    alreadyCurrentRoles: Object.freeze(currentRoles),
+    executionAuthority: 'database-identity-provision' as const,
   });
 }
 

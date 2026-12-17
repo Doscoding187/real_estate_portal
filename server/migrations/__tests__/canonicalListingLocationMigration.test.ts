@@ -21,7 +21,7 @@ describe('PLE-6B canonical listing location migration', () => {
       statementPolicy: 'approved-exception',
       approvalReference: 'DBX-TIDB-INCREMENTAL-DDL-SEQUENCING-2026-09-04-Edward',
     });
-    expect(manifest.expectedHead.filename).toBe('0218_sl_place_publication_lifecycle.sql');
+    expect(manifest.expectedHead.filename).toBe('0222_create_agency_specialisations.sql');
   });
 
   it('contains only additive DDL and the approved location invariants', () => {

@@ -9,33 +9,12 @@ interface SuburbAgenciesProps {
 }
 
 export function SuburbAgencies({ canonicalPlaceId, suburbName }: SuburbAgenciesProps) {
-  const agentsQuery = trpc.monetization.getRecommendedAgents.useQuery(
+  const agenciesQuery = trpc.agency.listPublic.useQuery(
     { canonicalPlaceId },
     { retry: false, staleTime: 300_000 },
   );
 
-  const agencies = useMemo(() => {
-    const byName = new Map<string, { name: string; logoUrl: string | null; agentCount: number }>();
-    (agentsQuery.data ?? []).forEach(agent => {
-      const name = String(agent.agencyName || '').trim();
-      if (!name) return;
-      const key = name.toLocaleLowerCase();
-      const existing = byName.get(key);
-      if (existing) {
-        existing.agentCount += 1;
-        if (!existing.logoUrl && agent.agencyLogoUrl) existing.logoUrl = agent.agencyLogoUrl;
-        return;
-      }
-      byName.set(key, {
-        name,
-        logoUrl: agent.agencyLogoUrl ?? null,
-        agentCount: 1,
-      });
-    });
-    return [...byName.values()].sort(
-      (left, right) => right.agentCount - left.agentCount || left.name.localeCompare(right.name),
-    );
-  }, [agentsQuery.data]);
+  const agencies = useMemo(() => agenciesQuery.data ?? [], [agenciesQuery.data]);
 
   return (
     <section
@@ -48,28 +27,41 @@ export function SuburbAgencies({ canonicalPlaceId, suburbName }: SuburbAgenciesP
           <p className="suburb-guide-eyebrow suburb-guide-eyebrow--blue">LOCAL AGENCY NETWORK</p>
           <h2 id="suburb-guide-agencies-title">Agencies serving {suburbName}</h2>
           <p>
-            Agencies with a current verified affiliation to a public agent who lists this exact
-            suburb. Independent agents appear in the local experts section.
+            Verified agencies whose public service areas cover this exact suburb. Coverage is based
+            on the agency&rsquo;s declared service areas where configured, otherwise derived from
+            the areas listed by current agents. Independent agents appear in the local experts
+            section.
           </p>
         </div>
-        <Link className="suburb-guide-section-link" href="/agents">
-          Browse agents <ArrowRight size={15} aria-hidden="true" />
+        <Link className="suburb-guide-section-link" href="/agencies">
+          Browse agencies <ArrowRight size={15} aria-hidden="true" />
         </Link>
       </div>
 
-      {agentsQuery.isLoading ? (
+      {agenciesQuery.isLoading ? (
         <p className="suburb-guide-agencies__status" role="status">
-          Loading agency affiliations…
+          Loading agencies serving {suburbName}…
+        </p>
+      ) : agenciesQuery.isError ? (
+        <p className="suburb-guide-agencies__status" role="alert">
+          Agencies serving {suburbName} could not be loaded right now.{' '}
+          <button
+            type="button"
+            onClick={() => void agenciesQuery.refetch?.()}
+            className="font-semibold underline underline-offset-2"
+          >
+            Try again
+          </button>
         </p>
       ) : agencies.length === 0 ? (
         <p className="suburb-guide-agencies__status">
-          No verified agency affiliations are listed for {suburbName} right now. Agencies working in
-          this area can be featured here.
+          No verified agency currently covers {suburbName} through declared service areas or current
+          listed agents. Agencies working in this area can build their public presence here.
         </p>
       ) : (
         <ul className="suburb-guide-agencies__list">
           {agencies.map(agency => (
-            <li key={agency.name}>
+            <li key={agency.id}>
               <span className="suburb-guide-agencies__logo">
                 {agency.logoUrl ? (
                   <img src={agency.logoUrl} alt="" loading="lazy" />
@@ -78,12 +70,21 @@ export function SuburbAgencies({ canonicalPlaceId, suburbName }: SuburbAgenciesP
                 )}
               </span>
               <span className="suburb-guide-agencies__copy">
-                <strong>{agency.name}</strong>
+                <strong>
+                  <Link
+                    href={`/agencies/${encodeURIComponent(agency.slug)}`}
+                    className="text-inherit underline-offset-2 hover:underline"
+                  >
+                    {agency.name}
+                  </Link>
+                </strong>
                 <span>
                   {agency.agentCount === 1
                     ? '1 listed agent'
-                    : `${agency.agentCount.toLocaleString('en-ZA')} listed agents`}{' '}
-                  serving this suburb
+                    : `${agency.agentCount.toLocaleString('en-ZA')} listed agents`}
+                  {agency.coverageSource === 'agency_declared'
+                    ? ' · agency-declared service area'
+                    : ' · agent-listed coverage'}
                 </span>
               </span>
             </li>
@@ -92,8 +93,8 @@ export function SuburbAgencies({ canonicalPlaceId, suburbName }: SuburbAgenciesP
       )}
 
       <div className="suburb-guide-agencies__cta-row">
-        <Link href="/agents">
-          Browse agents in {suburbName} <ArrowRight size={14} aria-hidden="true" />
+        <Link href="/agencies">
+          Discover agencies across South Africa <ArrowRight size={14} aria-hidden="true" />
         </Link>
       </div>
 

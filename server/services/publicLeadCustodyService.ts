@@ -1,3 +1,5 @@
+import { hasMinimumPublicAgencyProfile } from './agencyPublicEligibilityService';
+
 export type PublicSupplyOrigin = 'customer_managed' | 'platform_curated' | 'shared_living';
 
 export type PublicLeadCustody =
@@ -9,10 +11,7 @@ export type PublicLeadRecipientType = 'agent' | 'agency' | 'developer' | 'manual
 
 export type PublicLeadDeliveryMethod = 'crm_export' | 'manual';
 
-export type PublicBrandLeadStatus =
-  | 'captured'
-  | 'delivered_unsubscribed'
-  | 'delivered_subscriber';
+export type PublicBrandLeadStatus = 'captured' | 'delivered_unsubscribed' | 'delivered_subscriber';
 
 export interface PublicAgentOwnershipCandidate {
   id: number;
@@ -35,6 +34,8 @@ export interface PublicAgentOwnershipCandidate {
 export interface PublicAgencyOwnershipCandidate {
   id: number;
   isVerified: number | null;
+  name?: string | null;
+  slug?: string | null;
   /** Canonical Agency Launch Access term, evaluated at the public boundary. */
   hasActivePaidEntitlement?: boolean;
 }
@@ -114,7 +115,9 @@ function positiveId(value: number | null | undefined): number | null {
   return Number.isSafeInteger(normalized) && normalized > 0 ? normalized : null;
 }
 
-function isEligibleAgentRecipient(agent: PublicAgentOwnershipCandidate | null | undefined): boolean {
+function isEligibleAgentRecipient(
+  agent: PublicAgentOwnershipCandidate | null | undefined,
+): boolean {
   // Membership currency: a suspended/left affiliation stops public enquiry
   // delivery even when the legacy profile still looks approved. Independent
   // agents carry no agencyId and remain routable on the existing criteria.
@@ -128,11 +131,11 @@ function isEligibleAgentRecipient(agent: PublicAgentOwnershipCandidate | null | 
     : agent?.hasActivePaidEntitlement === true;
   return Boolean(
     agent &&
-      agent.status === 'approved' &&
-      commerciallyEligible &&
-      membershipCurrent &&
-      positiveId(agent.userId) &&
-      agent.userRole === 'agent',
+    agent.status === 'approved' &&
+    commerciallyEligible &&
+    membershipCurrent &&
+    positiveId(agent.userId) &&
+    agent.userRole === 'agent',
   );
 }
 
@@ -185,7 +188,36 @@ export function resolvePublicAgentProfileCustody(input: {
 
 function isEligibleAgency(agency: PublicAgencyOwnershipCandidate | null | undefined): boolean {
   return Boolean(
-    agency && Number(agency.isVerified) === 1 && agency.hasActivePaidEntitlement === true,
+    agency && hasMinimumPublicAgencyProfile(agency) && agency.hasActivePaidEntitlement === true,
+  );
+}
+
+export function isEligiblePublicAgency(
+  agency: PublicAgencyOwnershipCandidate | null | undefined,
+): boolean {
+  return isEligibleAgency(agency);
+}
+
+/**
+ * A standalone public agency enquiry can be routed only to the agency's own
+ * workspace when the agency is verified and its canonical Agency Launch
+ * Access term is current. The client never selects an agent through this
+ * path; awaiting-agent leads follow the existing agency CRM queue.
+ */
+export function resolvePublicAgencyCustody(
+  agency: PublicAgencyOwnershipCandidate | null | undefined,
+): PublicLeadCustodyResolution {
+  if (isEligibleAgency(agency)) {
+    return customerResolution({
+      recipientType: 'agency',
+      recipientId: Number(agency!.id),
+      agencyId: Number(agency!.id),
+    });
+  }
+
+  return attentionResolution(
+    'customer_managed',
+    'The public agency profile is not an eligible active recipient.',
   );
 }
 
@@ -194,29 +226,27 @@ function isVerifiedDeveloper(
 ): boolean {
   return Boolean(
     developer &&
-      developer.status === 'approved' &&
-      (positiveId(developer.organisationId) || positiveId(developer.id)) &&
-      (developer.userRole === undefined || developer.userRole === 'property_developer'),
+    developer.status === 'approved' &&
+    (positiveId(developer.organisationId) || positiveId(developer.id)) &&
+    (developer.userRole === undefined || developer.userRole === 'property_developer'),
   );
 }
 
 function isPlatformBrand(brand: PublicBrandOwnershipCandidate | null | undefined): boolean {
   return Boolean(
     brand &&
-      Number(brand.isVisible) === 1 &&
-      (brand.authorityKind === 'platform_reference' || brand.ownerType === 'platform') &&
-      !positiveId(brand.developerOrganisationId) &&
-      !positiveId(brand.linkedDeveloperAccountId) &&
-      String(brand.sourceAttribution || '').trim(),
+    Number(brand.isVisible) === 1 &&
+    (brand.authorityKind === 'platform_reference' || brand.ownerType === 'platform') &&
+    !positiveId(brand.developerOrganisationId) &&
+    !positiveId(brand.linkedDeveloperAccountId) &&
+    String(brand.sourceAttribution || '').trim(),
   );
 }
 
 function customerBrandStatus(
   brand: PublicBrandOwnershipCandidate | null | undefined,
 ): PublicBrandLeadStatus {
-  return Number(brand?.isSubscriber || 0) === 1
-    ? 'delivered_subscriber'
-    : 'delivered_unsubscribed';
+  return Number(brand?.isSubscriber || 0) === 1 ? 'delivered_subscriber' : 'delivered_unsubscribed';
 }
 
 function customerResolution(input: {
@@ -343,7 +373,10 @@ export function resolvePublicPropertyCustody(
     const agentAgencyId = positiveId(effectiveAgent?.agencyId);
     const agentAgency =
       effectiveAgentId === propertyAgentId ? input.directAgentAgency : input.sourceAgentAgency;
-    const expectedAgencyIds = distinctPositiveIds([input.sourceListingAgencyId, input.ownerAgencyId]);
+    const expectedAgencyIds = distinctPositiveIds([
+      input.sourceListingAgencyId,
+      input.ownerAgencyId,
+    ]);
     const expectedAgency =
       input.sourceListingAgencyId && input.sourceListingAgencyId === agentAgencyId
         ? input.sourceAgency
@@ -533,12 +566,17 @@ export function resolvePublicBrandOnlyCustody(
 ): PublicLeadCustodyResolution {
   const publisherId = input.cataloguePublisherId;
   if (!input.brand || !publisherId || Number(input.brand.id) !== Number(publisherId)) {
-    return attentionResolution('customer_managed', 'The public Catalogue Publisher could not be verified.');
+    return attentionResolution(
+      'customer_managed',
+      'The public Catalogue Publisher could not be verified.',
+    );
   }
 
   if (isPlatformBrand(input.brand)) return platformResolution(input.brand);
 
-  const developerId = positiveId(input.brand.developerOrganisationId) || positiveId(input.brand.linkedDeveloperAccountId);
+  const developerId =
+    positiveId(input.brand.developerOrganisationId) ||
+    positiveId(input.brand.linkedDeveloperAccountId);
   if (
     input.brand.authorityKind === 'developer_first_party' &&
     developerId &&

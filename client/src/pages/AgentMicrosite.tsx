@@ -484,7 +484,13 @@ export default function AgentMicrosite() {
                 )}
                 {profile.agency && (
                   <p className="as-affiliation" data-testid="agency-affiliation">
-                    Currently with <strong>{profile.agency.name}</strong>
+                    Currently with{' '}
+                    <Link
+                      href={`/agencies/${encodeURIComponent(profile.agency.slug)}`}
+                      className="font-semibold underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-current"
+                    >
+                      {profile.agency.name}
+                    </Link>
                   </p>
                 )}
                 {specializations.length > 0 && (
@@ -923,7 +929,13 @@ export default function AgentMicrosite() {
                   <p data-testid="agency-detail">
                     <Building2 size={17} />
                     <span>
-                      <strong>Agency:</strong> {profile.agency.name}
+                      <strong>Agency:</strong>{' '}
+                      <Link
+                        href={`/agencies/${encodeURIComponent(profile.agency.slug)}`}
+                        className="text-[#005CA8] underline-offset-2 hover:underline"
+                      >
+                        {profile.agency.name}
+                      </Link>
                     </span>
                   </p>
                 )}

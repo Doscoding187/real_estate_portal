@@ -470,7 +470,9 @@ export default function PropertyDetailPage({ propertyId: propPropertyId }: Prope
               {closedLabel}
             </Badge>
             <h2 className="mb-2 text-2xl font-semibold">{closedNotice.title}</h2>
-            {closedNotice.location && <p className="mb-4 text-slate-500">{closedNotice.location}</p>}
+            {closedNotice.location && (
+              <p className="mb-4 text-slate-500">{closedNotice.location}</p>
+            )}
             <p className="mb-6 text-slate-500">
               {closedNotice.status === 'sold'
                 ? 'This home has been sold and is no longer available.'
@@ -576,6 +578,11 @@ export default function PropertyDetailPage({ propertyId: propPropertyId }: Prope
     publicIdentity?.role || 'unknown';
   const contactName = publicIdentity?.name || 'Listing representative';
   const contactOrganization = publicIdentity?.organizationName || null;
+  const agencyProfileSlug =
+    publicAgentProfileQuery.data?.agency?.slug || publicIdentity?.organizationSlug || null;
+  const agencyProfileHref = agencyProfileSlug
+    ? `/agencies/${encodeURIComponent(agencyProfileSlug)}`
+    : null;
   const contactImage = publicIdentity?.avatarUrl || publicIdentity?.organizationLogoUrl || null;
   const whatsappNumber = String(publicIdentity?.whatsapp || publicIdentity?.phone || '').trim();
   const whatsappActionLabel =
@@ -649,7 +656,8 @@ export default function PropertyDetailPage({ propertyId: propPropertyId }: Prope
     .sort((left, right) => left.score - right.score)
     .slice(0, 4)
     .map(({ property: candidate }) => candidate);
-  const currentPerSquareMetre = currentArea > 0 && currentPrice > 0 ? currentPrice / currentArea : 0;
+  const currentPerSquareMetre =
+    currentArea > 0 && currentPrice > 0 ? currentPrice / currentArea : 0;
   const safeComparableIndex = Math.min(
     activeComparableIndex,
     Math.max(rankedSimilarProperties.length - 1, 0),
@@ -781,8 +789,7 @@ export default function PropertyDetailPage({ propertyId: propPropertyId }: Prope
     ]),
     buildPlaceStructuredData({
       name: property.title || 'Property',
-      description:
-        description.trim() || canonicalPlaceLabel || undefined,
+      description: description.trim() || canonicalPlaceLabel || undefined,
       url: canonicalUrl,
       images: propertyImageUrls,
       address: {
@@ -1322,6 +1329,7 @@ export default function PropertyDetailPage({ propertyId: propPropertyId }: Prope
                         : contactRoleLabel || 'Property practitioner'
                   }
                   agency={publicAgentProfileQuery.data?.agency?.name || contactOrganization}
+                  agencyHref={agencyProfileHref}
                   image={publicAgentProfileQuery.data?.profileImage || contactImage}
                   bio={publicAgentProfileQuery.data?.bio}
                   yearsExperience={publicAgentProfileQuery.data?.yearsExperience}
@@ -1535,11 +1543,19 @@ export default function PropertyDetailPage({ propertyId: propPropertyId }: Prope
                       {contactRoleLabel && (
                         <p className="mt-1 text-xs text-slate-500">{contactRoleLabel}</p>
                       )}
-                      {contactOrganization && (
-                        <p className="mt-1 text-xs font-medium text-slate-700">
-                          {contactOrganization}
-                        </p>
-                      )}
+                      {contactOrganization &&
+                        (agencyProfileHref ? (
+                          <Link
+                            href={agencyProfileHref}
+                            className="mt-1 block text-xs font-medium text-slate-700 underline-offset-2 hover:text-blue-700 hover:underline"
+                          >
+                            {contactOrganization}
+                          </Link>
+                        ) : (
+                          <p className="mt-1 text-xs font-medium text-slate-700">
+                            {contactOrganization}
+                          </p>
+                        ))}
                     </div>
                   </div>
                   {agentProfileHref && (
@@ -1610,7 +1626,16 @@ export default function PropertyDetailPage({ propertyId: propPropertyId }: Prope
                   <div className="flex items-center gap-3">
                     <Building2 className="h-5 w-5 text-blue-600" aria-hidden="true" />
                     <div>
-                      <p className="text-sm font-bold text-slate-900">{contactOrganization}</p>
+                      {agencyProfileHref ? (
+                        <Link
+                          href={agencyProfileHref}
+                          className="text-sm font-bold text-slate-900 underline-offset-2 hover:text-blue-700 hover:underline"
+                        >
+                          {contactOrganization}
+                        </Link>
+                      ) : (
+                        <p className="text-sm font-bold text-slate-900">{contactOrganization}</p>
+                      )}
                       <p className="text-xs text-slate-500">
                         Agency identity from the approved public listing.
                       </p>
@@ -1620,7 +1645,6 @@ export default function PropertyDetailPage({ propertyId: propPropertyId }: Prope
               )}
             </aside>
           </div>
-
         </div>
 
         {hasPrimaryContactAction && isStickyNavVisible && (
@@ -1762,9 +1786,7 @@ function PropertyComparisonCard({
       <div className="p-3">
         <h3 className="line-clamp-1 text-xs font-bold text-slate-800">{title}</h3>
         <p className="mt-0.5 truncate text-base font-extrabold text-slate-950">
-          {price > 0
-            ? `${formatCurrency(price)}${isRental ? ' / month' : ''}`
-            : 'Price on request'}
+          {price > 0 ? `${formatCurrency(price)}${isRental ? ' / month' : ''}` : 'Price on request'}
         </p>
         <div className="mt-2 space-y-1.5 border-t border-slate-100 pt-2 text-[11px]">
           {area > 0 && <ComparisonFact label="Size" value={`${area.toLocaleString('en-ZA')} m²`} />}

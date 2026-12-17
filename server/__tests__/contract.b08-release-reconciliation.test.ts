@@ -48,13 +48,13 @@ describe('B08 integration preserves established objects without granting rehears
     expect(registration.status).toBe('revoked');
     expect(registration.authorizationLive).toBe(false);
     expect(registration.acceptedOldHead).toBe('0205_location_billboard_campaign_destination.sql');
-    expect(registration.expectedHead).toBe('0218_sl_place_publication_lifecycle.sql');
+    expect(registration.expectedHead).toBe('0222_create_agency_specialisations.sql');
     expect(manifest.expectedHead).toBe(registration.expectedHead);
     expect(registration.manifestDigest).toBe(
-      '6a08b783f489a683b2274ac68c83e81c220d4cd8ac9803130e4f76edcde02ac8',
+      '03c432f7262df96da3b3fe52d86fc12d6a676d6733ae48da9d0b14404813bf16',
     );
     expect(registration.modelDigest).toBe(
-      '981d468cae334e4a1635c414a9e407c0fd03fcb0ad75de799412a035d82859fc',
+      'eec89583692d414ec13ecd5c781c25b13600e5a3741f51ef3889559b48f014da',
     );
   });
   it('preserves the four established migration byte identities and lineage', () => {

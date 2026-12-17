@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+<defs><linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0D6070"/><stop offset="1" stop-color="#062F3A"/></linearGradient></defs>
+<rect width="200" height="200" rx="34" fill="url(#sea)"/>
+<circle cx="132" cy="62" r="20" fill="#F5C16C"/>
+<path d="M28 116 C52 96, 72 136, 98 116 C124 96, 144 136, 172 114" fill="none" stroke="#FFFFFF" stroke-width="9" stroke-linecap="round"/>
+<path d="M34 140 C58 122, 80 156, 106 138 C132 120, 152 154, 168 140" fill="none" stroke="#7AD6D2" stroke-width="7" stroke-linecap="round" opacity=".9"/>
+<path d="M56 106 L98 70 L140 106" fill="none" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="100" y="178" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="15" letter-spacing="1.2" fill="#F4FBFB">COASTAL HAVEN</text>
+</svg>

@@ -466,18 +466,18 @@ describe('source-bound role and disposal plans', () => {
     ]) expect(() => assertLocalAccountInventoryReadStatement(statement)).toThrow('outside the read-only inventory allowlist');
   });
 
-  it('pins the complete 0218 migration lineage and emits target-scoped role grants', () => {
+  it('pins the complete 0222 migration lineage and emits target-scoped role grants', () => {
     const target = binding();
     const plan = buildLocalWorktreeAccountPlan({ root: process.cwd(), target });
     expect(plan.manifest).toMatchObject({
-      digest: '6a08b783f489a683b2274ac68c83e81c220d4cd8ac9803130e4f76edcde02ac8',
-      migrationCount: 219,
-      expectedHead: '0218_sl_place_publication_lifecycle.sql',
+      digest: '03c432f7262df96da3b3fe52d86fc12d6a676d6733ae48da9d0b14404813bf16',
+      migrationCount: 223,
+      expectedHead: '0222_create_agency_specialisations.sql',
     });
-    expect(plan.canonicalModel).toMatchObject({ tableCount: 238, structuralDigest: '981d468cae334e4a1635c414a9e407c0fd03fcb0ad75de799412a035d82859fc' });
-    expect(plan.migration.statementCount).toBe(1233);
+    expect(plan.canonicalModel).toMatchObject({ tableCount: 241, structuralDigest: 'eec89583692d414ec13ecd5c781c25b13600e5a3741f51ef3889559b48f014da' });
+    expect(plan.migration.statementCount).toBe(1237);
     expect(plan.migration.statementCounts).toMatchObject({
-      'CREATE TABLE': 261, 'ALTER TABLE': 499, 'CREATE INDEX': 436,
+      'CREATE TABLE': 264, 'ALTER TABLE': 500, 'CREATE INDEX': 436,
       'CREATE UNIQUE INDEX': 4, UPDATE: 11, INSERT: 4, DELETE: 2, 'DROP TABLE': 16,
     });
     expect(plan.migration.dataTransformations).toHaveLength(17);
@@ -524,8 +524,8 @@ describe('source-bound role and disposal plans', () => {
       `GRANT SELECT ON \`${target.databaseName.replace(/_/g, '\\_')}\`.* TO '${plan.accounts['read-only']}'@'127.0.0.1'`,
     ]);
     expect(plan.runtime.grantPhase).toBe('after-migrations');
-    expect(plan.runtime.requiredMigrationHead).toBe('0218_sl_place_publication_lifecycle.sql');
-    expect(plan.runtime.statements).toHaveLength(240);
+    expect(plan.runtime.requiredMigrationHead).toBe('0222_create_agency_specialisations.sql');
+    expect(plan.runtime.statements).toHaveLength(243);
     expect(plan.runtime.statements.every(statement => statement.includes(`ON \`${target.databaseName}\`.`))).toBe(true);
     expect(plan.runtime.statements.join('\n')).not.toMatch(/ALL\s+PRIVILEGES|ON\s+\*\.\*/i);
     // Runtime may SELECT the runner ledgers (accepted-head checks in the
@@ -543,7 +543,7 @@ describe('source-bound role and disposal plans', () => {
       'create-target-specific-migration-and-read-only-accounts',
       'apply-migration-and-read-only-grants',
       'generate-read-only-migration-plan',
-      'apply-migrations-through-0218_sl_place_publication_lifecycle.sql',
+      'apply-migrations-through-0222_create_agency_specialisations.sql',
       'create-target-specific-runtime-account',
       'apply-runtime-table-grants',
     ]);

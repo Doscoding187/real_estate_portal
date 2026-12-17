@@ -1,9 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 
-const { getDbMock } = vi.hoisted(() => ({ getDbMock: vi.fn() }));
+const { getDbMock, listPublicAgenciesMock } = vi.hoisted(() => ({
+  getDbMock: vi.fn(),
+  listPublicAgenciesMock: vi.fn(),
+}));
 
 vi.mock('../db-connection', () => ({
   getDb: getDbMock,
+}));
+
+vi.mock('../services/agencyPublicProfileService', () => ({
+  listPublicAgencies: listPublicAgenciesMock,
 }));
 
 import sitemapRouter from '../routes/sitemap';
@@ -12,6 +19,9 @@ import { LAUNCH_HELD_JOURNEYS } from '../../shared/launchHeldJourneys';
 type SendCapture = { headers: Record<string, string>; body?: string };
 
 async function requestStaticSitemap(): Promise<SendCapture> {
+  listPublicAgenciesMock.mockResolvedValue([
+    { id: 601, slug: 'northline-realty', name: 'Northline Realty' },
+  ]);
   getDbMock.mockResolvedValue({
     select: () => ({ from: () => ({ where: async () => [{ slug: 'acme', updatedAt: null }] }) }),
   });
@@ -51,9 +61,7 @@ async function requestStaticSitemap(): Promise<SendCapture> {
 
 describe('static sitemap held-journey omission', () => {
   it('holds only the journeys that remain intentionally unavailable', () => {
-    expect([...LAUNCH_HELD_JOURNEYS].sort()).toEqual(
-      ['commercial', 'plot_land'].sort(),
-    );
+    expect([...LAUNCH_HELD_JOURNEYS].sort()).toEqual(['commercial', 'plot_land'].sort());
   });
 
   it('omits every held journey path and includes the public Services and Shared Living routes', async () => {
@@ -62,6 +70,8 @@ describe('static sitemap held-journey omission', () => {
 
     expect(locs).toContain('/services');
     expect(locs).toContain('/shared-living');
+    expect(locs).toContain('/agencies');
+    expect(locs).toContain('/agencies/northline-realty');
     expect(locs.some(path => path.startsWith('/commercial'))).toBe(false);
     expect(locs.some(path => path.startsWith('/plots-and-land') || path.startsWith('/land'))).toBe(
       false,

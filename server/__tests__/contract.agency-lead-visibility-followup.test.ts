@@ -84,6 +84,25 @@ describe('agency lead visibility and follow-up contract', () => {
           phone: '+27110002222',
         },
       },
+      {
+        lead: {
+          id: 809,
+          agencyId: 44,
+          agentId: null,
+          propertyId: null,
+          name: 'Unassigned Agency Enquiry',
+          email: 'agency-buyer@example.com',
+          phone: '+27110003333',
+          message: 'Please help me sell my home.',
+          status: 'new',
+          leadType: 'inquiry',
+          source: 'agency_profile',
+          leadSource: 'agency_profile',
+          createdAt: '2026-07-04T09:00:00.000Z',
+        },
+        property: null,
+        agent: null,
+      },
     ];
 
     const limit = vi.fn().mockResolvedValue(rows);
@@ -122,6 +141,14 @@ describe('agency lead visibility and follow-up contract', () => {
           name: 'Jane Agent',
           email: 'jane@example.com',
         }),
+      }),
+      expect.objectContaining({
+        id: 809,
+        agencyId: 44,
+        agentId: null,
+        propertyId: null,
+        name: 'Unassigned Agency Enquiry',
+        source: 'agency_profile',
       }),
     ]);
   });

@@ -370,6 +370,10 @@ const PROCEDURES = {
   'cataloguePublisher.listPublishers': listPublishers,
   // Signed-out visitor: the real auth.me returns null without a session.
   'auth.me': () => ({ json: null }),
+  // Preview navigation reads server-owned Land availability; off for the public preview.
+  'landPublic.status': () => ({ json: { enabled: false } }),
+  // Agency Showcase reuses the location billboard provider; no active campaign in local preview.
+  'locationBillboard.public.getForPlace': () => ({ json: null }),
 };
 
 function notFoundError(path) {

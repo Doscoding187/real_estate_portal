@@ -797,6 +797,14 @@ export const PUBLIC_NAVIGATION_MENUS: PublicNavigationMenu[] = [
             activeHref: '/agents',
           }),
           destination({
+            id: 'professionals-agencies',
+            label: 'Agencies',
+            href: '/agencies',
+            owner: 'agent-directory',
+            capability: 'LAUNCH_READY',
+            activeHref: '/agencies',
+          }),
+          destination({
             id: 'professionals-developers',
             label: 'Developers',
             href: '/developers',
@@ -1093,7 +1101,7 @@ export const PUBLIC_NAVIGATION_ACTIVE_ROUTES: Record<PublicNavigationActiveOwner
   locations: PROVINCE_SLUGS.map(slug => `/${slug}`),
   referrals: ['/distribution-network'],
   advertise: ['/advertise'],
-  professionals: ['/agents', '/developers'],
+  professionals: ['/agents', '/agencies', '/developers'],
   services: ['/services'],
   buyers: ['/property-for-sale', '/new-developments'],
   renters: ['/property-to-rent'],

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+<rect width="200" height="200" rx="34" fill="#1E2731"/>
+<path d="M48 112 L100 58 L152 112" fill="none" stroke="#F47C63" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="64" y="106" width="72" height="48" rx="8" fill="none" stroke="#FFFFFF" stroke-width="8"/>
+<path d="M84 154 V128 H116 V154" fill="none" stroke="#F6C7A8" stroke-width="7" stroke-linecap="round"/>
+<circle cx="148" cy="64" r="9" fill="#F47C63"/>
+<text x="100" y="181" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="14" letter-spacing="1.2" fill="#FFFFFF">URBAN NEST</text>
+</svg>

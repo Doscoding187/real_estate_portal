@@ -114,8 +114,7 @@ export type PublicPropertySupplyEvaluation =
       custody?: PublicLeadCustodyResolution;
     };
 
-export interface PublicPropertyEligibilityResolution
-  extends ApprovedPublicPropertyResolution {
+export interface PublicPropertyEligibilityResolution extends ApprovedPublicPropertyResolution {
   publicAuthority: 'public_property_eligibility';
   publicIdentity: PublicPropertySupplyIdentity;
   custody: PublicLeadCustodyResolution;
@@ -260,15 +259,11 @@ export function evaluatePublicPropertySupplyEvidence(
       evidence.sourceOwner.role === 'super_admin';
     const hasCustomerClaim = Boolean(
       positiveId(sourceListing.agentId) ||
-        positiveId(sourceListing.agencyId) ||
-        positiveId(evidence.sourceOwner?.agencyId),
+      positiveId(sourceListing.agencyId) ||
+      positiveId(evidence.sourceOwner?.agencyId),
     );
 
-    if (
-      !explicitPlatformOwner ||
-      hasCustomerClaim ||
-      custody.leadCustody !== 'platform_managed'
-    ) {
+    if (!explicitPlatformOwner || hasCustomerClaim || custody.leadCustody !== 'platform_managed') {
       return ineligible(
         'invalid_platform_provenance',
         'Property Listify custody requires an explicit platform publisher and platform owner without customer claims.',
@@ -358,6 +353,7 @@ export function evaluatePublicPropertySupplyEvidence(
         provenance: 'agent',
         name,
         organizationName: agency?.name || null,
+        organizationSlug: agency?.slug || null,
         organizationLogoUrl: agency?.logo || null,
         avatarUrl: agent.profileImage,
         phone: agent.phone,
@@ -406,6 +402,7 @@ export function evaluatePublicPropertySupplyEvidence(
         provenance: 'agency',
         name,
         organizationName: name,
+        organizationSlug: agency.slug || null,
         organizationLogoUrl: agency.logo,
         avatarUrl: agency.logo,
         phone: agency.phone,
@@ -537,10 +534,7 @@ export async function loadEnquiryEligibleAgentIds(
   }
 
   const [paidUserIds, membershipsByAgentId] = await Promise.all([
-    loadAgentPaidEntitledUserIds(
-      database,
-      distinctPositiveIds(agentRefs.map(ref => ref.userId)),
-    ),
+    loadAgentPaidEntitledUserIds(database, distinctPositiveIds(agentRefs.map(ref => ref.userId))),
     listCurrentActiveAgencyMembershipsByAgentId(
       database,
       agentRefs.map(ref => ref.agentId),
@@ -634,10 +628,7 @@ async function loadDefaultSupplyEvidence(
     ...agentRows.map(row => row.agencyId),
     ...[...currentMembershipsByAgentId.values()].map(row => row.agencyId),
   ]);
-  const agencyPaidEntitledIds = await loadAgencyPaidEntitledAgencyIds(
-    database,
-    candidateAgencyIds,
-  );
+  const agencyPaidEntitledIds = await loadAgencyPaidEntitledAgencyIds(database, candidateAgencyIds);
 
   const userIds = distinctPositiveIds([
     ...approvals.map(value => value.property.ownerId),
@@ -835,9 +826,9 @@ export async function resolvePublicPropertyEligibilities(
     .map(propertyId => approvedByPropertyId.get(propertyId))
     .filter((approval): approval is ApprovedPublicPropertyResolution => Boolean(approval));
 
-  const evidenceByPropertyId = await (
-    dependencies.loadSupplyEvidence || loadDefaultSupplyEvidence
-  )(approvals);
+  const evidenceByPropertyId = await (dependencies.loadSupplyEvidence || loadDefaultSupplyEvidence)(
+    approvals,
+  );
   const resolutions = new Map<number, PublicPropertyEligibilityResolution>();
   approvals.forEach(approval => {
     const propertyId = Number(approval.property.id);
@@ -873,7 +864,9 @@ export async function resolvePublicPropertyEligibility(
   propertyId: number,
   dependencies: PublicPropertyEligibilityDependencies = {},
 ): Promise<PublicPropertyEligibilityResolution | null> {
-  return (await resolvePublicPropertyEligibilities([propertyId], dependencies)).get(propertyId) || null;
+  return (
+    (await resolvePublicPropertyEligibilities([propertyId], dependencies)).get(propertyId) || null
+  );
 }
 
 export async function resolvePublicPropertyEligibilityIds(
@@ -916,7 +909,10 @@ export async function resolvePublicPropertyEligibilitiesBySourceListingIds(
   const unambiguousPropertyIds = [...propertyIdsByListing.values()]
     .filter(propertyIds => propertyIds.length === 1)
     .map(propertyIds => propertyIds[0]);
-  const resolutions = await resolvePublicPropertyEligibilities(unambiguousPropertyIds, dependencies);
+  const resolutions = await resolvePublicPropertyEligibilities(
+    unambiguousPropertyIds,
+    dependencies,
+  );
   const result = new Map<number, PublicPropertyEligibilityResolution>();
   for (const [listingId, propertyIds] of propertyIdsByListing) {
     if (propertyIds.length !== 1) continue;

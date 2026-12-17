@@ -71,6 +71,18 @@ const EXPECTED_MANIFEST_DIGEST =
   '6a08b783f489a683b2274ac68c83e81c220d4cd8ac9803130e4f76edcde02ac8';
 const EXPECTED_MODEL_DIGEST =
   '981d468cae334e4a1635c414a9e407c0fd03fcb0ad75de799412a035d82859fc';
+// Tables added by migrations after 0218 (0220-0222 agency discovery tables).
+const LATER_ADDITIVE_TABLES = [
+  'agency_service_areas',
+  'agency_services',
+  'agency_specialisations',
+] as const;
+// sha256(JSON of [filename, checksum] for the first 219 migrations, 0000-0218).
+const EXPECTED_PREFIX_DIGEST =
+  '443da67c46010d7e50c76afca16a09d335df70e7dd030a5e61d5cd758c3275f7';
+// sha256(JSON of the sorted 238-table inventory at 0218).
+const EXPECTED_TABLE_LIST_DIGEST =
+  '79bd721cfe2ce0118b02a93cd92d08cf4c76c0bd666dff7867d06d71ca0fdd65';
 
 const sha256 = (value: unknown) =>
   createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -87,14 +99,33 @@ export function runtimeGrant0218Plan(root = process.cwd()) {
     migrationsDirectory: resolve(root, 'server/migrations'),
   });
   const names = RUNTIME_GRANT_0218_TABLES.map(item => item.table);
+  const exactAtHead =
+    inventory.tableCount === EXPECTED_TABLE_COUNT &&
+    inventory.tables.length === EXPECTED_TABLE_COUNT &&
+    new Set(inventory.tables).size === EXPECTED_TABLE_COUNT &&
+    inventory.structuralDigest === EXPECTED_MODEL_DIGEST &&
+    manifest.document.expectedHead === EXPECTED_HEAD &&
+    manifest.orderedMigrations.length === EXPECTED_MIGRATION_COUNT &&
+    manifest.manifestDigest === EXPECTED_MANIFEST_DIGEST;
+  const ordered = manifest.orderedMigrations;
+  const laterTables = new Set<string>(LATER_ADDITIVE_TABLES);
+  const originalTables = inventory.tables.filter(table => !laterTables.has(table)).sort();
+  const successorOfHead =
+    !exactAtHead &&
+    ordered.length > EXPECTED_MIGRATION_COUNT &&
+    ordered[EXPECTED_MIGRATION_COUNT - 1].filename === EXPECTED_HEAD &&
+    sha256(
+      ordered.slice(0, EXPECTED_MIGRATION_COUNT).map(entry => [entry.filename, entry.checksum]),
+    ) === EXPECTED_PREFIX_DIGEST &&
+    ordered[EXPECTED_MIGRATION_COUNT].parent === EXPECTED_HEAD &&
+    ordered[EXPECTED_MIGRATION_COUNT].parentChecksum ===
+      ordered[EXPECTED_MIGRATION_COUNT - 1].checksum &&
+    inventory.tableCount === inventory.tables.length &&
+    new Set(inventory.tables).size === inventory.tables.length &&
+    originalTables.length === EXPECTED_TABLE_COUNT &&
+    sha256(originalTables) === EXPECTED_TABLE_LIST_DIGEST;
   if (
-    inventory.tableCount !== EXPECTED_TABLE_COUNT ||
-    inventory.tables.length !== EXPECTED_TABLE_COUNT ||
-    new Set(inventory.tables).size !== EXPECTED_TABLE_COUNT ||
-    inventory.structuralDigest !== EXPECTED_MODEL_DIGEST ||
-    manifest.document.expectedHead !== EXPECTED_HEAD ||
-    manifest.orderedMigrations.length !== EXPECTED_MIGRATION_COUNT ||
-    manifest.manifestDigest !== EXPECTED_MANIFEST_DIGEST ||
+    !(exactAtHead || successorOfHead) ||
     names.length !== 7 ||
     new Set(names).size !== names.length ||
     names.some(name => !inventory.tables.includes(name))

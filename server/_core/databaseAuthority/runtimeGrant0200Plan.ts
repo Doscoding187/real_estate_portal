@@ -53,6 +53,9 @@ const LATER_ADDITIVE_TABLES = [
   'sl_place_specifications',
   'sl_responsible_parties',
   'sl_space_media',
+  'agency_service_areas',
+  'agency_services',
+  'agency_specialisations',
 ] as const;
 // sha256(JSON of [filename, checksum] for the first 201 migrations, 0000-0200).
 const EXPECTED_PREFIX_DIGEST =

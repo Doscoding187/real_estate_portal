@@ -487,29 +487,6 @@ export const landingPages: Record<string, LandingPageConfig> = {
       },
     ],
   },
-  '/agencies': {
-    eyebrow: 'Property Professionals',
-    title: 'Find Estate Agencies',
-    description:
-      'A property-engine landing page for discovering estate agencies, local coverage, team strength, and listing expertise.',
-    canonicalPath: '/agencies',
-    primaryCta: { label: 'Find estate agents', href: '/agents' },
-    secondaryCta: { label: 'Advertise agency services', href: '/advertise/sell/agencies' },
-    sections: [
-      {
-        title: 'Agency discovery',
-        body: 'This page gives agencies their own professional discovery surface instead of hiding them under agents.',
-      },
-      {
-        title: 'Local coverage',
-        body: 'Future agency profiles can connect teams, suburbs, listings, developments, and reviews.',
-      },
-      {
-        title: 'Seller confidence',
-        body: 'Sellers need a clear path to evaluate both individual agents and agency brands.',
-      },
-    ],
-  },
 };
 
 /** Short public paths that render another landing page's content. */

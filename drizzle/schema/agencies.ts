@@ -17,12 +17,18 @@ import {
   mysqlView,
   tinyint,
   bigint,
+  primaryKey,
 } from 'drizzle-orm/mysql-core';
 import { sql } from 'drizzle-orm';
 import { users } from './core';
 import { plans } from './billing';
 import { properties } from './listings';
 import { leads } from './leads';
+import { place } from './placeAuthority';
+import {
+  AGENCY_PROPERTY_SPECIALISATION_KEYS,
+  AGENCY_SERVICE_KEYS,
+} from '../../shared/agencyDiscoveryCatalogues';
 
 export const agencies = mysqlTable('agencies', {
   id: int().autoincrement().primaryKey(),
@@ -42,7 +48,64 @@ export const agencies = mysqlTable('agencies', {
   isVerified: int().notNull(),
   createdAt: timestamp({ mode: 'string' }).defaultNow().notNull(),
   updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+  /** unconfigured = team-derived fallback; configured = agency-declared (including explicit empty). */
+  discoveryCoverageState: mysqlEnum('discovery_coverage_state', ['unconfigured', 'configured'])
+    .default('unconfigured')
+    .notNull(),
 });
+
+export const agencyServiceAreas = mysqlTable(
+  'agency_service_areas',
+  {
+    agencyId: int('agency_id')
+      .notNull()
+      .references(() => agencies.id, { onDelete: 'cascade' }),
+    canonicalPlaceId: varchar('canonical_place_id', { length: 40 })
+      .notNull()
+      .references(() => place.placeId, { onDelete: 'restrict', onUpdate: 'restrict' }),
+    createdAt: timestamp('created_at', { mode: 'string' }).defaultNow().notNull(),
+  },
+  table => [
+    primaryKey({ columns: [table.agencyId, table.canonicalPlaceId] }),
+    index('idx_agency_service_areas_place').on(table.canonicalPlaceId),
+  ],
+);
+
+export const agencyServices = mysqlTable(
+  'agency_services',
+  {
+    agencyId: int('agency_id')
+      .notNull()
+      .references(() => agencies.id, { onDelete: 'cascade' }),
+    serviceKey: mysqlEnum(
+      'service_key',
+      AGENCY_SERVICE_KEYS as unknown as [string, ...string[]],
+    ).notNull(),
+    createdAt: timestamp('created_at', { mode: 'string' }).defaultNow().notNull(),
+  },
+  table => [
+    primaryKey({ columns: [table.agencyId, table.serviceKey] }),
+    index('idx_agency_services_key').on(table.serviceKey),
+  ],
+);
+
+export const agencySpecialisations = mysqlTable(
+  'agency_specialisations',
+  {
+    agencyId: int('agency_id')
+      .notNull()
+      .references(() => agencies.id, { onDelete: 'cascade' }),
+    specialisationKey: mysqlEnum(
+      'specialisation_key',
+      AGENCY_PROPERTY_SPECIALISATION_KEYS as unknown as [string, ...string[]],
+    ).notNull(),
+    createdAt: timestamp('created_at', { mode: 'string' }).defaultNow().notNull(),
+  },
+  table => [
+    primaryKey({ columns: [table.agencyId, table.specialisationKey] }),
+    index('idx_agency_specialisations_key').on(table.specialisationKey),
+  ],
+);
 
 export const agencyBranding = mysqlTable('agency_branding', {
   id: int().autoincrement().primaryKey(),

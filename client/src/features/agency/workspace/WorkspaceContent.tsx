@@ -16,6 +16,7 @@ import { AgencyTeamWorkspace } from '../team/AgencyTeamWorkspace';
 import { AgencyTransactionsWorkspace } from '../transactions/AgencyTransactionsWorkspace';
 import { AgencyMyDayWorkspace, AgencyViewingsWorkspace } from '../viewings/AgencyViewingsWorkspace';
 import { AdvertisingWorkspace } from '@/features/advertising/AdvertisingWorkspace';
+import { AgencyDiscoverySettingsWorkspace } from '../discovery/AgencyDiscoverySettingsWorkspace';
 import type { WorkspaceContentProps } from './types';
 
 export function WorkspaceContent(props: WorkspaceContentProps) {
@@ -51,6 +52,7 @@ export function WorkspaceContent(props: WorkspaceContentProps) {
     case 'advertising':
       return <AdvertisingWorkspace kind="agency" />;
     case 'settings':
+      return <AgencyDiscoverySettingsWorkspace />;
     case 'help':
       return <AgencyUtilityWorkspace {...props} />;
     case 'overview':

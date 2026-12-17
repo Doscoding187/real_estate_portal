@@ -19,6 +19,9 @@ const LATER_TABLES = new Set([
   'sl_place_specifications',
   'sl_responsible_parties',
   'sl_space_media',
+  'agency_service_areas',
+  'agency_services',
+  'agency_specialisations',
 ]);
 
 /**

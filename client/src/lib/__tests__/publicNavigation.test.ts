@@ -61,6 +61,7 @@ describe('public navigation authority', () => {
     expect(visibleItems.map(item => item.href)).toEqual(
       expect.arrayContaining([
         '/agents',
+        '/agencies',
         '/developers',
         '/services',
         '/distribution-network',
@@ -275,7 +276,9 @@ describe('public navigation authority', () => {
         supplementalReleasedJourneys: [],
       }),
     ).toBe(true);
-    expect(items.find(item => item.id === 'renters-student-accommodation')?.href).toBe('/student-accommodation');
+    expect(items.find(item => item.id === 'renters-student-accommodation')?.href).toBe(
+      '/student-accommodation',
+    );
   });
 
   it('keeps Explore as one canonical public entry rather than a public menu of modes or publishing actions', () => {
@@ -451,6 +454,8 @@ describe('public navigation authority', () => {
     ['/property-for-sale', 'buyers'],
     ['/property-to-rent', 'renters'],
     ['/agents', 'professionals'],
+    ['/agencies', 'professionals'],
+    ['/agencies/northline-realty', 'professionals'],
     ['/developers', 'professionals'],
     ['/services', 'services'],
     ['/insights/market-trends', 'insights'],
