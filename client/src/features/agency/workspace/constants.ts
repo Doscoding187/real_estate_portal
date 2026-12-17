@@ -65,7 +65,7 @@ export const WORKSPACE_TITLES: Record<
   compliance: { title: 'Compliance', eyebrow: 'Readiness controls', icon: ShieldCheck },
   billing: { title: 'Billing', eyebrow: 'Subscription status', icon: CreditCard },
   advertising: { title: 'Advertising', eyebrow: 'Placements and bookings', icon: Signpost },
-  settings: { title: 'Settings', eyebrow: 'Workspace preferences', icon: Settings },
+  settings: { title: 'Discovery settings', eyebrow: 'Public presence', icon: Settings },
   help: { title: 'Help', eyebrow: 'Support', icon: HelpCircle },
 };
 

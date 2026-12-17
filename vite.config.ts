@@ -3,6 +3,7 @@ import { injectSeoHead } from './server/_core/seoHead';
 import { prerenderPagesPlugin } from './server/_core/prerenderPlugin';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import fs from 'node:fs';
 import path from 'path';
 import { defineConfig, type Plugin } from 'vite';
 import {
@@ -42,6 +43,65 @@ function developmentSupersessionDevMiddleware(): Plugin {
   };
 }
 
+const AGENCY_PREVIEW_ASSET_CONTENT_TYPES: Record<string, string> = {
+  '.webp': 'image/webp',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+};
+
+/**
+ * Serves isolated Agency Discovery design-review imagery from outside
+ * `public/` in local development only. These temporary assets are therefore
+ * never copied into a production build.
+ */
+function agencyPreviewAssetsDevOnly(): Plugin {
+  const assetRoot = path.resolve(
+    import.meta.dirname,
+    'client',
+    'preview-assets',
+    'agency-discovery',
+  );
+  return {
+    name: 'property-listify-agency-preview-assets-dev-only',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use('/preview/agency-discovery', (request, response, nextMiddleware) => {
+        if (request.method !== 'GET' && request.method !== 'HEAD') return nextMiddleware();
+        const relative = decodeURIComponent((request.url || '/').split('?')[0]).replace(/^\/+/, '');
+        const filePath = path.resolve(assetRoot, relative);
+        if (!filePath.startsWith(`${assetRoot}${path.sep}`)) {
+          response.statusCode = 400;
+          response.end('Bad request');
+          return;
+        }
+        const contentType =
+          AGENCY_PREVIEW_ASSET_CONTENT_TYPES[path.extname(filePath).toLowerCase()];
+        if (!contentType) return nextMiddleware();
+        try {
+          if (!fs.statSync(filePath).isFile()) return nextMiddleware();
+        } catch {
+          return nextMiddleware();
+        }
+        response.statusCode = 200;
+        response.setHeader('Content-Type', contentType);
+        response.setHeader('Cache-Control', 'no-cache');
+        if (request.method === 'HEAD') {
+          response.end();
+          return;
+        }
+        fs.createReadStream(filePath)
+          .on('error', () => {
+            response.statusCode = 500;
+            response.end();
+          })
+          .pipe(response);
+      });
+    },
+  };
+}
+
 /** The national entry receives a static document; Place routes are resolved by canonical IDs. */
 export function canonicalDiscoveryHtml(): Plugin {
   return {
@@ -51,9 +111,7 @@ export function canonicalDiscoveryHtml(): Plugin {
       handler(html, context) {
         const requestUrl = context.originalUrl || context.path;
         const pathname = new URL(requestUrl, 'http://localhost').pathname.replace(/\/$/, '') || '/';
-        return pathname === COUNTRY_DISCOVERY_PATH
-          ? injectSeoHead(html, requestUrl)
-          : html;
+        return pathname === COUNTRY_DISCOVERY_PATH ? injectSeoHead(html, requestUrl) : html;
       },
     },
     generateBundle: {
@@ -76,6 +134,7 @@ const plugins = [
   canonicalDiscoveryHtml(),
   prerenderPagesPlugin(),
   developmentSupersessionDevMiddleware(),
+  agencyPreviewAssetsDevOnly(),
   react(),
   tailwindcss(),
 ];

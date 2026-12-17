@@ -6,10 +6,9 @@ import { Link } from 'wouter';
 import { SectionEmptyState } from '@/components/ui/SectionEmptyState';
 import { Skeleton } from '@/components/ui/skeleton';
 import { trpc } from '@/lib/trpc';
-import {
-  PreviewDataBadge,
-  useDevHomepagePreviewState,
-} from '@/pages/home/devHomepagePreview';
+import { homeProvincePlaceId } from '@/lib/homeProvinceOptions';
+import { rotateAgenciesFairly } from '@/lib/agencyDiscovery';
+import { PreviewDataBadge, useDevHomepagePreviewState } from '@/pages/home/devHomepagePreview';
 import {
   DEV_PREVIEW_PROFESSIONALS,
   type DevPreviewProfessional,
@@ -22,11 +21,9 @@ import {
  * - AgentsSection: individual estate agents (property practitioners). Live
  *   cards come from the same public agent directory as /agents and link to
  *   the agent's public presence.
- * - AgenciesSection: agency businesses and their teams. There is no public
- *   homepage agencies feed yet (the agency procedures are workspace-scoped),
- *   so the live state is an honest empty state linking to /agencies; the
- *   populated composition is demonstrated only in development preview states
- *   with clearly labelled sample agencies.
+ * - AgenciesSection: agency businesses and their teams. Live cards come from
+ *   the same public agency discovery procedure as /agencies and link to each
+ *   agency's public storefront. Coverage is team-derived from current members.
  *
  * Development-only preview states swap in labelled sample professionals so
  * both compositions can be reviewed before live directory data exists.
@@ -49,11 +46,13 @@ type ProfessionalCardData = {
 };
 
 function initialsOf(name: string): string {
-  const words = name.replace(/^sample\s+/i, '').split(/\s+/).filter(Boolean);
+  const words = name
+    .replace(/^sample\s+/i, '')
+    .split(/\s+/)
+    .filter(Boolean);
   const letters = words.length > 1 ? `${words[0][0]}${words[1][0]}` : (words[0] ?? '').slice(0, 2);
   return letters.toUpperCase();
 }
-
 
 const BRAND_MARK_COLORS = ['#2774AE', '#0e7490', '#1e5d8c', '#0369a1'] as const;
 
@@ -66,10 +65,17 @@ function brandColorFor(name: string): string {
 /** Sample wordmark logo (preview brands): geometric roof mark + name. */
 function BrandLogo({ name, large = false }: { name: string; large?: boolean }) {
   const color = brandColorFor(name);
-  const words = name.replace(/^sample\s+/i, '').split(/\s+/).filter(Boolean);
+  const words = name
+    .replace(/^sample\s+/i, '')
+    .split(/\s+/)
+    .filter(Boolean);
   return (
     <span className="flex items-center gap-2">
-      <svg viewBox="0 0 24 24" className={large ? 'h-11 w-11 shrink-0' : 'h-8 w-8 shrink-0'} aria-hidden="true">
+      <svg
+        viewBox="0 0 24 24"
+        className={large ? 'h-11 w-11 shrink-0' : 'h-8 w-8 shrink-0'}
+        aria-hidden="true"
+      >
         <rect width="24" height="24" rx="6" fill={color} />
         <path
           d="M5.5 12.8 12 6.4l6.5 6.4"
@@ -89,8 +95,15 @@ function BrandLogo({ name, large = false }: { name: string; large?: boolean }) {
         />
       </svg>
       <span className="min-w-0 text-left leading-tight">
-        <span className={`block truncate font-bold text-slate-900 ${large ? 'text-base' : 'text-[12px]'}`}>{words[0] ?? name}</span>
-        <span className={`block truncate font-semibold ${large ? 'text-xs' : 'text-[10px]'}`} style={{ color }}>
+        <span
+          className={`block truncate font-bold text-slate-900 ${large ? 'text-base' : 'text-[12px]'}`}
+        >
+          {words[0] ?? name}
+        </span>
+        <span
+          className={`block truncate font-semibold ${large ? 'text-xs' : 'text-[10px]'}`}
+          style={{ color }}
+        >
           {words.slice(1).join(' ') || 'Property'}
         </span>
       </span>
@@ -109,7 +122,11 @@ function ProfessionalCard({ card }: { card: ProfessionalCardData }) {
       >
         <span className="flex h-32 shrink-0 items-center justify-center border-b border-slate-100 bg-slate-50 px-6">
           {card.image ? (
-            <img src={card.image} alt={`${card.name} logo`} className="max-h-24 w-auto object-contain" />
+            <img
+              src={card.image}
+              alt={`${card.name} logo`}
+              className="max-h-24 w-auto object-contain"
+            />
           ) : (
             <BrandLogo name={card.name} large />
           )}
@@ -274,8 +291,10 @@ export function AgentsSection({ selectedProvince }: { selectedProvince?: string 
       key: String(agent.id),
       name,
       subline:
-        (agent.specialization?.split(',').map(part => part.trim()).filter(Boolean)[0] ??
-          'Estate agent'),
+        agent.specialization
+          ?.split(',')
+          .map(part => part.trim())
+          .filter(Boolean)[0] ?? 'Estate agent',
       areaLabel: areaLabels[0] || selectedProvince || 'South Africa',
       image: agent.profileImage ?? undefined,
       href: agent.slug ? `/agents/${agent.slug}` : '/agents',
@@ -337,10 +356,7 @@ export function AgentsSection({ selectedProvince }: { selectedProvince?: string 
           action={{ label: 'Browse agents', href: '/agents' }}
         />
       ) : (
-        <ul
-          className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
-          data-testid="home-agents-grid"
-        >
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" data-testid="home-agents-grid">
           {cards.map(card => (
             <li key={card.key} className="min-w-0">
               <ProfessionalCard card={card} />
@@ -364,12 +380,60 @@ export function AgentsSection({ selectedProvince }: { selectedProvince?: string 
 export function AgenciesSection({ selectedProvince }: { selectedProvince?: string } = {}) {
   const previewState = useDevHomepagePreviewState();
   const isPreviewMock = previewState === 'populated' || previewState === 'sparse';
+  const forceEmpty = previewState === 'empty';
+  const provincePlaceId = selectedProvince ? homeProvincePlaceId(selectedProvince) : undefined;
+
+  const agenciesQuery = trpc.agency.listPublic.useQuery(
+    provincePlaceId ? { canonicalPlaceId: provincePlaceId } : undefined,
+    {
+      enabled: previewState === 'live',
+      staleTime: 300_000,
+      retry: false,
+    },
+  );
+
+  const liveCards: ProfessionalCardData[] = rotateAgenciesFairly(agenciesQuery.data ?? [])
+    .slice(0, 4)
+    .map(agency => {
+      const areaLabels = (agency.coverageAreas ?? [])
+        .map(area => area.label.split(',')[0]?.trim())
+        .filter(Boolean) as string[];
+      const serviceLabels = (agency.services ?? []).slice(0, 2).map(service => service.label);
+      return {
+        key: `agency-${agency.id}`,
+        name: agency.name,
+        subline: `${agency.agentCount} listed ${agency.agentCount === 1 ? 'agent' : 'agents'}${
+          serviceLabels.length > 0 ? ` · ${serviceLabels.join(' · ')}` : ''
+        }`,
+        areaLabel:
+          areaLabels.length > 0
+            ? `${areaLabels.slice(0, 2).join(' · ')}${areaLabels.length > 2 ? ` +${areaLabels.length - 2}` : ''}`
+            : selectedProvince || 'South Africa',
+        image: agency.logoUrl ?? undefined,
+        href: agency.slug ? `/agencies/${agency.slug}` : '/agencies',
+        kindLabel: 'Verified agency',
+        variant: 'agency' as const,
+        stats: [
+          { label: 'Listed agents', value: agency.agentCount.toLocaleString('en-ZA') },
+          {
+            label: 'Public areas',
+            value: (agency.coverageAreas?.length ?? 0).toLocaleString('en-ZA'),
+          },
+        ],
+      };
+    });
 
   const mockCards: ProfessionalCardData[] = DEV_PREVIEW_PROFESSIONALS.filter(
     item => item.kind === 'agency',
   )
     .slice(0, previewState === 'sparse' ? 1 : undefined)
     .map(mockCard);
+
+  const cards = isPreviewMock ? mockCards : liveCards;
+  const showError = previewState === 'live' && agenciesQuery.isError === true;
+  const showEmpty =
+    forceEmpty ||
+    (previewState === 'live' && !agenciesQuery.isLoading && !showError && cards.length === 0);
 
   return (
     <section className="home-section" aria-labelledby="home-agencies-heading">
@@ -379,26 +443,59 @@ export function AgenciesSection({ selectedProvince }: { selectedProvince?: strin
         title={
           selectedProvince ? `Agencies in ${selectedProvince}` : 'Agencies across South Africa'
         }
-        subtitle="The agency behind the agent — one home for the team, its listings and enquiries."
+        subtitle="Verified agencies, the team behind them and their public listings — coverage is agency-declared where configured, otherwise derived from current listed agents."
       />
 
-      {isPreviewMock ? (
-        <ul
+      {previewState === 'live' && agenciesQuery.isLoading ? (
+        <div
+          role="status"
+          aria-label="Loading agency profiles"
           className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
-          data-testid="home-agencies-grid"
         >
+          {[0, 1, 2, 3].map(index => (
+            <div key={index} className="rounded-xl border border-slate-200 bg-white p-4">
+              <Skeleton className="h-20 w-full rounded-lg" />
+              <Skeleton className="mt-3 h-4 w-3/4" />
+              <Skeleton className="mt-2 h-3 w-1/2" />
+            </div>
+          ))}
+        </div>
+      ) : showError ? (
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"
+        >
+          Agency profiles could not be loaded right now.{' '}
+          <button
+            type="button"
+            onClick={() => void agenciesQuery.refetch?.()}
+            className="font-semibold underline underline-offset-2"
+          >
+            Try again
+          </button>
+        </div>
+      ) : isPreviewMock ? (
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" data-testid="home-agencies-grid">
           {mockCards.map(card => (
             <li key={card.key} className="min-w-0">
               <ProfessionalCard card={card} />
             </li>
           ))}
         </ul>
-      ) : (
+      ) : showEmpty ? (
         <SectionEmptyState
           icon={Building2}
           message="Agency profiles will appear here as agencies join Property Listify."
           action={{ label: 'Browse agencies', href: '/agencies' }}
         />
+      ) : (
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4" data-testid="home-agencies-grid">
+          {cards.map(card => (
+            <li key={card.key} className="min-w-0">
+              <ProfessionalCard card={card} />
+            </li>
+          ))}
+        </ul>
       )}
 
       <div className="mt-4">

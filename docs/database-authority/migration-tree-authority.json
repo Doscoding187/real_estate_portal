@@ -2248,6 +2248,38 @@
       "approvedFiles": [
         "server/migrations/0218_sl_place_publication_lifecycle.sql"
       ]
+    },
+    {
+      "path": "server/migrations/0219_add_agency_discovery_coverage_state.sql",
+      "classification": "canonical active",
+      "purpose": "Adds the agency-declared coverage configuration state distinguishing fallback, configured and explicitly cleared coverage.",
+      "approvedFiles": [
+        "server/migrations/0219_add_agency_discovery_coverage_state.sql"
+      ]
+    },
+    {
+      "path": "server/migrations/0220_create_agency_service_areas.sql",
+      "classification": "canonical active",
+      "purpose": "Adds canonical Place Authority service areas declared by an agency.",
+      "approvedFiles": [
+        "server/migrations/0220_create_agency_service_areas.sql"
+      ]
+    },
+    {
+      "path": "server/migrations/0221_create_agency_services.sql",
+      "classification": "canonical active",
+      "purpose": "Adds bounded self-declared agency service classifications.",
+      "approvedFiles": [
+        "server/migrations/0221_create_agency_services.sql"
+      ]
+    },
+    {
+      "path": "server/migrations/0222_create_agency_specialisations.sql",
+      "classification": "canonical active",
+      "purpose": "Adds bounded self-declared agency property specialisation classifications.",
+      "approvedFiles": [
+        "server/migrations/0222_create_agency_specialisations.sql"
+      ]
     }
   ],
   "prohibitedPaths": [

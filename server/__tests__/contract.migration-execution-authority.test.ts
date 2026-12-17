@@ -594,9 +594,13 @@ describe('migration execution authority', () => {
       '0216_sl_place_specifications.sql',
       '0217_sl_place_display_name.sql',
       '0218_sl_place_publication_lifecycle.sql',
+      '0219_add_agency_discovery_coverage_state.sql',
+      '0220_create_agency_service_areas.sql',
+      '0221_create_agency_services.sql',
+      '0222_create_agency_specialisations.sql',
     ]);
     expect(executionManifest.expectedHead).toBe(
-      '0218_sl_place_publication_lifecycle.sql',
+      '0222_create_agency_specialisations.sql',
     );
     expect(archivedSqlFiles.length).toBeGreaterThan(0);
     expect(activeSqlFiles.some(file => file.includes('_archived'))).toBe(false);

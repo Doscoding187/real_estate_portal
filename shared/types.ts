@@ -912,6 +912,7 @@ export interface PublicPropertySupplyIdentity {
   provenance: 'agent' | 'agency' | 'developer' | 'platform_curated';
   name: string;
   organizationName?: string | null;
+  organizationSlug?: string | null;
   organizationLogoUrl?: string | null;
   avatarUrl?: string | null;
   phone?: string | null;

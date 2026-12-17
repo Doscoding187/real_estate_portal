@@ -50,6 +50,24 @@ import { excludeLandFromGenericListingWorkflow } from './services/landLaunchCont
 import { resolveMediaDeliveryUrl } from './_core/mediaStorage';
 import { safeErrorSummary } from './_core/safeError';
 import { buildAgencyListWhere } from './services/adminAgencyListQuery';
+import {
+  findPublicAgencyById,
+  findPublicAgencyBySlug,
+  findPublicAgencyIdBySlug,
+  listPublicAgencies,
+  listPublicInventoryForAgency,
+  listPublicInventoryLocationsForAgency,
+  pagePublicInventoryForAgency,
+} from './services/agencyPublicProfileService';
+import { PLACE_ID_REGEX } from '../shared/placeAuthority';
+import {
+  AGENCY_PROPERTY_SPECIALISATION_KEYS,
+  AGENCY_SERVICE_KEYS,
+} from '../shared/agencyDiscoveryCatalogues';
+import {
+  getAgencyDiscoverySettings,
+  saveAgencyDiscoverySettings,
+} from './services/agencyDiscoveryManagementService';
 
 async function withDeadlockRetry(operation: () => Promise<any>): Promise<any> {
   for (let attempt = 0; ; attempt += 1) {
@@ -185,6 +203,71 @@ const createAgencySchema = z.object({
 const updateAgencySchema = createAgencySchema.partial().extend({
   id: z.number(),
 });
+
+const agencyDiscoveryNullableText = (maxLength: number) =>
+  z.string().trim().max(maxLength).nullable();
+
+const agencyDiscoverySettingsInputSchema = z
+  .object({
+    agencyId: z.number().int().positive().optional(),
+    profile: z
+      .object({
+        name: z.string().trim().min(2).max(255),
+        description: agencyDiscoveryNullableText(5000),
+        logoUrl: agencyDiscoveryNullableText(2048),
+        website: agencyDiscoveryNullableText(2048),
+        email: agencyDiscoveryNullableText(320),
+        phone: agencyDiscoveryNullableText(50),
+        city: agencyDiscoveryNullableText(100),
+        province: agencyDiscoveryNullableText(100),
+      })
+      .strict(),
+    coverage: z
+      .object({
+        mode: z.enum(['team_derived', 'declared']),
+        canonicalPlaceIds: z.array(z.string().trim().min(1).max(40)).max(50),
+      })
+      .strict(),
+    services: z
+      .array(z.enum(AGENCY_SERVICE_KEYS))
+      .max(AGENCY_SERVICE_KEYS.length)
+      .refine(values => new Set(values).size === values.length, 'Duplicate services are not allowed.'),
+    propertySpecialisations: z
+      .array(z.enum(AGENCY_PROPERTY_SPECIALISATION_KEYS))
+      .max(AGENCY_PROPERTY_SPECIALISATION_KEYS.length)
+      .refine(
+        values => new Set(values).size === values.length,
+        'Duplicate property specialisations are not allowed.',
+      ),
+  })
+  .strict();
+
+function resolveManagedDiscoveryAgencyId(
+  ctx: { user: any },
+  requestedAgencyId?: number,
+): number {
+  const user = requireUser(ctx as any);
+  if (user.role === 'super_admin') {
+    if (!Number.isSafeInteger(Number(requestedAgencyId)) || Number(requestedAgencyId) <= 0) {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: 'Select an agency before managing its discovery settings.',
+      });
+    }
+    return Number(requestedAgencyId);
+  }
+  const ownAgencyId = Number(user.agencyId || 0);
+  if (!Number.isSafeInteger(ownAgencyId) || ownAgencyId <= 0) {
+    throw new TRPCError({ code: 'FORBIDDEN', message: 'Agency membership is required.' });
+  }
+  if (requestedAgencyId !== undefined && Number(requestedAgencyId) !== ownAgencyId) {
+    throw new TRPCError({
+      code: 'FORBIDDEN',
+      message: 'You can only manage your own agency discovery settings.',
+    });
+  }
+  return ownAgencyId;
+}
 
 const agencyFiltersSchema = z.object({
   search: z.string().optional(),
@@ -4648,39 +4731,202 @@ export const agencyRouter = router({
    * retired agencies billing columns, which are no longer kept in sync for
    * Launch Access products.
    */
-  getById: publicProcedure.input(z.object({ id: z.number() })).query(async ({ input }) => {
+  getById: publicProcedure.input(z.object({ id: z.number() })).query(async ({ input, ctx }) => {
     const db = await getDb();
     if (!db) {
       throw new Error('Database not available');
     }
 
-    const [agency] = await db.select().from(agencies).where(eq(agencies.id, input.id)).limit(1);
+    const user = ctx.user;
+    const isPrivileged =
+      user?.role === 'super_admin' ||
+      (user?.role === 'agency_admin' && Number(user.agencyId) === Number(input.id));
+    if (isPrivileged) {
+      const [agency] = await db.select().from(agencies).where(eq(agencies.id, input.id)).limit(1);
 
-    if (!agency) {
-      throw new Error('Agency not found');
+      if (!agency) {
+        throw new Error('Agency not found');
+      }
+
+      return withCanonicalAgencySubscriptionStatus(db, agency);
     }
 
-    return withCanonicalAgencySubscriptionStatus(db, agency);
+    return findPublicAgencyById(db, input.id);
   }),
 
   /**
    * Get agency by slug (Public - for display). Commercial status is derived
    * from the canonical subscriptions authority (see getById).
    */
-  getBySlug: publicProcedure.input(z.object({ slug: z.string() })).query(async ({ input }) => {
+  getBySlug: publicProcedure.input(z.object({ slug: z.string() })).query(async ({ input, ctx }) => {
     const db = await getDb();
     if (!db) {
       throw new Error('Database not available');
     }
 
-    const [agency] = await db.select().from(agencies).where(eq(agencies.slug, input.slug)).limit(1);
-
-    if (!agency) {
-      throw new Error('Agency not found');
+    const user = ctx.user;
+    if (user?.role === 'super_admin') {
+      const [agency] = await db
+        .select()
+        .from(agencies)
+        .where(eq(agencies.slug, input.slug))
+        .limit(1);
+      if (!agency) {
+        throw new Error('Agency not found');
+      }
+      return withCanonicalAgencySubscriptionStatus(db, agency);
+    }
+    if (user?.role === 'agency_admin' && Number(user.agencyId) > 0) {
+      const [agency] = await db
+        .select()
+        .from(agencies)
+        .where(and(eq(agencies.slug, input.slug), eq(agencies.id, Number(user.agencyId))))
+        .limit(1);
+      if (agency && Number(agency.id) === Number(user.agencyId)) {
+        return withCanonicalAgencySubscriptionStatus(db, agency);
+      }
     }
 
-    return withCanonicalAgencySubscriptionStatus(db, agency);
+    return findPublicAgencyBySlug(db, input.slug);
   }),
+
+  /**
+   * Public Agency discovery directory. Only verified agencies with a current
+   * canonical Agency Launch Access term are returned, with team membership
+   * and coverage derived from enquiry-eligible current members.
+   */
+  listPublic: publicProcedure
+    .input(
+      z
+        .object({
+          canonicalPlaceId: z.string().regex(PLACE_ID_REGEX).optional(),
+          q: z.string().max(120).optional(),
+          service: z.enum(AGENCY_SERVICE_KEYS).optional(),
+          propertySpecialisation: z.enum(AGENCY_PROPERTY_SPECIALISATION_KEYS).optional(),
+        })
+        .strict()
+        .optional(),
+    )
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) {
+        throw new TRPCError({
+          code: 'PRECONDITION_FAILED',
+          message: 'Agency discovery is unavailable until the database is connected.',
+        });
+      }
+      try {
+        return await listPublicAgencies(db, input ?? {});
+      } catch (error) {
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'Agency discovery lookup failed.',
+          cause: error,
+        });
+      }
+    }),
+
+  /**
+   * Public Agency storefront by slug. Returns null when the agency is not
+   * publicly eligible; no raw agency row crosses this anonymous boundary.
+   */
+  getPublicProfileBySlug: publicProcedure
+    .input(z.object({ slug: z.string().min(1).max(255) }).strict())
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) return null;
+      return findPublicAgencyBySlug(db, input.slug);
+    }),
+
+  getPublicInventoryForAgency: publicProcedure
+    .input(z.object({ slug: z.string().min(1).max(255) }).strict())
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) return [];
+      const agencyId = await findPublicAgencyIdBySlug(db, input.slug);
+      return agencyId ? listPublicInventoryForAgency(db, agencyId) : [];
+    }),
+
+  getPublicInventoryPageForAgency: publicProcedure
+    .input(
+      z
+        .object({
+          slug: z.string().min(1).max(255),
+          limit: z.number().int().min(1).max(24).default(6),
+          cursor: z.number().int().positive().optional(),
+          listingType: z.enum(['sale', 'rent']).optional(),
+          canonicalPlaceId: z.string().regex(PLACE_ID_REGEX).optional(),
+          sort: z.enum(['newest', 'oldest']).default('newest'),
+        })
+        .strict(),
+    )
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) return { items: [], nextCursor: null };
+      const agencyId = await findPublicAgencyIdBySlug(db, input.slug);
+      if (!agencyId) return { items: [], nextCursor: null };
+      return pagePublicInventoryForAgency(db, agencyId, input);
+    }),
+
+  getPublicInventoryLocationsForAgency: publicProcedure
+    .input(z.object({ slug: z.string().min(1).max(255) }).strict())
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) return [];
+      const agencyId = await findPublicAgencyIdBySlug(db, input.slug);
+      return agencyId ? listPublicInventoryLocationsForAgency(db, agencyId) : [];
+    }),
+
+  /**
+   * Authenticated agency discovery management. Agency admins manage only
+   * their own agency; super admins must identify the target agency explicitly.
+   */
+  getDiscoverySettings: agencyAdminProcedure
+    .input(
+      z
+        .object({ agencyId: z.number().int().positive().optional() })
+        .strict()
+        .optional(),
+    )
+    .query(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) {
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'Database not available',
+        });
+      }
+      const agencyId = resolveManagedDiscoveryAgencyId(ctx, input?.agencyId);
+      return getAgencyDiscoverySettings(db, agencyId);
+    }),
+
+  saveDiscoverySettings: agencyAdminProcedure
+    .input(agencyDiscoverySettingsInputSchema)
+    .mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) {
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: 'Database not available',
+        });
+      }
+      const user = requireUser(ctx);
+      const agencyId = resolveManagedDiscoveryAgencyId(ctx, input.agencyId);
+      const result = await saveAgencyDiscoverySettings(db, agencyId, {
+        profile: input.profile,
+        coverage: input.coverage,
+        services: input.services,
+        propertySpecialisations: input.propertySpecialisations,
+      });
+      await logAudit({
+        userId: user.id,
+        action: 'agency.discovery_settings.update',
+        targetType: 'agency',
+        targetId: agencyId,
+        req: ctx.req,
+      });
+      return result;
+    }),
 
   /**
    * Update agency (Super Admin or Agency Admin for their own agency)

@@ -150,11 +150,48 @@ const ACTIVE_MEMBERSHIP = {
   status: 'active',
   effectiveFrom: null,
   effectiveTo: null,
+  agencyId: 7,
   agencyName: 'Northline Realty',
+  agencySlug: 'northline-realty',
+  agencyIsVerified: 1,
+};
+
+const ENTITLED_AGENCY_SUBSCRIPTION = {
+  subscription: {
+    ownerId: 7,
+    status: 'active',
+    currentPeriodEnd: '2099-01-01 00:00:00',
+    graceEndsAt: null,
+  },
+  plan: {
+    name: 'agency_launch_access',
+    displayName: 'Agency Launch Access',
+    segment: 'agency',
+    isActive: 1,
+    metadata: {
+      commercial_term_kind: 'paid_launch_access',
+      commercial_product_key: 'agency_launch_access',
+      commercial_term_duration_days: 90,
+      commercial_requires_verified_payment: true,
+      commercial_auto_renews: false,
+    },
+  },
 };
 
 function makeMembership(overrides: Record<string, unknown> = {}) {
   return { ...ACTIVE_MEMBERSHIP, ...overrides };
+}
+
+function hasCurrentActiveMembership(memberships: Array<Record<string, unknown>>) {
+  const now = Date.now();
+  return memberships.some(membership => {
+    if (membership.status !== 'active') return false;
+    const from = membership.effectiveFrom ? Date.parse(String(membership.effectiveFrom)) : null;
+    const to = membership.effectiveTo ? Date.parse(String(membership.effectiveTo)) : null;
+    if (from !== null && !(from <= now)) return false;
+    if (to !== null && !(to > now)) return false;
+    return true;
+  });
 }
 
 function presenceBatches(
@@ -162,7 +199,10 @@ function presenceBatches(
   memberships: Array<Record<string, unknown>> = [ACTIVE_MEMBERSHIP],
   canonicalRows: Array<Record<string, unknown>> = [],
 ) {
-  return [[profileRow], memberships, canonicalRows];
+  const entitlementBatches = hasCurrentActiveMembership(memberships)
+    ? [[ENTITLED_AGENCY_SUBSCRIPTION]]
+    : [];
+  return [[profileRow], memberships, ...entitlementBatches, canonicalRows];
 }
 
 function makePresenceRow(areasServed: string) {
@@ -322,7 +362,7 @@ describe('public agent web presence projection', () => {
 
     expect(profile).not.toBeNull();
     expect(profile!.slug).toBe('jane-agent');
-    expect(profile!.agency).toEqual({ name: 'Northline Realty' });
+    expect(profile!.agency).toEqual({ name: 'Northline Realty', slug: 'northline-realty' });
     expect(profile!.licenseNumber).toBe('PG 123456');
     expect(profile!.whatsapp).toBe('+27 82 000 0000');
     for (const field of GOVERNANCE_FIELDS) {
@@ -542,7 +582,7 @@ describe('public agency affiliation via canonical memberships', () => {
 
     const profile = await createCaller().getPublicProfileBySlug({ slug: 'jane-agent' });
 
-    expect(profile?.agency).toEqual({ name: 'Northline Realty' });
+    expect(profile?.agency).toEqual({ name: 'Northline Realty', slug: 'northline-realty' });
   });
 
   it('omits the agency for a suspended membership', async () => {
@@ -601,10 +641,60 @@ describe('public agency affiliation via canonical memberships', () => {
     mockGetDb.mockResolvedValue(
       recordingDb(
         presenceBatches(baseAgentRow, [
-          makeMembership({ id: 901, agencyName: 'Northline Realty' }),
-          makeMembership({ id: 902, agencyName: 'Rival Realty' }),
+          makeMembership({ id: 901, agencyId: 7, agencyName: 'Northline Realty' }),
+          makeMembership({
+            id: 902,
+            agencyId: 8,
+            agencyName: 'Rival Realty',
+            agencySlug: 'rival-realty',
+          }),
         ]),
       ).db,
+    );
+
+    const profile = await createCaller().getPublicProfileBySlug({ slug: 'jane-agent' });
+
+    expect(profile?.agency).toBeNull();
+  });
+});
+
+describe('public agency link eligibility', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockLoadCanonicalPlaceSearchProjection.mockImplementation(
+      async (_database: unknown, options: { placeIds: readonly string[] }) =>
+        projectedPlaces(options.placeIds),
+    );
+  });
+
+  it('omits the agency link when the current agency is unverified even with a paid term', async () => {
+    mockGetDb.mockResolvedValue(
+      recordingDb(presenceBatches(baseAgentRow, [makeMembership({ agencyIsVerified: 0 })])).db,
+    );
+
+    const profile = await createCaller().getPublicProfileBySlug({ slug: 'jane-agent' });
+
+    expect(profile?.agency).toBeNull();
+  });
+
+  it('omits the agency link when the current agency has no active Launch Access entitlement', async () => {
+    mockGetDb.mockResolvedValue(
+      recordingDb([
+        [baseAgentRow],
+        [ACTIVE_MEMBERSHIP],
+        [],
+        [],
+      ]).db,
+    );
+
+    const profile = await createCaller().getPublicProfileBySlug({ slug: 'jane-agent' });
+
+    expect(profile?.agency).toBeNull();
+  });
+
+  it('omits the agency link when the current agency has no usable public slug', async () => {
+    mockGetDb.mockResolvedValue(
+      recordingDb(presenceBatches(baseAgentRow, [makeMembership({ agencySlug: '   ' })])).db,
     );
 
     const profile = await createCaller().getPublicProfileBySlug({ slug: 'jane-agent' });

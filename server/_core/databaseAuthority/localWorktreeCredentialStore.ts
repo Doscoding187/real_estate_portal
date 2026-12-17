@@ -11,6 +11,7 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
@@ -62,6 +63,30 @@ export type LocalCredentialMetadata = {
   targetFingerprintHash: string;
   rolePlanDigest?: string;
   grantPlanDigest?: string;
+};
+
+export type LocalWorktreeCredentialPlanBindingState = {
+  role: LocalWorktreeCredentialRole;
+  credentialVersion: number;
+  accountName: string;
+  accountHost: '127.0.0.1';
+  recordVersion: 1 | 2;
+  rolePlanDigest: string | null;
+  grantPlanDigest: string | null;
+  pointerRolePlanDigest: string | null;
+  pointerGrantPlanDigest: string | null;
+};
+
+export type LocalWorktreeCredentialPlanReconciliation = {
+  role: LocalWorktreeCredentialRole;
+  credentialVersion: number;
+  accountName: string;
+  accountHost: '127.0.0.1';
+  previousPlanDigest: string;
+  currentPlanDigest: string;
+  grantPlanDigest: string;
+  changed: boolean;
+  recovered: boolean;
 };
 
 export type LocalCredentialAccountReference = {
@@ -555,6 +580,244 @@ export function rollbackLocalWorktreeCredentialVersion(
   };
 }
 
+function cleanupReconciliationTemporaryFiles(directory: string, role: LocalWorktreeCredentialRole): void {
+  if (!existsSync(directory)) return;
+  for (const entry of readdirSync(directory)) {
+    const match = entry.match(/^(runtime|migration|read-only)\.reconcile\.([a-f0-9]{24})\.tmp$/);
+    if (!match || match[1] !== role) continue;
+    const path = join(directory, entry);
+    assertNoSymlinkComponents(directory);
+    let stat;
+    try {
+      stat = lstatSync(path);
+    } catch {
+      continue;
+    }
+    if (
+      !stat.isFile() ||
+      stat.isSymbolicLink() ||
+      (stat.mode & 0o777) !== 0o600 ||
+      process.getuid?.() === undefined ||
+      stat.uid !== process.getuid()
+    ) {
+      throw new Error('Credential reconciliation refused: stale temporary file has unsafe metadata.');
+    }
+    unlinkSync(path);
+  }
+}
+
+function writePrivateJsonAtomically(path: string, value: unknown): void {
+  const directory = dirname(path);
+  assertNoSymlinkComponents(directory);
+  const temporary = join(
+    directory,
+    `${value && typeof value === 'object' && 'role' in (value as Record<string, unknown>)
+      ? String((value as Record<string, unknown>).role)
+      : 'record'}.reconcile.${randomBytes(12).toString('hex')}.tmp`,
+  );
+  writeExclusive(temporary, `${JSON.stringify(value)}\n`);
+  try {
+    renameSync(temporary, path);
+  } catch (error) {
+    try {
+      unlinkSync(temporary);
+    } catch {
+      // The stale temporary file is recoverable by the next reconciliation invocation.
+    }
+    throw error;
+  }
+  syncDirectory(directory);
+}
+
+/**
+ * Read-only plan-binding metadata for one active role. No password is returned.
+ * A record-updated/pointer-pending state is deliberately exposed for recovery by
+ * the explicit reconciliation operation; normal credential readers fail closed.
+ */
+export function inspectActiveLocalWorktreeCredentialPlanBinding(
+  binding: LocalWorktreeCredentialBinding,
+  role: LocalWorktreeCredentialRole,
+  root?: string,
+): LocalWorktreeCredentialPlanBindingState | null {
+  if (!LOCAL_WORKTREE_CREDENTIAL_ROLES.includes(role)) {
+    throw new Error('Local credential inspection refused: credential role is invalid.');
+  }
+  const directory = targetDirectory(binding, root);
+  const base = root ?? localWorktreeCredentialRoot();
+  assertNoSymlinkComponents(base);
+  if (!existsSync(base)) return null;
+  assertPrivateDirectory(base, false);
+  const ownerDirectory = dirname(directory);
+  if (!existsSync(ownerDirectory)) return null;
+  assertPrivateDirectory(ownerDirectory, false);
+  if (!existsSync(directory)) return null;
+  assertPrivateDirectory(directory, false);
+  const activeFile = activePath(directory, role);
+  if (!existsSync(activeFile)) return null;
+  const pointer = readPrivateJson<ActiveCredentialPointer>(activeFile);
+  if (
+    pointer.pointerVersion !== 1 ||
+    pointer.role !== role ||
+    pointer.ownershipKey !== binding.ownershipKey ||
+    pointer.targetFingerprint !== binding.targetFingerprint ||
+    pointer.targetFingerprintHash !== binding.targetFingerprintHash ||
+    !Number.isInteger(pointer.credentialVersion) ||
+    pointer.credentialVersion < 1 ||
+    pointer.credentialVersion > 999 ||
+    pointer.accountName !== deriveLocalWorktreeAccountName(binding, role, pointer.credentialVersion)
+  ) {
+    throw new Error('Local credential inspection refused: active pointer does not match the exact target, role, or account.');
+  }
+  const record = readPrivateJson<LocalWorktreeCredentialRecord>(
+    credentialPath(directory, role, pointer.credentialVersion),
+  );
+  assertRecordMatches(record, binding, role, pointer.credentialVersion);
+  if (record.accountName !== pointer.accountName) {
+    throw new Error('Local credential inspection refused: active pointer account differs from its credential record.');
+  }
+  return {
+    role,
+    credentialVersion: record.credentialVersion,
+    accountName: record.accountName,
+    accountHost: record.accountHost,
+    recordVersion: record.recordVersion,
+    rolePlanDigest: record.recordVersion === 2 ? record.rolePlanDigest ?? null : null,
+    grantPlanDigest: record.recordVersion === 2 ? record.grantPlanDigest ?? null : null,
+    pointerRolePlanDigest: pointer.rolePlanDigest ?? null,
+    pointerGrantPlanDigest: pointer.grantPlanDigest ?? null,
+  };
+}
+
+/**
+ * Reconcile a demonstrably equivalent active credential plan binding. The
+ * previous digest is read from the private canonical credential record; the
+ * current digest and grant digest are supplied by the canonical plan. The
+ * password, account identity and database grants are never modified.
+ */
+export function reconcileActiveLocalWorktreeCredentialPlanBinding(
+  binding: LocalWorktreeCredentialBinding,
+  role: LocalWorktreeCredentialRole,
+  input: { currentPlanDigest: string; grantPlanDigest: string },
+  root?: string,
+): LocalWorktreeCredentialPlanReconciliation {
+  if (!SHA256.test(input.currentPlanDigest) || !SHA256.test(input.grantPlanDigest)) {
+    throw new Error('Credential plan reconciliation refused: current plan or grant digest is malformed.');
+  }
+  const state = inspectActiveLocalWorktreeCredentialPlanBinding(binding, role, root);
+  if (!state) throw new Error('Credential plan reconciliation refused: active role credential is absent.');
+  if (
+    state.recordVersion !== 2 ||
+    !state.rolePlanDigest ||
+    !state.grantPlanDigest ||
+    !state.pointerRolePlanDigest ||
+    !state.pointerGrantPlanDigest ||
+    !SHA256.test(state.rolePlanDigest) ||
+    !SHA256.test(state.grantPlanDigest) ||
+    !SHA256.test(state.pointerRolePlanDigest) ||
+    !SHA256.test(state.pointerGrantPlanDigest)
+  ) {
+    throw new Error('Credential plan reconciliation refused: previous plan binding evidence is missing, incomplete, or malformed.');
+  }
+  if (
+    state.grantPlanDigest !== input.grantPlanDigest ||
+    state.pointerGrantPlanDigest !== input.grantPlanDigest
+  ) {
+    throw new Error('Credential plan reconciliation refused: effective grant plan digest differs from the current canonical plan.');
+  }
+  const directory = targetDirectory(binding, root);
+  cleanupReconciliationTemporaryFiles(directory, role);
+  const activeFile = activePath(directory, role);
+  const record = readPrivateJson<LocalWorktreeCredentialRecord>(
+    credentialPath(directory, role, state.credentialVersion),
+  );
+  const pointer = readPrivateJson<ActiveCredentialPointer>(activeFile);
+  assertRecordMatches(record, binding, role, state.credentialVersion);
+  if (
+    pointer.accountName !== record.accountName ||
+    pointer.credentialVersion !== record.credentialVersion ||
+    pointer.ownershipKey !== binding.ownershipKey ||
+    pointer.targetFingerprint !== binding.targetFingerprint ||
+    pointer.targetFingerprintHash !== binding.targetFingerprintHash
+  ) {
+    throw new Error('Credential plan reconciliation refused: pointer identity differs from the credential record.');
+  }
+
+  const recordCurrent = record.rolePlanDigest === input.currentPlanDigest;
+  const pointerCurrent = pointer.rolePlanDigest === input.currentPlanDigest;
+  if (recordCurrent && pointerCurrent) {
+    return {
+      role,
+      credentialVersion: record.credentialVersion,
+      accountName: record.accountName,
+      accountHost: record.accountHost,
+      previousPlanDigest: input.currentPlanDigest,
+      currentPlanDigest: input.currentPlanDigest,
+      grantPlanDigest: input.grantPlanDigest,
+      changed: false,
+      recovered: false,
+    };
+  }
+
+  if (recordCurrent && !pointerCurrent && pointer.rolePlanDigest && SHA256.test(pointer.rolePlanDigest)) {
+    // A previous invocation atomically updated the record and stopped before
+    // the pointer rename. Complete only that exact pending metadata update.
+    const updatedPointer: ActiveCredentialPointer = {
+      ...pointer,
+      rolePlanDigest: input.currentPlanDigest,
+      grantPlanDigest: input.grantPlanDigest,
+    };
+    writePrivateJsonAtomically(activeFile, updatedPointer);
+    return {
+      role,
+      credentialVersion: record.credentialVersion,
+      accountName: record.accountName,
+      accountHost: record.accountHost,
+      previousPlanDigest: pointer.rolePlanDigest,
+      currentPlanDigest: input.currentPlanDigest,
+      grantPlanDigest: input.grantPlanDigest,
+      changed: true,
+      recovered: true,
+    };
+  }
+
+  if (
+    !recordCurrent &&
+    record.rolePlanDigest &&
+    record.rolePlanDigest === pointer.rolePlanDigest &&
+    SHA256.test(record.rolePlanDigest)
+  ) {
+    const previousPlanDigest = record.rolePlanDigest;
+    const updatedRecord: LocalWorktreeCredentialRecord = {
+      ...record,
+      rolePlanDigest: input.currentPlanDigest,
+      grantPlanDigest: input.grantPlanDigest,
+    };
+    const updatedPointer: ActiveCredentialPointer = {
+      ...pointer,
+      rolePlanDigest: input.currentPlanDigest,
+      grantPlanDigest: input.grantPlanDigest,
+    };
+    writePrivateJsonAtomically(
+      credentialPath(directory, role, record.credentialVersion),
+      updatedRecord,
+    );
+    writePrivateJsonAtomically(activeFile, updatedPointer);
+    return {
+      role,
+      credentialVersion: record.credentialVersion,
+      accountName: record.accountName,
+      accountHost: record.accountHost,
+      previousPlanDigest,
+      currentPlanDigest: input.currentPlanDigest,
+      grantPlanDigest: input.grantPlanDigest,
+      changed: true,
+      recovered: false,
+    };
+  }
+
+  throw new Error('Credential plan reconciliation refused: previous and current plan bindings are inconsistent or unrecognised.');
+}
+
 export function readActiveLocalWorktreeCredentialUrl(
   binding: LocalWorktreeCredentialBinding,
   role: LocalWorktreeCredentialRole,
@@ -593,6 +856,56 @@ export function readActiveLocalWorktreeCredentialUrl(
   // '%7D' or '%HR' in the secret corrupts (or crashes, URI malformed) the
   // mysql2 URI decode downstream. Fully percent-encode first so the URL
   // round-trips to the exact stored password.
+  url.password = encodeURIComponent(record.password);
+  return url.toString();
+}
+
+/**
+ * Explicit credential reader for the plan-binding reconciliation workflow.
+ * It preserves normal fail-closed reading while allowing a verified
+ * record-updated/pointer-pending metadata state to complete login proof.
+ */
+export function readActiveLocalWorktreeCredentialUrlForPlanReconciliation(
+  binding: LocalWorktreeCredentialBinding,
+  role: LocalWorktreeCredentialRole,
+  root?: string,
+): string {
+  if (!LOCAL_WORKTREE_CREDENTIAL_ROLES.includes(role)) {
+    throw new Error('Local credential refused: credential role is invalid.');
+  }
+  const directory = targetDirectory(binding, root);
+  assertPrivateDirectory(dirname(directory), false);
+  assertPrivateDirectory(directory, false);
+  const pointer = readPrivateJson<ActiveCredentialPointer>(activePath(directory, role));
+  if (
+    pointer.pointerVersion !== 1 ||
+    pointer.role !== role ||
+    pointer.ownershipKey !== binding.ownershipKey ||
+    pointer.targetFingerprint !== binding.targetFingerprint ||
+    pointer.targetFingerprintHash !== binding.targetFingerprintHash ||
+    !Number.isInteger(pointer.credentialVersion) ||
+    pointer.credentialVersion < 1 ||
+    pointer.credentialVersion > 999 ||
+    pointer.accountName !== deriveLocalWorktreeAccountName(binding, role, pointer.credentialVersion) ||
+    !SHA256.test(pointer.rolePlanDigest ?? '') ||
+    !SHA256.test(pointer.grantPlanDigest ?? '')
+  ) {
+    throw new Error('Local credential refused: active role pointer does not match the exact target, account, or plan binding.');
+  }
+  const record = readPrivateJson<LocalWorktreeCredentialRecord>(
+    credentialPath(directory, role, pointer.credentialVersion),
+  );
+  assertRecordMatches(record, binding, role, pointer.credentialVersion);
+  if (
+    record.recordVersion !== 2 ||
+    record.accountName !== pointer.accountName ||
+    !SHA256.test(record.rolePlanDigest ?? '') ||
+    record.grantPlanDigest !== pointer.grantPlanDigest
+  ) {
+    throw new Error('Local credential refused: reconciliation-ready credential record is incomplete or differs from its pointer.');
+  }
+  const url = new URL(binding.targetFingerprint);
+  url.username = record.accountName;
   url.password = encodeURIComponent(record.password);
   return url.toString();
 }

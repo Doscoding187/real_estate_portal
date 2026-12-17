@@ -36,6 +36,11 @@ const AGENCY_SETUP_ROLE_MISMATCH_FALLBACK = <AgencySetupAccountBoundary />;
 const PropertyDetail = lazy(() => import('./pages/PropertyDetail'));
 const Favorites = lazy(() => import('./pages/Favorites'));
 const Agents = lazy(() => import('./pages/Agents'));
+const Agencies = lazy(() => import('./pages/Agencies'));
+const AgencyProfile = lazy(() => import('./pages/AgencyProfile'));
+const AgencyDiscoverySettingsPreview = lazy(
+  () => import('./pages/AgencyDiscoverySettingsPreview'),
+);
 const AgentPublicProfile = lazy(() => import('./pages/AgentPublicProfile'));
 const AgentMicrosite = lazy(() => import('./pages/AgentMicrosite'));
 const CountryDiscoveryPage = lazy(() => import('./pages/CountryDiscoveryPage'));
@@ -451,6 +456,9 @@ export function Router() {
           <Route path="/a/:slug" component={AgentMicrosite} />
           <Route path="/agent/profile/:agentId" component={AgentPublicProfile} />
           <Route path="/agent/:id" component={AgentPublicProfile} />
+          <Route path="/agencies" component={Agencies} />
+          <Route path="/agencies/:slug" component={AgencyProfile} />
+          <Route path="/agency/discovery-preview" component={AgencyDiscoverySettingsPreview} />
 
           {/* Route Handlers / Wizards */}
           <Route path="/listings/create">
@@ -642,8 +650,6 @@ export function Router() {
           <Route path="/privacy" component={NavLandingPage} />
           <Route path="/cookies" component={NavLandingPage} />
           <Route path="/compliance" component={NavLandingPage} />
-          <Route path="/agencies" component={NavLandingPage} />
-
           <Route path="/compare" component={CompareProperties} />
 
           {/* Auth */}

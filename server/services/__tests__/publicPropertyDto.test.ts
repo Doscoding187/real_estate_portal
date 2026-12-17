@@ -67,6 +67,7 @@ describe('publicPropertyDto', () => {
         provenance: 'agent',
         name: 'Jane Agent',
         organizationName: 'Canonical Realty',
+        organizationSlug: 'canonical-realty',
         agentId: 33,
         agencyId: 44,
       },
@@ -205,6 +206,8 @@ describe('publicPropertyDto', () => {
       },
       publicIdentity: {
         role: 'agent',
+        organizationName: 'Canonical Realty',
+        organizationSlug: 'canonical-realty',
         agentId: 33,
         agencyId: 44,
       },

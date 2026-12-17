@@ -218,6 +218,7 @@ function toPublicIdentity(identity: PublicPropertySupplyIdentity): PublicPropert
     provenance: identity.provenance,
     name: identity.name,
     organizationName: identity.organizationName ?? null,
+    organizationSlug: identity.organizationSlug ?? null,
     organizationLogoUrl: identity.organizationLogoUrl ?? null,
     avatarUrl: identity.avatarUrl ?? null,
     phone: identity.phone ?? null,

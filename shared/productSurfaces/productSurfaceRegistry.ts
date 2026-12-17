@@ -366,6 +366,8 @@ export const PRODUCT_SURFACES: ProductSurface[] = [
       '/a/:slug',
       '/agent/profile/:agentId',
       '/agent/:id',
+      '/agencies',
+      '/agencies/:slug',
     ],
     owner: 'product',
     notes:
@@ -595,7 +597,6 @@ export const PRODUCT_SURFACES: ProductSurface[] = [
       '/privacy',
       '/cookies',
       '/compliance',
-      '/agencies',
     ],
     owner: 'content',
   },

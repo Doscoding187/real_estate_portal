@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+<rect width="200" height="200" rx="34" fill="#8B4632"/>
+<circle cx="126" cy="70" r="24" fill="#F1CE93"/>
+<path d="M22 136 C54 116, 82 124, 100 130 C126 138, 152 122, 180 132 L180 154 L22 154 Z" fill="#5B2B21"/>
+<path d="M64 132 V104 L92 82 L120 104 V132 Z" fill="#F6E7CC"/>
+<rect x="84" y="110" width="16" height="22" fill="#8B4632"/>
+<text x="100" y="178" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="13" letter-spacing="1" fill="#FBF4E8">KAROO &amp; COUNTRY</text>
+</svg>

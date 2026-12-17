@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+<rect width="200" height="200" rx="34" fill="#123B2E"/>
+<circle cx="137" cy="58" r="18" fill="#E7C77C"/>
+<path d="M28 142 L82 64 L111 103 L129 78 L172 142 Z" fill="#F3F7F4"/>
+<path d="M82 64 L93 109 L72 109 Z" fill="#9EBEAE"/>
+<path d="M129 78 L139 112 L119 112 Z" fill="#D8E6DD"/>
+<text x="100" y="174" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="18" letter-spacing="2" fill="#F3F7F4">SUMMIT</text>
+</svg>

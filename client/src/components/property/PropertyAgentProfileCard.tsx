@@ -6,6 +6,7 @@ export function PropertyAgentProfileCard({
   name,
   role,
   agency,
+  agencyHref,
   image,
   bio,
   yearsExperience,
@@ -18,6 +19,7 @@ export function PropertyAgentProfileCard({
   name: string;
   role: string;
   agency?: string | null;
+  agencyHref?: string | null;
   image?: string | null;
   bio?: string | null;
   yearsExperience?: number | null;
@@ -67,12 +69,21 @@ export function PropertyAgentProfileCard({
               )}
             </div>
             <p className="mt-1 text-sm text-slate-600">{role}</p>
-            {agency && (
-              <p className="mt-1 flex items-center gap-1.5 text-xs font-medium text-slate-600">
-                <Building2 className="h-3.5 w-3.5 text-blue-600" aria-hidden="true" />
-                {agency}
-              </p>
-            )}
+            {agency &&
+              (agencyHref ? (
+                <Link
+                  href={agencyHref}
+                  className="mt-1 inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 underline-offset-2 hover:text-blue-700 hover:underline"
+                >
+                  <Building2 className="h-3.5 w-3.5 text-blue-600" aria-hidden="true" />
+                  {agency}
+                </Link>
+              ) : (
+                <p className="mt-1 flex items-center gap-1.5 text-xs font-medium text-slate-600">
+                  <Building2 className="h-3.5 w-3.5 text-blue-600" aria-hidden="true" />
+                  {agency}
+                </p>
+              ))}
             <p className="mt-3 line-clamp-3 text-sm leading-6 text-slate-600">
               {bio?.trim() || `${name} is the approved representative for this listing.`}
             </p>

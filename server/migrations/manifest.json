@@ -4,7 +4,7 @@
   "historyTable": "sql_migration_history",
   "attemptTable": "sql_migration_attempts",
   "lockName": "property_listify_manifest_migrations",
-  "expectedHead": "0218_sl_place_publication_lifecycle.sql",
+  "expectedHead": "0222_create_agency_specialisations.sql",
   "migrations": [
     {
       "sequence": 0,
@@ -2301,6 +2301,50 @@
       "checksum": "040d456f2da1c0a084ae7569023cd6530bce1993d2e2aded043493c4ff22b393",
       "parent": "0217_sl_place_display_name.sql",
       "parentChecksum": "f3e0f9c788926d4c75fff71310439207e929edba498893deb421834a002a150f",
+      "kind": "ddl",
+      "statementPolicy": "single-ddl",
+      "requiredReferenceDataVersion": null,
+      "approvalReference": null
+    },
+    {
+      "sequence": 219,
+      "filename": "0219_add_agency_discovery_coverage_state.sql",
+      "checksum": "1bed86c35ed8588d3b07749635f9c7ee8e7888735869c91830e3a469cb135cda",
+      "parent": "0218_sl_place_publication_lifecycle.sql",
+      "parentChecksum": "040d456f2da1c0a084ae7569023cd6530bce1993d2e2aded043493c4ff22b393",
+      "kind": "ddl",
+      "statementPolicy": "single-ddl",
+      "requiredReferenceDataVersion": null,
+      "approvalReference": null
+    },
+    {
+      "sequence": 220,
+      "filename": "0220_create_agency_service_areas.sql",
+      "checksum": "2ad839cf88bac6f48926eabda157e3d155639913dbfaa75de4ae9342a6c26a2c",
+      "parent": "0219_add_agency_discovery_coverage_state.sql",
+      "parentChecksum": "1bed86c35ed8588d3b07749635f9c7ee8e7888735869c91830e3a469cb135cda",
+      "kind": "ddl",
+      "statementPolicy": "single-ddl",
+      "requiredReferenceDataVersion": null,
+      "approvalReference": null
+    },
+    {
+      "sequence": 221,
+      "filename": "0221_create_agency_services.sql",
+      "checksum": "84dd859ce3548ee8c029357da58961a35ca489555bd43197429ddebceb107aa3",
+      "parent": "0220_create_agency_service_areas.sql",
+      "parentChecksum": "2ad839cf88bac6f48926eabda157e3d155639913dbfaa75de4ae9342a6c26a2c",
+      "kind": "ddl",
+      "statementPolicy": "single-ddl",
+      "requiredReferenceDataVersion": null,
+      "approvalReference": null
+    },
+    {
+      "sequence": 222,
+      "filename": "0222_create_agency_specialisations.sql",
+      "checksum": "8389f6b0403d8614eecccbeb2f1de59f444ce6304777deba6f40f29bdb490258",
+      "parent": "0221_create_agency_services.sql",
+      "parentChecksum": "84dd859ce3548ee8c029357da58961a35ca489555bd43197429ddebceb107aa3",
       "kind": "ddl",
       "statementPolicy": "single-ddl",
       "requiredReferenceDataVersion": null,

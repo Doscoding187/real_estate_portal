@@ -348,7 +348,7 @@ describe('bounded Database Authority data adapters', () => {
     ]);
     expect(plan.products.every(product => product.state === 'missing')).toBe(true);
     expect(plan.pending.filter(item => item.action === 'insert_plan')).toHaveLength(3);
-    expect(plan.migrationHead).toBe('0218_sl_place_publication_lifecycle.sql');
+    expect(plan.migrationHead).toBe('0222_create_agency_specialisations.sql');
   });
 
   it('keeps the Fordsburg retirement plan digest bound to its reviewed 0197 head', () => {

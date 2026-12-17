@@ -36,6 +36,7 @@ import {
   resolvePublicBrandOnlyCustody,
   resolvePublicDevelopmentCustody,
   resolvePublicAgentProfileCustody,
+  resolvePublicAgencyCustody,
   type PublicBrandOwnershipCandidate,
   type PublicDevelopmentOwnershipCandidates,
   type PublicLeadCustody,
@@ -47,14 +48,13 @@ import { evaluatePublicDevelopmentEligibility } from './publicDevelopmentEligibi
 import { getDevelopmentPlaceGeography } from './developmentPlaceAssignmentService';
 import { getDeveloperPublicationAccess } from './developerPublicationAccess';
 import { EmailService } from '../_core/emailService';
+import { loadEntitledAgencyIds } from './agencyPublicEligibilityService';
 import { isPaidMvpLaunchAccessSubscriptionEntitled } from './planAccessService';
 import { isCommercialActivationAvailable } from './commercialActivationPolicy';
 import { resolvePublicPropertyEligibility } from './publicPropertyEligibilityService';
 import { resolveSharedLivingLeadCustody } from './sharedLivingEnquiryService';
 import { PUBLIC_LEAD_INPUT_LIMITS } from './publicLeadInputContract';
-import {
-  COMMERCIAL_CANONICAL_ASSIGNMENT_BLOCKER,
-} from '../../shared/commercial-domain';
+import { COMMERCIAL_CANONICAL_ASSIGNMENT_BLOCKER } from '../../shared/commercial-domain';
 import { LAND_CANONICAL_ASSIGNMENT_BLOCKER } from '../../shared/land-domain';
 import { isLandVerticalAvailable } from '../../shared/landLaunchPolicy';
 import '../_core/landRuntime';
@@ -245,6 +245,17 @@ function normalizeLeadSource(value?: string | null): string {
     return 'agent_profile';
   }
 
+  if (
+    normalized === 'agency' ||
+    normalized === 'agency-page' ||
+    normalized === 'agency_detail' ||
+    normalized === 'agency-detail' ||
+    normalized === 'agency_profile' ||
+    normalized === 'agency_profile_enquiry'
+  ) {
+    return 'agency_profile';
+  }
+
   if (normalized === 'development' || normalized === 'development-page') {
     return 'development_detail';
   }
@@ -276,6 +287,7 @@ function getPublicTargetCount(input: PublicLeadCaptureInput): number {
     input.developmentId,
     input.cataloguePublisherId,
     input.agentId,
+    input.agencyId,
   ].filter(value => positiveId(value) !== undefined).length;
   return ordinaryTargetCount + (positiveId(input.slPlaceId) || positiveId(input.slSpaceId) ? 1 : 0);
 }
@@ -286,15 +298,57 @@ function getPublicTargetCount(input: PublicLeadCaptureInput): number {
  * recipient target and then silently choose one of them.
  */
 function assertCanonicalLeadTarget(input: PublicLeadCaptureInput): void {
-  const hasSharedLivingTarget = positiveId(input.slPlaceId) !== undefined || positiveId(input.slSpaceId) !== undefined;
+  const hasSharedLivingTarget =
+    positiveId(input.slPlaceId) !== undefined || positiveId(input.slSpaceId) !== undefined;
   if (hasSharedLivingTarget) {
     if (positiveId(input.slPlaceId) === undefined || positiveId(input.slSpaceId) === undefined) {
-      throw new TRPCError({ code: 'BAD_REQUEST', message: 'A Shared Living enquiry must identify both its residence and accommodation space.' });
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message:
+          'A Shared Living enquiry must identify both its residence and accommodation space.',
+      });
     }
-    if ([input.listingId, input.propertyId, input.developmentId, input.cataloguePublisherId, input.agentId].some(value => positiveId(value) !== undefined)) {
-      throw new TRPCError({ code: 'BAD_REQUEST', message: 'A Shared Living enquiry cannot target another Property Listify lead destination.' });
+    if (
+      [
+        input.listingId,
+        input.propertyId,
+        input.developmentId,
+        input.cataloguePublisherId,
+        input.agentId,
+        input.agencyId,
+      ].some(value => positiveId(value) !== undefined)
+    ) {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: 'A Shared Living enquiry cannot target another Property Listify lead destination.',
+      });
     }
     return;
+  }
+
+  const directAgencyId = positiveId(input.agencyId);
+  if (directAgencyId) {
+    // Property, listing, development and brand flows retain their existing
+    // canonical ownership and ignore client-selected recipient ids. Only a
+    // standalone agency target enters the agency-only route.
+    const hasCanonicalContentTarget = [
+      input.listingId,
+      input.propertyId,
+      input.developmentId,
+      input.cataloguePublisherId,
+    ].some(value => positiveId(value) !== undefined);
+    if (!hasCanonicalContentTarget) {
+      if (
+        positiveId(input.agentId) !== undefined ||
+        positiveId(input.commercialAvailabilityId) !== undefined
+      ) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'An agency enquiry must target only the agency.',
+        });
+      }
+      return;
+    }
   }
 
   if (positiveId(input.listingId)) {
@@ -308,7 +362,6 @@ function assertCanonicalLeadTarget(input: PublicLeadCaptureInput): void {
         : LAND_CANONICAL_ASSIGNMENT_BLOCKER,
     });
   }
-
 }
 
 function assertPublicCaptureInput(input: PublicLeadCaptureInput) {
@@ -407,7 +460,8 @@ function assertPublicCaptureInput(input: PublicLeadCaptureInput) {
   if (getPublicTargetCount(input) === 0) {
     throw new TRPCError({
       code: 'BAD_REQUEST',
-      message: 'A public listing, property, development, brand or agent target is required.',
+      message:
+        'A public listing, property, development, brand, agent or agency target is required.',
     });
   }
 
@@ -649,7 +703,13 @@ async function isRecipientCommerciallyDeliverable(
 /** Persists the in-app notification in the capture transaction. */
 async function persistAgentLeadNotification(
   database: any,
-  input: { agentId: number; leadId: number; leadName: string; propertyId?: number | null; listingId?: number | null },
+  input: {
+    agentId: number;
+    leadId: number;
+    leadName: string;
+    propertyId?: number | null;
+    listingId?: number | null;
+  },
 ): Promise<void> {
   const [agent] = await database
     .select({ userId: agents.userId })
@@ -680,7 +740,12 @@ async function persistAgentLeadNotification(
     type: 'lead_assigned',
     title: `New enquiry from ${input.leadName}`,
     content: `${input.leadName} enquired about ${propertyTitle}. Respond while the interest is warm.`,
-    data: JSON.stringify({ leadId: input.leadId, propertyId: input.propertyId ?? null, listingId: input.listingId ?? null, actionUrl: '/agent/leads' }),
+    data: JSON.stringify({
+      leadId: input.leadId,
+      propertyId: input.propertyId ?? null,
+      listingId: input.listingId ?? null,
+      actionUrl: '/agent/leads',
+    }),
     isRead: 0,
   });
 }
@@ -694,7 +759,13 @@ async function persistAgentLeadNotification(
  */
 async function persistAgencyLeadNotification(
   database: any,
-  input: { agencyId: number; leadId: number; leadName: string; propertyId?: number | null; listingId?: number | null },
+  input: {
+    agencyId: number;
+    leadId: number;
+    leadName: string;
+    propertyId?: number | null;
+    listingId?: number | null;
+  },
 ): Promise<void> {
   const admins = await database
     .select({ id: users.id })
@@ -756,8 +827,11 @@ async function sendAgencyLeadEmail(
   if (!agency?.email) return;
   let propertyTitle = 'your listing';
   if (input.propertyId) {
-    const [property] = await database.select({ title: properties.title }).from(properties)
-      .where(eq(properties.id, input.propertyId)).limit(1);
+    const [property] = await database
+      .select({ title: properties.title })
+      .from(properties)
+      .where(eq(properties.id, input.propertyId))
+      .limit(1);
     if (property?.title) propertyTitle = property.title;
   }
   await EmailService.sendNewLeadNotificationEmail(
@@ -791,8 +865,11 @@ async function sendAgentLeadEmail(
   if (!agent) return;
   let propertyTitle = 'your listing';
   if (input.propertyId) {
-    const [property] = await database.select({ title: properties.title }).from(properties)
-      .where(eq(properties.id, input.propertyId)).limit(1);
+    const [property] = await database
+      .select({ title: properties.title })
+      .from(properties)
+      .where(eq(properties.id, input.propertyId))
+      .limit(1);
     if (property?.title) propertyTitle = property.title;
   }
   await EmailService.sendNewLeadNotificationEmail(
@@ -1005,13 +1082,7 @@ export async function resolveLeadOwnership(
   // enquiry with a client-selected recipient.  Property/listing flows below
   // intentionally derive their recipient server-side and continue to ignore
   // client agent IDs for compatibility with existing public forms.
-  if (
-    directAgentId &&
-    !listingId &&
-    !propertyId &&
-    !requestedDevelopmentId &&
-    !requestedBrandId
-  ) {
+  if (directAgentId && !listingId && !propertyId && !requestedDevelopmentId && !requestedBrandId) {
     if (positiveId(input.agencyId)) {
       throw new TRPCError({
         code: 'BAD_REQUEST',
@@ -1023,12 +1094,50 @@ export async function resolveLeadOwnership(
     return mapCustodyResolution({}, custody);
   }
 
+  const directAgencyId = positiveId(input.agencyId);
+  if (directAgencyId && !listingId && !propertyId && !requestedDevelopmentId && !requestedBrandId) {
+    const [agency] = await database
+      .select({
+        id: agencies.id,
+        isVerified: agencies.isVerified,
+        slug: agencies.slug,
+        name: agencies.name,
+      })
+      .from(agencies)
+      .where(eq(agencies.id, directAgencyId))
+      .limit(1);
+    if (!agency) {
+      throw new TRPCError({
+        code: 'NOT_FOUND',
+        message: 'Agency not available for public enquiries.',
+      });
+    }
+    const entitledIds = await loadEntitledAgencyIds(database, [directAgencyId]);
+    const custody = resolvePublicAgencyCustody({
+      id: Number(agency.id),
+      isVerified: Number(agency.isVerified || 0),
+      name: agency.name,
+      slug: agency.slug,
+      hasActivePaidEntitlement: entitledIds.has(directAgencyId),
+    });
+    if (custody.leadCustody !== 'verified_customer_recipient') {
+      throw new TRPCError({
+        code: 'NOT_FOUND',
+        message: 'Agency not available for public enquiries.',
+      });
+    }
+    return mapCustodyResolution({}, custody);
+  }
+
   if (listingId) {
     // Land: custody is derived server-side from the approved, live Land listing; the client never names a recipient.
     const { resolvePublicLandLeadCustody } = await import('./landPublicService');
     const landCustody = await resolvePublicLandLeadCustody(listingId);
     if (!landCustody?.agentId) {
-      throw new TRPCError({ code: 'NOT_FOUND', message: 'This land listing is not available for enquiries.' });
+      throw new TRPCError({
+        code: 'NOT_FOUND',
+        message: 'This land listing is not available for enquiries.',
+      });
     }
     const custody = await resolveVerifiedAgentCustody(
       database,
@@ -1304,6 +1413,8 @@ async function isEquivalentReplay(
   const inputAgentId = positiveId(input.agentId);
   const existingBrandId = positiveId(existing.cataloguePublisherId);
   const inputBrandId = positiveId(input.cataloguePublisherId);
+  const existingAgencyId = positiveId(existing.agencyId);
+  const inputAgencyId = positiveId(input.agencyId);
   const inputSharedLivingPlaceId = positiveId(input.slPlaceId);
   const inputSharedLivingSpaceId = positiveId(input.slSpaceId) ?? null;
 
@@ -1358,7 +1469,14 @@ async function isEquivalentReplay(
                 !existingDevelopmentId &&
                 !existingBrandId &&
                 existingAgentId === inputAgentId
-            : false;
+              : inputAgencyId
+                ? !existingListingId &&
+                  !existingPropertyId &&
+                  !existingDevelopmentId &&
+                  !existingBrandId &&
+                  !existingAgentId &&
+                  existingAgencyId === inputAgencyId
+                : false;
 
   const contextMatches =
     normalizeName(existing.name) === normalizeName(input.name) &&
@@ -1482,8 +1600,8 @@ async function resultForExistingLead(
       recipientType === 'brand' ||
       recipientType === 'developer' ||
       (recipientType === 'manual' && Boolean(existing.cataloguePublisherId))
-      ? 'brand'
-      : 'direct',
+        ? 'brand'
+        : 'direct',
     delivered: deliveryStatus === 'delivered',
     deliveryStatus,
     deliveryMethod: delivery.channel === 'crm_export' ? 'crm_export' : 'manual',
@@ -1544,10 +1662,10 @@ function deliveryInputForResolved(
       | 'developer'
       | 'manual',
     recipientUserId: resolved.sharedLivingContext?.recipientUserId ?? null,
-    recipientAgentId: resolved.recipientType === 'agent' ? resolved.agentId ?? null : null,
-    recipientAgencyId: resolved.recipientType === 'agency' ? resolved.agencyId ?? null : null,
+    recipientAgentId: resolved.recipientType === 'agent' ? (resolved.agentId ?? null) : null,
+    recipientAgencyId: resolved.recipientType === 'agency' ? (resolved.agencyId ?? null) : null,
     recipientDeveloperOrganisationId:
-      resolved.recipientType === 'developer' ? resolved.developerId ?? null : null,
+      resolved.recipientType === 'developer' ? (resolved.developerId ?? null) : null,
     // A Publisher is a typed destination snapshot for developer and
     // platform-managed custody. It is never an untyped recipient ID.
     recipientPublisherId: resolved.cataloguePublisherId ?? null,
@@ -1608,7 +1726,10 @@ async function recoverExistingLead(
       Number(context.placeId) !== positiveId(input.slPlaceId) ||
       Number(context.spaceId) !== positiveId(input.slSpaceId)
     ) {
-      throw new TRPCError({ code: 'CONFLICT', message: 'This request ID belongs to a different Shared Living space.' });
+      throw new TRPCError({
+        code: 'CONFLICT',
+        message: 'This request ID belongs to a different Shared Living space.',
+      });
     }
   }
   if (positiveId(input.commercialAvailabilityId)) {
@@ -1630,7 +1751,10 @@ async function recoverExistingLead(
   const existingDelivery = await getLeadDeliverySnapshot({ leadId: Number(existing.id), database });
   if (!existingDelivery.current) {
     if (positiveId(input.slPlaceId)) {
-      throw new TRPCError({ code: 'SERVICE_UNAVAILABLE', message: 'This enquiry is already recorded and its delivery is being reconciled.' });
+      throw new TRPCError({
+        code: 'SERVICE_UNAVAILABLE',
+        message: 'This enquiry is already recorded and its delivery is being reconciled.',
+      });
     }
     const replayResolved = await resolveLeadOwnership(input);
     const replayStatus = initialDeliveryStatus(replayResolved);
@@ -1920,7 +2044,10 @@ export async function capturePublicLead(
     void cataloguePublisherService
       .incrementLeadCountAsync(resolved.cataloguePublisherId)
       .catch(error =>
-        console.error('[capturePublicLead] Failed to update brand lead metrics:', safeErrorSummary(error)),
+        console.error(
+          '[capturePublicLead] Failed to update brand lead metrics:',
+          safeErrorSummary(error),
+        ),
       );
   }
 

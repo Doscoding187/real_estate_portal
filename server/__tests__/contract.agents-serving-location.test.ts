@@ -89,7 +89,10 @@ describe('agents serving canonical Place authority', () => {
         },
       ],
     ]);
-    const result: AgentAreaRecommendationDto[] = await findAgentsServingPlace(db as never, PLACE_ID);
+    const result: AgentAreaRecommendationDto[] = await findAgentsServingPlace(
+      db as never,
+      PLACE_ID,
+    );
 
     expect(result).toHaveLength(1);
     expect(result[0]).toMatchObject({
@@ -133,6 +136,7 @@ describe('agents serving canonical Place authority', () => {
         {
           id: 81,
           name: 'North Star Realty',
+          slug: 'north-star-realty',
           logo: 'northstar.png',
           isVerified: 1,
         },
@@ -153,8 +157,36 @@ describe('agents serving canonical Place authority', () => {
     expect(result[0]).toMatchObject({
       isVerified: false,
       agencyName: 'North Star Realty',
+      agencySlug: 'north-star-realty',
       agencyLogoUrl: 'northstar.png',
     });
+  });
+
+  it('withholds agency branding and eligibility when the agency lacks a usable public profile slug', async () => {
+    const { db } = makeQueueDb([
+      [{ ...baseAgent, userId: 72, isVerified: 0 }],
+      [],
+      [
+        {
+          id: 901,
+          agentId: 33,
+          agencyId: 81,
+          status: 'active',
+          effectiveFrom: null,
+          effectiveTo: null,
+        },
+      ],
+      [
+        {
+          id: 81,
+          name: 'North Star Realty',
+          slug: '   ',
+          logo: 'northstar.png',
+          isVerified: 1,
+        },
+      ],
+    ]);
+    await expect(findAgentsServingPlace(db as never, PLACE_ID)).resolves.toEqual([]);
   });
 
   it('fails closed on partial or non-exact area claims', async () => {
@@ -163,7 +195,10 @@ describe('agents serving canonical Place authority', () => {
         {
           ...baseAgent,
           areasServed: JSON.stringify([
-            { canonicalPlaceId: 'pl-place-01-000000000000000000000002', label: 'Bryanston Ext, Sandton City' },
+            {
+              canonicalPlaceId: 'pl-place-01-000000000000000000000002',
+              label: 'Bryanston Ext, Sandton City',
+            },
           ]),
         },
       ],

@@ -140,7 +140,11 @@ export const leadsRouter = router({
             });
           }
           if (
-            (input.listingId || input.propertyId || input.developmentId || input.agentId) &&
+            (input.listingId ||
+              input.propertyId ||
+              input.developmentId ||
+              input.agentId ||
+              input.agencyId) &&
             !input.captureRequestId
           ) {
             refinementContext.addIssue({
@@ -150,7 +154,11 @@ export const leadsRouter = router({
             });
           }
           if (
-            (input.listingId || input.propertyId || input.developmentId || input.agentId) &&
+            (input.listingId ||
+              input.propertyId ||
+              input.developmentId ||
+              input.agentId ||
+              input.agencyId) &&
             !input.consent
           ) {
             refinementContext.addIssue({

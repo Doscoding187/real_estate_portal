@@ -134,7 +134,7 @@ const baseProfile = {
   ],
   languages: 'English',
   isVerified: 1,
-  agency: { name: 'Northline Realty' },
+  agency: { name: 'Northline Realty', slug: 'northline-realty' },
   canonicalAreas: [
     {
       canonicalPlaceId: 'pl-place-01-f175328139bb845a4645b9d4',
@@ -192,6 +192,10 @@ describe('AgentMicrosite public web presence', () => {
     expect(screen.getByTestId('agent-name').textContent).toBe('Jane Agent');
     expect(screen.getAllByText('Principal Property Practitioner').length).toBeGreaterThan(0);
     expect(screen.getByTestId('agency-affiliation').textContent).toContain('Northline Realty');
+    expect(screen.getByTestId('agency-affiliation').querySelector('a')).toHaveAttribute(
+      'href',
+      '/agencies/northline-realty',
+    );
     expect(screen.getByTestId('verified-badge')).toBeDefined();
   });
 

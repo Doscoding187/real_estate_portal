@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  isEligiblePublicAgency,
+  resolvePublicAgencyCustody,
   resolvePublicAgentProfileCustody,
   resolvePublicBrandOnlyCustody,
   resolvePublicDevelopmentCustody,
@@ -16,7 +18,13 @@ const activeAgent = {
   userRole: 'agent',
 };
 
-const verifiedAgency = { id: 44, isVerified: 1, hasActivePaidEntitlement: true };
+const verifiedAgency = {
+  id: 44,
+  isVerified: 1,
+  name: 'Verified Agency',
+  slug: 'verified-agency',
+  hasActivePaidEntitlement: true,
+};
 const approvedDeveloper = {
   id: 7,
   userId: 70,
@@ -87,6 +95,58 @@ describe('publicLeadCustodyService contract', () => {
         },
       }),
     ).toMatchObject({ leadCustody: 'attention_required', recipientType: 'manual' });
+  });
+
+  it('routes a standalone verified entitled agency enquiry to the agency CRM recipient', () => {
+    expect(isEligiblePublicAgency(verifiedAgency)).toBe(true);
+    expect(resolvePublicAgencyCustody(verifiedAgency)).toMatchObject({
+      supplyOrigin: 'customer_managed',
+      leadCustody: 'verified_customer_recipient',
+      recipientType: 'agency',
+      recipientId: 44,
+      agencyId: 44,
+      agentId: null,
+      leadDeliveryMethod: 'crm_export',
+    });
+  });
+
+  it('does not route an agency enquiry when verification or paid entitlement is missing', () => {
+    expect(resolvePublicAgencyCustody({ ...verifiedAgency, isVerified: 0 })).toMatchObject({
+      leadCustody: 'attention_required',
+      recipientType: 'manual',
+    });
+    expect(
+      resolvePublicAgencyCustody({
+        ...verifiedAgency,
+        hasActivePaidEntitlement: false,
+      }),
+    ).toMatchObject({
+      leadCustody: 'attention_required',
+      recipientType: 'manual',
+    });
+    expect(isEligiblePublicAgency(null)).toBe(false);
+  });
+
+  it('requires the same usable public identity as discovery and profiles for direct agency receipt', () => {
+    expect(
+      resolvePublicAgencyCustody({
+        id: 44,
+        isVerified: 1,
+        hasActivePaidEntitlement: true,
+      }),
+    ).toMatchObject({
+      leadCustody: 'attention_required',
+      recipientType: 'manual',
+    });
+    expect(
+      resolvePublicAgencyCustody({
+        ...verifiedAgency,
+        slug: '   ',
+      }),
+    ).toMatchObject({
+      leadCustody: 'attention_required',
+      recipientType: 'manual',
+    });
   });
 
   it('routes an active direct agent to a verified customer recipient', () => {
@@ -173,7 +233,10 @@ describe('publicLeadCustodyService contract', () => {
         hasActivePaidEntitlement: false,
       },
     });
-    expect(resolution).toMatchObject({ leadCustody: 'attention_required', recipientType: 'manual' });
+    expect(resolution).toMatchObject({
+      leadCustody: 'attention_required',
+      recipientType: 'manual',
+    });
     expect(resolution.reason).toContain('not an eligible active recipient');
   });
 
@@ -245,7 +308,11 @@ describe('publicLeadCustodyService contract', () => {
         sourceListingAgencyId: 44,
         sourceAgency: verifiedAgency,
       }),
-    ).toMatchObject({ recipientType: 'agency', recipientId: 44, leadCustody: 'verified_customer_recipient' });
+    ).toMatchObject({
+      recipientType: 'agency',
+      recipientId: 44,
+      leadCustody: 'verified_customer_recipient',
+    });
   });
 
   it('holds a direct agent whose agency conflicts with listing ownership', () => {
@@ -287,7 +354,11 @@ describe('publicLeadCustodyService contract', () => {
           isSubscriber: 1,
         },
       }),
-    ).toMatchObject({ recipientType: 'developer', recipientId: 7, leadCustody: 'verified_customer_recipient' });
+    ).toMatchObject({
+      recipientType: 'developer',
+      recipientId: 7,
+      leadCustody: 'verified_customer_recipient',
+    });
   });
 
   it('does not let legacy developer policy input bypass current Launch Access', () => {
@@ -341,14 +412,22 @@ describe('publicLeadCustodyService contract', () => {
         devOwnerType: 'platform',
         brand,
       }),
-    ).toMatchObject({ supplyOrigin: 'platform_curated', leadCustody: 'platform_managed', recipientId: null });
+    ).toMatchObject({
+      supplyOrigin: 'platform_curated',
+      leadCustody: 'platform_managed',
+      recipientId: null,
+    });
 
     expect(
       resolvePublicPropertyCustody({
         developerBrandProfileId: 13,
         brand,
       }),
-    ).toMatchObject({ supplyOrigin: 'platform_curated', leadCustody: 'platform_managed', recipientId: null });
+    ).toMatchObject({
+      supplyOrigin: 'platform_curated',
+      leadCustody: 'platform_managed',
+      recipientId: null,
+    });
   });
 
   it('does not route platform-curated property attribution to an active agent', () => {
@@ -387,7 +466,11 @@ describe('publicLeadCustodyService contract', () => {
         },
         developer: { ...approvedDeveloper, status: 'pending' },
       }),
-    ).toMatchObject({ leadCustody: 'attention_required', recipientType: 'manual', recipientId: null });
+    ).toMatchObject({
+      leadCustody: 'attention_required',
+      recipientType: 'manual',
+      recipientId: null,
+    });
 
     expect(
       resolvePublicDevelopmentCustody({

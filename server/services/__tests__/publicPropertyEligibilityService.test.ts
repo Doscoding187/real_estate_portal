@@ -83,9 +83,7 @@ describe('public property eligibility authority', () => {
       images: [],
       media: [],
     };
-    const resolveApprovedProperties = vi
-      .fn()
-      .mockResolvedValue(new Map([[501, approval]]));
+    const resolveApprovedProperties = vi.fn().mockResolvedValue(new Map([[501, approval]]));
     const loadSupplyEvidence = vi.fn().mockResolvedValue(new Map([[501, evidence()]]));
 
     const result = await resolvePublicPropertyEligibilities([501, 501, 0, -1], {
@@ -119,9 +117,12 @@ describe('public property eligibility authority', () => {
     });
     const approval501 = approval(501, 9001);
     const approval504 = approval(504, 9003);
-    const resolveApprovedProperties = vi
-      .fn()
-      .mockResolvedValue(new Map([[501, approval501], [504, approval504]]));
+    const resolveApprovedProperties = vi.fn().mockResolvedValue(
+      new Map([
+        [501, approval501],
+        [504, approval504],
+      ]),
+    );
     const loadSupplyEvidence = vi.fn().mockResolvedValue(
       new Map([
         [501, evidence()],
@@ -213,6 +214,7 @@ describe('public property eligibility authority', () => {
         role: 'agent',
         name: 'Amina Nkosi',
         organizationName: 'North Star Realty',
+        organizationSlug: 'north-star-realty',
         agentId: 33,
         agencyId: 44,
       },
@@ -295,6 +297,7 @@ describe('public property eligibility authority', () => {
         role: 'agency',
         provenance: 'agency',
         name: 'North Star Realty',
+        organizationSlug: 'north-star-realty',
         agencyId: 44,
       },
     });
@@ -410,10 +413,43 @@ describe('public property eligibility authority', () => {
         sourceAgent: { ...agent, hasActivePaidEntitlement: false },
       },
     ],
-    ['stale owner', { property: { id: 501, ownerId: 99, agentId: 33, developmentId: null, cataloguePublisherId: null } }],
-    ['stale agent', { property: { id: 501, ownerId: 70, agentId: 34, developmentId: null, cataloguePublisherId: null } }],
+    [
+      'stale owner',
+      {
+        property: {
+          id: 501,
+          ownerId: 99,
+          agentId: 33,
+          developmentId: null,
+          cataloguePublisherId: null,
+        },
+      },
+    ],
+    [
+      'stale agent',
+      {
+        property: {
+          id: 501,
+          ownerId: 70,
+          agentId: 34,
+          developmentId: null,
+          cataloguePublisherId: null,
+        },
+      },
+    ],
     ['wrong source evidence', { approvedSourceListingId: 9002 }],
-    ['flattened development', { property: { id: 501, ownerId: 70, agentId: 33, developmentId: 8, cataloguePublisherId: null } }],
+    [
+      'flattened development',
+      {
+        property: {
+          id: 501,
+          ownerId: 70,
+          agentId: 33,
+          developmentId: 8,
+          cataloguePublisherId: null,
+        },
+      },
+    ],
   ])('fails closed for %s', (_label, overrides) => {
     expect(
       evaluatePublicPropertySupplyEvidence(

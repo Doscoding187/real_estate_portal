@@ -65,7 +65,8 @@ vi.mock('../leadDeliveryService', () => ({
       ? 'delivered'
       : delivery.state === 'retryable_failed'
         ? 'failed'
-        : delivery.state === 'unknown' || delivery.state === 'exhausted' ||
+        : delivery.state === 'unknown' ||
+            delivery.state === 'exhausted' ||
             delivery.leadCustody === 'platform_managed' ||
             delivery.leadCustody === 'attention_required'
           ? 'attention_required'
@@ -281,10 +282,7 @@ function entitledLaunchSubscription(
 
 describe('publicLeadCaptureService contract', () => {
   it('rejects retired Land and Commercial targets before database access', async () => {
-    const retiredTargets = [
-      { listingId: 701 },
-      { listingId: 703, commercialAvailabilityId: 801 },
-    ];
+    const retiredTargets = [{ listingId: 701 }, { listingId: 703, commercialAvailabilityId: 801 }];
     for (const target of retiredTargets) {
       mockGetDb.mockClear();
       await expect(capturePublicLead(baseInput(target))).rejects.toMatchObject({
@@ -384,16 +382,18 @@ describe('publicLeadCaptureService contract', () => {
       ownerDatabase.state.deliveryRows.push(delivery);
       return { delivery, attempt, duplicate: false };
     });
-    mockGetLeadDeliverySnapshot.mockImplementation(async ({ leadId, database: snapshotDatabase }: any) => {
-      if (snapshotDatabase.deliverySnapshots?.length) {
-        return snapshotDatabase.deliverySnapshots.shift();
-      }
-      if (snapshotDatabase.defaultDeliverySnapshot !== undefined) {
-        return snapshotDatabase.defaultDeliverySnapshot;
-      }
-      const entries = deliveryStates.get(snapshotDatabase);
-      return entries?.get(Number(leadId)) || syntheticDeliverySnapshot(Number(leadId));
-    });
+    mockGetLeadDeliverySnapshot.mockImplementation(
+      async ({ leadId, database: snapshotDatabase }: any) => {
+        if (snapshotDatabase.deliverySnapshots?.length) {
+          return snapshotDatabase.deliverySnapshots.shift();
+        }
+        if (snapshotDatabase.defaultDeliverySnapshot !== undefined) {
+          return snapshotDatabase.defaultDeliverySnapshot;
+        }
+        const entries = deliveryStates.get(snapshotDatabase);
+        return entries?.get(Number(leadId)) || syntheticDeliverySnapshot(Number(leadId));
+      },
+    );
     mockRecordAgentOsEventForAgentId.mockResolvedValue(undefined);
     mockGetOrCreateProspectIdentity.mockResolvedValue({
       id: 'prospect-identity-001',
@@ -708,17 +708,19 @@ describe('publicLeadCaptureService contract', () => {
     const database = makeFakeDatabase({
       selectResults: [
         [],
-        [{
-          id: 77,
-          cataloguePublisherId: null,
-          isPublished: 1,
-          approvalStatus: 'approved',
-          transactionType: 'for_sale',
-          developmentType: 'residential',
-          activeUnitTypeCount: 1,
-          activeOperatorCount: 0,
-          activeSupersessionSource: 0,
-        }],
+        [
+          {
+            id: 77,
+            cataloguePublisherId: null,
+            isPublished: 1,
+            approvalStatus: 'approved',
+            transactionType: 'for_sale',
+            developmentType: 'residential',
+            activeUnitTypeCount: 1,
+            activeOperatorCount: 0,
+            activeSupersessionSource: 0,
+          },
+        ],
       ],
     });
     mockGetDb.mockResolvedValue(database);
@@ -1262,12 +1264,280 @@ describe('publicLeadCaptureService contract', () => {
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
     expect(mockGetDb).not.toHaveBeenCalled();
   });
-});
 
+  describe('standalone agency enquiry capture', () => {
+    const agencyInput = (overrides: Record<string, unknown> = {}) =>
+      baseInput({
+        agencyId: 601,
+        source: 'agency_profile',
+        sourceSurface: 'agency_profile_enquiry',
+        leadSource: 'agency_profile',
+        ...overrides,
+      });
+    const agencyRow = {
+      id: 601,
+      isVerified: 1,
+      slug: 'northline-realty',
+      name: 'Northline Realty',
+    };
+
+    it('rejects another recipient mixed with a standalone agency target before database access', async () => {
+      for (const mixed of [
+        { agencyId: 601, agentId: 33 },
+        { agencyId: 601, commercialAvailabilityId: 801 },
+        { agencyId: 601, slPlaceId: 18, slSpaceId: 21 },
+      ]) {
+        mockGetDb.mockClear();
+        await expect(capturePublicLead(baseInput(mixed))).rejects.toMatchObject({
+          code: 'BAD_REQUEST',
+        });
+        expect(mockGetDb).not.toHaveBeenCalled();
+      }
+    });
+
+    it('requires capture identity and consent for an agency enquiry', async () => {
+      await expect(
+        capturePublicLead(agencyInput({ captureRequestId: undefined })),
+      ).rejects.toMatchObject({
+        code: 'BAD_REQUEST',
+      });
+      await expect(capturePublicLead(agencyInput({ consent: undefined }))).rejects.toMatchObject({
+        code: 'BAD_REQUEST',
+      });
+      expect(mockGetDb).not.toHaveBeenCalled();
+    });
+
+    it('refuses an unentitled verified agency before persisting the lead', async () => {
+      const database = makeFakeDatabase({
+        selectResults: [[], [agencyRow], []],
+      });
+      mockGetDb.mockResolvedValue(database);
+
+      await expect(capturePublicLead(agencyInput())).rejects.toMatchObject({
+        code: 'NOT_FOUND',
+      });
+      expect(database.insertValues).not.toHaveBeenCalled();
+      expect(database.transaction).not.toHaveBeenCalled();
+    });
+
+    it('refuses an unverified or incomplete agency even when a paid entitlement exists', async () => {
+      for (const candidate of [
+        { ...agencyRow, isVerified: 0 },
+        { ...agencyRow, slug: '   ' },
+        { ...agencyRow, name: ' ' },
+      ]) {
+        const database = makeFakeDatabase({
+          selectResults: [
+            [],
+            [candidate],
+            [
+              {
+                subscription: {
+                  ...entitledLaunchSubscription('agency').subscription,
+                  ownerId: 601,
+                },
+                plan: entitledLaunchSubscription('agency').plan,
+              },
+            ],
+          ],
+        });
+        mockGetDb.mockResolvedValue(database);
+
+        await expect(capturePublicLead(agencyInput())).rejects.toMatchObject({
+          code: 'NOT_FOUND',
+        });
+        expect(database.insertValues).not.toHaveBeenCalled();
+        expect(database.transaction).not.toHaveBeenCalled();
+      }
+    });
+
+    it('routes a verified entitled agency enquiry directly to the agency CRM recipient', async () => {
+      const database = makeFakeDatabase({
+        selectResults: [
+          [],
+          [agencyRow],
+          [
+            {
+              subscription: {
+                ...entitledLaunchSubscription('agency').subscription,
+                ownerId: 601,
+              },
+              plan: entitledLaunchSubscription('agency').plan,
+            },
+          ],
+          [{ id: 901 }],
+          [],
+        ],
+        insertId: 931,
+      });
+      mockGetDb.mockResolvedValue(database);
+
+      await expect(capturePublicLead(agencyInput())).resolves.toMatchObject({
+        success: true,
+        leadId: 931,
+        recipientType: 'agency',
+        recipientId: 601,
+        deliveryMethod: 'crm_export',
+        deliveryStatus: 'delivered',
+      });
+      expect(database.insertValues).toHaveBeenCalledWith(
+        expect.objectContaining({
+          agencyId: 601,
+          agentId: null,
+          propertyId: null,
+          listingId: null,
+          developmentId: null,
+          source: 'agency_profile',
+        }),
+      );
+      expect(mockCreateLeadDeliveryInTransaction).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          recipientType: 'agency',
+          recipientAgencyId: 601,
+          recipientAgentId: null,
+          channel: 'crm_export',
+        }),
+      );
+    });
+
+    it('persists an in-app notification for the owning agency administrators', async () => {
+      const database = makeFakeDatabase({
+        selectResults: [
+          [],
+          [agencyRow],
+          [
+            {
+              subscription: {
+                ...entitledLaunchSubscription('agency').subscription,
+                ownerId: 601,
+              },
+              plan: entitledLaunchSubscription('agency').plan,
+            },
+          ],
+          [{ id: 901 }],
+          [],
+        ],
+        insertId: 932,
+      });
+      mockGetDb.mockResolvedValue(database);
+
+      await capturePublicLead(agencyInput());
+
+      const notificationInsert = database.insertValues.mock.calls.find(
+        (call: any[]) => call[0]?.type === 'lead_assigned',
+      );
+      expect(notificationInsert?.[0]).toMatchObject({
+        userId: 901,
+        type: 'lead_assigned',
+        title: 'New enquiry from Jane Doe',
+      });
+      expect(JSON.parse(notificationInsert?.[0]?.data || '{}')).toMatchObject({
+        leadId: 932,
+        agencyId: 601,
+        actionUrl: '/agency/leads',
+      });
+    });
+
+    it('keeps the agency lead after an optional agency email notification failure', async () => {
+      const { EmailService } = await import('../../_core/emailService');
+      const emailSpy = vi
+        .spyOn(EmailService, 'sendNewLeadNotificationEmail')
+        .mockRejectedValueOnce(new Error('SMTP unavailable'));
+      const database = makeFakeDatabase({
+        selectResults: [
+          [],
+          [agencyRow],
+          [
+            {
+              subscription: {
+                ...entitledLaunchSubscription('agency').subscription,
+                ownerId: 601,
+              },
+              plan: entitledLaunchSubscription('agency').plan,
+            },
+          ],
+          [{ id: 901 }],
+          [{ email: 'agency@example.test', name: 'Northline Realty' }],
+        ],
+        insertId: 933,
+      });
+      mockGetDb.mockResolvedValue(database);
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+      await expect(capturePublicLead(agencyInput())).resolves.toMatchObject({
+        success: true,
+        leadId: 933,
+        recipientType: 'agency',
+        recipientId: 601,
+        deliveryStatus: 'delivered',
+      });
+      expect(emailSpy).toHaveBeenCalledTimes(1);
+      expect(consoleError).toHaveBeenCalledWith(
+        '[capturePublicLead] Optional post-capture side effect failed',
+        expect.objectContaining({ leadId: 933 }),
+      );
+      emailSpy.mockRestore();
+      consoleError.mockRestore();
+    });
+
+    it('treats a matching agency replay as the same enquiry', async () => {
+      const database = makeFakeDatabase({
+        selectResults: [
+          [
+            existingLead({
+              propertyId: null,
+              agentId: null,
+              agencyId: 601,
+              source: 'agency_profile',
+              leadSource: 'agency_profile',
+            }),
+          ],
+        ],
+      });
+      mockGetDb.mockResolvedValue(database);
+
+      await expect(capturePublicLead(agencyInput())).resolves.toMatchObject({
+        success: true,
+        duplicate: true,
+        leadId: 812,
+      });
+      expect(database.insertValues).not.toHaveBeenCalled();
+    });
+
+    it('rejects a replay request that switches to a different agency', async () => {
+      const database = makeFakeDatabase({
+        selectResults: [
+          [
+            existingLead({
+              propertyId: null,
+              agentId: null,
+              agencyId: 602,
+              source: 'agency_profile',
+              leadSource: 'agency_profile',
+            }),
+          ],
+        ],
+      });
+      mockGetDb.mockResolvedValue(database);
+
+      await expect(capturePublicLead(agencyInput())).rejects.toMatchObject({
+        code: 'CONFLICT',
+      });
+      expect(database.insertValues).not.toHaveBeenCalled();
+    });
+  });
+});
 
 describe('Land enquiry capture', () => {
   const landInput = () =>
-    baseInput({ listingId: 4, leadType: 'inquiry', source: 'plots_and_land', sourceSurface: 'land_detail', leadSource: 'plots_and_land' });
+    baseInput({
+      listingId: 4,
+      leadType: 'inquiry',
+      source: 'plots_and_land',
+      sourceSurface: 'land_detail',
+      leadSource: 'plots_and_land',
+    });
   const agentRows = () => [
     [],
     [{ id: 33, userId: 70, agencyId: null, status: 'approved', isVerified: 0 }],
@@ -1289,19 +1559,37 @@ describe('Land enquiry capture', () => {
 
   it('is refused while Land is off, before any database access', async () => {
     setLandRuntimeOverride(() => false);
-    await expect(capturePublicLead(landInput())).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
+    await expect(capturePublicLead(landInput())).rejects.toMatchObject({
+      code: 'PRECONDITION_FAILED',
+    });
     expect(mockGetDb).not.toHaveBeenCalled();
     expect(mockResolvePublicLandLeadCustody).not.toHaveBeenCalled();
   });
 
   it('creates an agent CRM lead for approved, live land when Land is on', async () => {
     setLandRuntimeOverride(() => true);
-    mockResolvePublicLandLeadCustody.mockResolvedValue({ listingId: 4, agentId: 33, agencyId: null });
+    mockResolvePublicLandLeadCustody.mockResolvedValue({
+      listingId: 4,
+      agentId: 33,
+      agencyId: null,
+    });
     const database = makeFakeDatabase({ selectResults: agentRows(), insertId: 920 });
     mockGetDb.mockResolvedValue(database);
 
-    await expect(capturePublicLead(landInput())).resolves.toMatchObject({ success: true, leadId: 920, recipientType: 'agent', recipientId: 33 });
-    expect(database.insertValues).toHaveBeenCalledWith(expect.objectContaining({ listingId: 4, propertyId: null, agentId: 33, consentVersion: consent.version }));
+    await expect(capturePublicLead(landInput())).resolves.toMatchObject({
+      success: true,
+      leadId: 920,
+      recipientType: 'agent',
+      recipientId: 33,
+    });
+    expect(database.insertValues).toHaveBeenCalledWith(
+      expect.objectContaining({
+        listingId: 4,
+        propertyId: null,
+        agentId: 33,
+        consentVersion: consent.version,
+      }),
+    );
   });
 
   it('refuses land that is not approved and live', async () => {
@@ -1316,9 +1604,17 @@ describe('Land enquiry capture', () => {
 
   it('still requires consent and rejects a client-selected property alongside the land listing', async () => {
     setLandRuntimeOverride(() => true);
-    await expect(capturePublicLead({ ...landInput(), consent: undefined })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
-    mockResolvePublicLandLeadCustody.mockResolvedValue({ listingId: 4, agentId: 33, agencyId: null });
+    await expect(capturePublicLead({ ...landInput(), consent: undefined })).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+    });
+    mockResolvePublicLandLeadCustody.mockResolvedValue({
+      listingId: 4,
+      agentId: 33,
+      agencyId: null,
+    });
     mockGetDb.mockResolvedValue(makeFakeDatabase({ selectResults: [[]] }));
-    await expect(capturePublicLead({ ...landInput(), propertyId: 9 })).rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    await expect(capturePublicLead({ ...landInput(), propertyId: 9 })).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+    });
   });
 });

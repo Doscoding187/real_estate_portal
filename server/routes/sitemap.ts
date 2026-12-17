@@ -10,7 +10,9 @@ import {
 } from '../../drizzle/schema';
 import { ENV } from '../_core/env';
 import { getDb } from '../db-connection';
+import { safeErrorSummary } from '../_core/safeError';
 import { APPROVED_AGENT, buildAgentPublicSlug } from '../services/agentPublicProfileService';
+import { listPublicAgencies } from '../services/agencyPublicProfileService';
 import { buildDevelopmentRootPath } from '../services/developmentRouteAuthority';
 import { publicDevelopmentEligibilityConditions } from '../services/publicDevelopmentEligibility';
 import { resolvePublicPropertyEligibilityIds } from '../services/publicPropertyEligibilityService';
@@ -534,6 +536,18 @@ router.get('/sitemap-static.xml', async (_req, res, next) => {
         ),
       );
 
+    let agencyEntries: SitemapUrlEntry[] = [];
+    try {
+      const publicAgencies = await listPublicAgencies(db);
+      agencyEntries = publicAgencies.map(agency => ({
+        loc: toAbsoluteUrl(`/agencies/${encodeURIComponent(agency.slug)}`, baseUrl),
+        changefreq: 'weekly',
+        priority: 0.6,
+      }));
+    } catch (error) {
+      console.warn('[Sitemap] Public agency storefront entries omitted:', safeErrorSummary(error));
+    }
+
     const xml = buildUrlSet([
       ...staticEntries,
       ...developerRows.map(row => ({
@@ -542,6 +556,7 @@ router.get('/sitemap-static.xml', async (_req, res, next) => {
         changefreq: 'weekly',
         priority: 0.7,
       })),
+      ...agencyEntries,
     ]);
 
     sendXml(res, xml);

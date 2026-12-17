@@ -326,7 +326,7 @@ describe('canonical migration manifest', () => {
     expect(historicalCompatibilityApproved.map(entry => entry.statementCount)).toEqual([
       4, 15, 3, 3, 3, 4, 3, 3, 3, 3,
     ]);
-    expect(manifest.expectedHead.filename).toBe('0218_sl_place_publication_lifecycle.sql');
+    expect(manifest.expectedHead.filename).toBe('0222_create_agency_specialisations.sql');
   });
 
   it('plans the identity-and-custody migration chain from the integrated 0007 head', () => {
@@ -342,11 +342,11 @@ describe('canonical migration manifest', () => {
         checksum: item.checksum,
       })),
       acceptedOldHead: currentIntegratedHead.filename,
-      expectedNewHead: '0218_sl_place_publication_lifecycle.sql',
+      expectedNewHead: '0222_create_agency_specialisations.sql',
     });
 
     expect(plan.acceptedOldHead).toBe('0007_paid_launch_access_invoice_term.sql');
-    expect(plan.pending).toHaveLength(211);
+    expect(plan.pending).toHaveLength(215);
     expect(plan.pending.map(item => item.filename)).toEqual([
       '0008_developer_organisations.sql',
       '0009_developer_organisation_memberships.sql',
@@ -559,8 +559,12 @@ describe('canonical migration manifest', () => {
       '0216_sl_place_specifications.sql',
       '0217_sl_place_display_name.sql',
       '0218_sl_place_publication_lifecycle.sql',
+      '0219_add_agency_discovery_coverage_state.sql',
+      '0220_create_agency_service_areas.sql',
+      '0221_create_agency_services.sql',
+      '0222_create_agency_specialisations.sql',
     ]);
-    expect(plan.expectedNewHead).toBe('0218_sl_place_publication_lifecycle.sql');
+    expect(plan.expectedNewHead).toBe('0222_create_agency_specialisations.sql');
   });
 
   it('accepts an isolated 0000 -> 0001 -> 0002 progression in ancestry order', () => {

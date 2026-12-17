@@ -96,12 +96,12 @@ describe('0197 runtime grant connect failure', () => {
     ).rejects.toThrow('accepted schema source changed');
   });
 
-  it('still catches live schema drift: the live model digest equals the current 0218 pin', async () => {
+  it('still catches live schema drift: the live model digest equals the current 0222 pin', async () => {
     const actual = await vi.importActual<typeof import('../schemaCongruency')>('../schemaCongruency');
     const schema = await import('../../../../drizzle/schema');
-    const { runtimeGrant0218Plan } = await import('../runtimeGrant0218Plan');
+    const { runtimeGrant0222Plan } = await import('../runtimeGrant0222Plan');
     const live = actual.normalizedDesiredSchema(schema).digest;
-    expect(live).toBe(runtimeGrant0218Plan().expectedModelDigest);
+    expect(live).toBe(runtimeGrant0222Plan().expectedModelDigest);
     expect(live).not.toBe(MODEL_DIGEST_0197);
   });
 });

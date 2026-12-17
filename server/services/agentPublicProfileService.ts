@@ -19,6 +19,7 @@ import {
 import { canonicalPlaceUrlByPlaceId } from './canonicalPlaceUrlService';
 import { slugify } from '../_core/utils/slug';
 import { isPaidMvpLaunchAccessSubscriptionEntitled } from './planAccessService';
+import { isPublicAgencyEligible, loadEntitledAgencyIds } from './agencyPublicEligibilityService';
 import { isCommercialActivationAvailable } from './commercialActivationPolicy';
 import {
   loadEnquiryEligibleAgentIds,
@@ -110,10 +111,7 @@ export type AgentDiscoveryCardDto = {
   isVerified: number;
 };
 
-type DiscoveryRecord = Omit<
-  AgentDiscoveryCardDto,
-  'slug' | 'isVerified' | 'areasServed'
-> & {
+type DiscoveryRecord = Omit<AgentDiscoveryCardDto, 'slug' | 'isVerified' | 'areasServed'> & {
   slug: string | null;
   isVerified: number;
   areasServed: string | null;
@@ -217,8 +215,8 @@ type WebPresenceRecord = {
   isVerified: number;
 };
 
-/** Public agency affiliation identity; no public agency route exists yet. */
-export type AgentWebPresenceAgency = { name: string };
+/** Public, navigable agency identity for an eligible current affiliation. */
+export type AgentWebPresenceAgency = { name: string; slug: string };
 
 export type AgentWebPresenceDto = Omit<WebPresenceRecord, 'slug' | 'isVerified' | 'areasServed'> & {
   slug: string;
@@ -275,7 +273,13 @@ export async function findApprovedAgentWebPresenceBySlug(
   if (!row) return null;
 
   const profile = toAgentWebPresence(row);
-  profile.agency = await resolveCurrentAgencyAffiliation(db, Number(row.id));
+  const affiliation = await resolveCurrentAgencyAffiliation(db, Number(row.id));
+  if (affiliation) {
+    const entitledAgencyIds = await loadEntitledAgencyIds(db, [affiliation.id]);
+    profile.agency = isPublicAgencyEligible(affiliation, entitledAgencyIds.has(affiliation.id))
+      ? { name: affiliation.name, slug: affiliation.slug }
+      : null;
+  }
   const userIdByAgentId = await loadAgentUserIdsById(db, [Number(row.id)]);
   const eligibleIds = await loadEnquiryEligibleAgentIds(db, [
     { agentId: Number(row.id), userId: userIdByAgentId.get(Number(row.id)) ?? null },
@@ -294,40 +298,61 @@ interface AgencyMembershipRow {
   status: 'invited' | 'active' | 'suspended' | 'left';
   effectiveFrom: string | Date | null;
   effectiveTo: string | Date | null;
+  agencyId: number;
   agencyName: string;
+  agencySlug: string | null;
+  agencyIsVerified: number | null;
 }
 
+export type CurrentAgencyAffiliation = {
+  id: number;
+  name: string;
+  slug: string;
+  isVerified: number;
+};
+
 /**
- * Public agency affiliation for a web presence. Fails closed: zero current
- * memberships and multiple simultaneous current memberships both yield no
- * affiliation; agents.agencyId never establishes a public affiliation.
+ * Current canonical agency affiliation for an agent. Fails closed: zero
+ * current memberships and multiple simultaneous current agencies both yield
+ * no affiliation; agents.agencyId never establishes a public affiliation.
+ * Public profile eligibility (verification, minimum profile, paid term) is
+ * decided by the shared public agency eligibility authority at read time.
  */
 export async function resolveCurrentAgencyAffiliation(
   db: any,
   agentId: number,
-): Promise<AgentWebPresenceAgency | null> {
+): Promise<CurrentAgencyAffiliation | null> {
   const memberships: AgencyMembershipRow[] = await db
     .select({
       id: agencyAgentMemberships.id,
       status: agencyAgentMemberships.status,
       effectiveFrom: agencyAgentMemberships.effectiveFrom,
       effectiveTo: agencyAgentMemberships.effectiveTo,
+      agencyId: agencies.id,
       agencyName: agencies.name,
+      agencySlug: agencies.slug,
+      agencyIsVerified: agencies.isVerified,
     })
     .from(agencyAgentMemberships)
     .innerJoin(agencies, eq(agencyAgentMemberships.agencyId, agencies.id))
     .where(eq(agencyAgentMemberships.agentId, agentId));
 
   const evaluatedAt = new Date();
-  const currentNames = memberships
-    .filter(membership => isCurrentActiveAgencyMembership(membership, evaluatedAt))
-    .map(membership => String(membership.agencyName || '').trim())
-    .filter(Boolean);
-
-  const distinctNames = new Set(currentNames);
-  if (distinctNames.size !== 1) return null;
-
-  return { name: distinctNames.values().next().value as string };
+  const currentByAgencyId = new Map<number, CurrentAgencyAffiliation>();
+  for (const membership of memberships) {
+    if (!isCurrentActiveAgencyMembership(membership, evaluatedAt)) continue;
+    const agencyId = Number(membership.agencyId || 0);
+    const name = String(membership.agencyName || '').trim();
+    if (!Number.isSafeInteger(agencyId) || agencyId <= 0 || !name) continue;
+    currentByAgencyId.set(agencyId, {
+      id: agencyId,
+      name,
+      slug: String(membership.agencySlug || '').trim(),
+      isVerified: Number(membership.agencyIsVerified || 0),
+    });
+  }
+  if (currentByAgencyId.size !== 1) return null;
+  return currentByAgencyId.values().next().value as CurrentAgencyAffiliation;
 }
 
 export interface CanonicalAgentArea {
@@ -408,6 +433,7 @@ export type AgentAreaRecommendationDto = {
   lastName: string;
   profileImage: string | null;
   agencyName: string | null;
+  agencySlug: string | null;
   agencyLogoUrl: string | null;
   isVerified: boolean;
 };
@@ -426,6 +452,7 @@ type AgentAreaRecommendationRow = {
 type AgentAreaRecommendationAgency = {
   id: number;
   name: string;
+  slug: string;
   logo: string | null;
   isVerified: number;
 };
@@ -468,40 +495,6 @@ async function loadPersonallyEntitledAgentUserIds(
   return entitled;
 }
 
-async function loadEntitledAgencyIds(db: any, agencyIds: number[]): Promise<Set<number>> {
-  if (
-    agencyIds.length === 0 ||
-    !isCommercialActivationAvailable(process.env, 'agency_launch_access')
-  ) {
-    return new Set();
-  }
-  const rows = await db
-    .select({ subscription: subscriptions, plan: plans })
-    .from(subscriptions)
-    .innerJoin(plans, eq(subscriptions.planId, plans.id))
-    .where(
-      and(
-        eq(subscriptions.ownerType, 'agency'),
-        inArray(subscriptions.ownerId, agencyIds),
-        sql`EXISTS (
-          SELECT 1
-          FROM ${billableAccounts} account
-          WHERE account.id = ${subscriptions.billableAccountId}
-            AND account.account_kind = 'agency'
-            AND account.agency_id = ${subscriptions.ownerId}
-        )`,
-      ),
-    );
-  const now = new Date();
-  return new Set(
-    rows
-      .filter(row =>
-        isPaidMvpLaunchAccessSubscriptionEntitled(row.subscription, row.plan, 'agency', now),
-      )
-      .map(row => Number(row.subscription.ownerId)),
-  );
-}
-
 /**
  * Approved agents whose declared canonical coverage identity exactly matches
  * the requested canonical location and who remain commercially receivable:
@@ -522,10 +515,7 @@ export async function findAgentsServingPlace(
   const placeProjection = await loadCanonicalPlaceSearchProjection(db, {
     placeIds: [placeId],
   });
-  if (
-    !placeProjection.executions.has(placeId) ||
-    !placeProjection.labels.has(placeId)
-  ) {
+  if (!placeProjection.executions.has(placeId) || !placeProjection.labels.has(placeId)) {
     return [];
   }
   const candidates: AgentAreaRecommendationRow[] = await db
@@ -557,9 +547,7 @@ export async function findAgentsServingPlace(
   // recipient boundary remains fail-closed even if the provider changes JSON
   // coercion behavior.
   const exactClaimAgents = candidates.filter(agent =>
-    parseAgentCoverageAreas(agent.areasServed).some(
-      area => area.canonicalPlaceId === placeId,
-    ),
+    parseAgentCoverageAreas(agent.areasServed).some(area => area.canonicalPlaceId === placeId),
   );
 
   const personallyEntitled = await loadPersonallyEntitledAgentUserIds(
@@ -589,6 +577,7 @@ export async function findAgentsServingPlace(
           .select({
             id: agencies.id,
             name: agencies.name,
+            slug: agencies.slug,
             logo: agencies.logo,
             isVerified: agencies.isVerified,
           })
@@ -601,9 +590,14 @@ export async function findAgentsServingPlace(
     .map(agent => {
       const membership = currentMembershipsByAgentId.get(Number(agent.id));
       const agency = membership ? agencyById.get(Number(membership.agencyId)) : null;
-      const hasVerifiedCurrentAgency =
-        Number(agency?.isVerified || 0) === 1 &&
-        entitledAgencyIds.has(Number(membership?.agencyId || 0));
+      const hasVerifiedCurrentAgency = isPublicAgencyEligible(
+        {
+          isVerified: agency?.isVerified,
+          name: agency?.name,
+          slug: agency?.slug,
+        },
+        entitledAgencyIds.has(Number(membership?.agencyId || 0)),
+      );
       const hasPersonalEntitlement = personallyEntitled.has(Number(agent.userId));
       // A current membership makes the Agency the commercial owner; an
       // individual term cannot silently keep the member discoverable after
@@ -618,6 +612,7 @@ export async function findAgentsServingPlace(
         lastName: agent.lastName || '',
         profileImage: agent.profileImage ?? null,
         agencyName: hasVerifiedCurrentAgency ? (agency?.name ?? null) : null,
+        agencySlug: hasVerifiedCurrentAgency ? (agency?.slug ?? null) : null,
         agencyLogoUrl: hasVerifiedCurrentAgency ? (agency?.logo ?? null) : null,
         isVerified: Number(agent.isVerified || 0) === 1,
       } satisfies AgentAreaRecommendationDto;

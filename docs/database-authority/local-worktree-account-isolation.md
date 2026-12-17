@@ -54,6 +54,29 @@ Operation policy permits read-only connections and migration plans for `clean-ma
 
 Reference, foundation, demo, and scenario seed operations use the runtime role. The test-fixture operation remains on the migration role because the Authority test harness creates and drops fixture schemas and needs both its migration and runtime child connections.
 
+## Plan-binding reconciliation for equivalent existing roles
+
+`db:authority:identity:reconcile-plan` is the only local executor for
+reconciling active credential plan-binding metadata after a source-only
+canonical model or authority-source change. It requires the explicit
+`--credential=lifecycle-admin` channel, the current canonical `--plan-digest`,
+and the exact target `--ack`. The previous plan digest is read only from the
+private active credential record and pointer; no CLI option accepts a
+replacement previous digest.
+
+Before writing metadata, the command verifies the exact target/ownership,
+current manifest head and physical schema congruency, active account names and
+component roles, live login and exact grant set, and authentication/account
+restrictions (plugin, lock/expiry, proxy, role and global-grant absence).
+Reconciliation is allowed only when the active role's effective grant plan
+digest is identical to the current canonical plan. It updates only
+`rolePlanDigest` (and the equal `grantPlanDigest`) in the active record and
+pointer using atomic per-file replacement; passwords, account identities and
+database grants are never changed. A record-updated/pointer-pending state is
+recoverable by re-running the command; inconsistent or malformed evidence
+fails closed. Repeated invocation is a verified no-op. Account/privilege
+changes remain outside this operation.
+
 ## Local secret storage and rotation
 
 Credential records are stored under `~/.config/property-listify/local-worktree-identities/<ownership-key>/<target-hash>/`. The identity storage root, ownership directory, and target directory must each be current-user-owned, non-symlink `0700` directories. Credential and active-pointer files must be current-user-owned, non-symlink `0600` files created exclusively. Newly provisioned records also persist both the complete reviewed role-plan digest and the role-specific grant digest; activation and the read-only inventory check those digests against the exact grant evidence. Existing version-one records remain readable for compatibility, but cannot claim a plan digest they never stored. The storage API is intended to receive only a password returned by MySQL's random-password creation result; the executor enforces that handoff. Neither plans nor inventories contain password values or complete credential URLs.
