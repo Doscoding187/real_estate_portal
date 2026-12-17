@@ -339,7 +339,7 @@ function statusRank(status: string): number {
 
 function statusLabel(status: string): string {
   if (status === 'selling') return 'Selling now';
-  if (status === 'launching-soon') return 'Coming soon';
+  if (status === 'launching-soon') return 'Launching soon';
   if (status === 'sold-out') return 'Sold out';
   return status;
 }
