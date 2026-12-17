@@ -35,16 +35,19 @@ export function DeveloperEnquiryDialog({
   onOpenChange,
   cataloguePublisherId,
   publisherName,
+  initialMessage = '',
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   cataloguePublisherId: number;
   publisherName: string;
+  /** Optional topic preset (parent remounts per topic via key). */
+  initialMessage?: string;
 }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState(initialMessage);
   const [consentAccepted, setConsentAccepted] = useState(false);
   const [honeypot, setHoneypot] = useState('');
   const [captureRequestId, setCaptureRequestId] = useState(() => createLeadCaptureRequestId());
@@ -65,7 +68,8 @@ export function DeveloperEnquiryDialog({
   const submit = () => {
     const nextErrors: Record<string, string> = {};
     if (!name.trim()) nextErrors.name = 'Name is required';
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) nextErrors.email = 'Valid email is required';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))
+      nextErrors.email = 'Valid email is required';
     if (phone.trim().length < 7) nextErrors.phone = 'Please enter your phone number.';
     if (!consentAccepted) nextErrors.consent = 'Consent is required before submitting.';
     setErrors(nextErrors);
@@ -112,7 +116,10 @@ export function DeveloperEnquiryDialog({
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="developer-enquiry-email" className="mb-1.5 block text-sm font-semibold">
+              <label
+                htmlFor="developer-enquiry-email"
+                className="mb-1.5 block text-sm font-semibold"
+              >
                 Email
               </label>
               <Input
@@ -126,7 +133,10 @@ export function DeveloperEnquiryDialog({
               {errors.email && <p className="mt-1 text-xs text-red-600">{errors.email}</p>}
             </div>
             <div>
-              <label htmlFor="developer-enquiry-phone" className="mb-1.5 block text-sm font-semibold">
+              <label
+                htmlFor="developer-enquiry-phone"
+                className="mb-1.5 block text-sm font-semibold"
+              >
                 Phone
               </label>
               <Input
@@ -141,7 +151,10 @@ export function DeveloperEnquiryDialog({
             </div>
           </div>
           <div>
-            <label htmlFor="developer-enquiry-message" className="mb-1.5 block text-sm font-semibold">
+            <label
+              htmlFor="developer-enquiry-message"
+              className="mb-1.5 block text-sm font-semibold"
+            >
               Message <span className="font-normal text-slate-500">(optional)</span>
             </label>
             <Textarea

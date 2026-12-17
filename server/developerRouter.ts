@@ -485,10 +485,18 @@ export const developerRouter = router({
       const publisherProfile = await cataloguePublisherService.getPublicPublisherBySlug(input.slug);
       const resolvedBrand = await resolvePublicPublisherProfile(publisherProfile);
       if (resolvedBrand) {
-        return toPublicPublisherProfileResponse(
-          resolvedBrand.publisherProfile,
-          resolvedBrand.developer,
+        const facts = await developerIdentityService.getPublicPublisherProfileFacts(
+          resolvedBrand.publisherProfile.id,
+          resolvedBrand.publisherProfile.operatingProvinces,
+          resolvedBrand.publisherProfile.propertyFocus,
         );
+        return {
+          ...toPublicPublisherProfileResponse(
+            resolvedBrand.publisherProfile,
+            resolvedBrand.developer,
+          ),
+          ...facts,
+        };
       }
       return null;
     }),

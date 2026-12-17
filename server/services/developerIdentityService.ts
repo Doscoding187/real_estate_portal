@@ -17,6 +17,7 @@ import { publicDevelopmentEligibilityConditions } from './publicDevelopmentEligi
 import {
   listDevelopmentIdsForCanonicalPlace,
   listDevelopmentIdsForCanonicalPlaces,
+  listDevelopmentPlaceGeography,
 } from './developmentPlaceAssignmentService';
 import {
   canonicalPlaceSearchMembers,
@@ -784,41 +785,13 @@ async function listDeclaredPublisherIdsForProvince(
   database: Awaited<ReturnType<typeof getDb>>,
   provincePlaceId: string,
 ): Promise<number[]> {
-  if (!database) return [];
-  const provinceRows = await database
-    .select({ placeId: place.placeId })
-    .from(place)
-    .where(
-      and(
-        eq(place.placeType, 'province'),
-        eq(place.lifecycleStatus, 'active'),
-        eq(place.searchEligible, 1),
-      ),
-    );
-  const provinceIds = provinceRows.map(row => row.placeId).filter(id => typeof id === 'string');
-  if (!provinceIds.includes(provincePlaceId)) return [];
-  const nameRows = await database
-    .select({ placeId: placeName.placeId, name: placeName.name })
-    .from(placeName)
-    .where(
-      and(
-        inArray(placeName.placeId, provinceIds),
-        eq(placeName.nameState, 'active'),
-        or(eq(placeName.nameRole, 'preferred_public'), eq(placeName.isSearchable, 1)),
-      ),
-    );
-  const namesByProvince = new Map<string, string[]>();
-  for (const row of nameRows) {
-    const names = namesByProvince.get(row.placeId) ?? [];
-    names.push(row.name);
-    namesByProvince.set(row.placeId, names);
-  }
-  const provinces = provinceIds.map(placeId => ({
-    placeId,
-    names: namesByProvince.get(placeId) ?? [],
-  }));
+  const provinces = await loadCanonicalProvinceNames(database);
+  if (!provinces.some(province => province.placeId === provincePlaceId)) return [];
   const candidates = await database
-    .select({ id: cataloguePublishers.id, operatingProvinces: cataloguePublishers.operatingProvinces })
+    .select({
+      id: cataloguePublishers.id,
+      operatingProvinces: cataloguePublishers.operatingProvinces,
+    })
     .from(cataloguePublishers)
     .leftJoin(
       developerOrganisations,
@@ -840,6 +813,176 @@ async function listDeclaredPublisherIdsForProvince(
     }
   }
   return ids;
+}
+
+/** Active, search-eligible canonical provinces with their active names. */
+async function loadCanonicalProvinceNames(
+  database: NonNullable<Awaited<ReturnType<typeof getDb>>>,
+): Promise<Array<{ placeId: string; names: string[] }>> {
+  const provinceRows = await database
+    .select({ placeId: place.placeId })
+    .from(place)
+    .where(
+      and(
+        eq(place.placeType, 'province'),
+        eq(place.lifecycleStatus, 'active'),
+        eq(place.searchEligible, 1),
+      ),
+    );
+  const provinceIds = provinceRows.map(row => row.placeId).filter(id => typeof id === 'string');
+  if (!provinceIds.length) return [];
+  const nameRows = await database
+    .select({ placeId: placeName.placeId, name: placeName.name })
+    .from(placeName)
+    .where(
+      and(
+        inArray(placeName.placeId, provinceIds),
+        eq(placeName.nameState, 'active'),
+        or(eq(placeName.nameRole, 'preferred_public'), eq(placeName.isSearchable, 1)),
+      ),
+    );
+  const namesByProvince = new Map<string, string[]>();
+  for (const row of nameRows) {
+    const names = namesByProvince.get(row.placeId) ?? [];
+    names.push(row.name);
+    namesByProvince.set(row.placeId, names);
+  }
+  return provinceIds.map(placeId => ({
+    placeId,
+    names: namesByProvince.get(placeId) ?? [],
+  }));
+}
+
+/**
+ * Public profile facts derived only from existing authorities: eligible
+ * published developments (count + demonstrated sectors) and canonical
+ * geography (demonstrated province labels from assigned Places, declared
+ * province labels resolved through Canonical Place Authority).
+ */
+export async function getPublicPublisherProfileFacts(
+  publisherId: number,
+  operatingProvinces: unknown,
+  propertyFocus?: unknown,
+) {
+  const empty = {
+    publishedProjectCount: 0,
+    demonstratedSectors: [] as string[],
+    declaredSectors: [] as string[],
+    demonstratedProvinceLabels: [] as string[],
+    declaredProvinceLabels: [] as string[],
+    demonstratedPlaces: [] as Array<{
+      developmentId: number;
+      canonicalPlaceId: string;
+      label: string;
+      placeType: string;
+      scope: string;
+      province: string;
+      provincePlaceId: string;
+      city: string | null;
+      cityPlaceId: string | null;
+      locality: string | null;
+      localityPlaceId: string | null;
+    }>,
+  };
+  const database = await getDb();
+  if (!database) return empty;
+  const devRows = await database
+    .select({ id: developments.id, developmentType: developments.developmentType })
+    .from(developments)
+    .where(
+      and(
+        eq(developments.cataloguePublisherId, publisherId),
+        publicDevelopmentEligibilityConditions(),
+      ),
+    );
+  const demonstratedSectors = [
+    ...new Set(
+      devRows
+        .map(row => row.developmentType)
+        .filter((value): value is string => typeof value === 'string'),
+    ),
+  ].sort();
+  const declaredValues = Array.isArray(operatingProvinces) ? operatingProvinces : [];
+  const provinces = await loadCanonicalProvinceNames(database);
+  const declaredPlaceIds = resolveDeclaredProvincePlaceIds(declaredValues, provinces);
+  const geography =
+    devRows.length > 0
+      ? await listDevelopmentPlaceGeography(devRows.map(row => Number(row.id)))
+      : new Map<number, { canonicalPlaceId: string | null }>();
+  const demonstratedPlaceIds = [
+    ...new Set(
+      [...geography.values()]
+        .map(entry => entry.canonicalPlaceId)
+        .filter((value): value is string => Boolean(value)),
+    ),
+  ];
+  const allPlaceIds = [...new Set([...demonstratedPlaceIds, ...declaredPlaceIds])];
+  const labelsByPlace = new Map<string, { label: string; province: string }>();
+  let projection: Awaited<ReturnType<typeof loadCanonicalPlaceSearchProjection>> | null = null;
+  if (allPlaceIds.length) {
+    projection = await loadCanonicalPlaceSearchProjection(undefined, {
+      placeIds: allPlaceIds,
+    });
+    for (const placeId of allPlaceIds) {
+      const label = projection.labels.get(placeId);
+      if (label) labelsByPlace.set(placeId, { label: label.label, province: label.province });
+    }
+  }
+  const demonstratedPlaces = devRows
+    .map(row => {
+      const placeId = geography.get(Number(row.id))?.canonicalPlaceId;
+      if (!placeId || !projection) return null;
+      const label = projection.labels.get(placeId);
+      const execution = projection.executions.get(placeId);
+      if (!label || !execution) return null;
+      return {
+        developmentId: Number(row.id),
+        canonicalPlaceId: placeId,
+        label: label.label,
+        placeType: label.placeType,
+        scope: label.scope as string,
+        province: label.province,
+        provincePlaceId: execution.provincePlaceId,
+        city: label.city || null,
+        cityPlaceId: execution.cityPlaceId,
+        locality: label.locality || null,
+        localityPlaceId: execution.localityPlaceId,
+      };
+    })
+    .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
+    .sort((left, right) =>
+      [left.province, left.city ?? '', left.locality ?? '', left.label]
+        .join('\u0000')
+        .localeCompare(
+          [right.province, right.city ?? '', right.locality ?? '', right.label].join('\u0000'),
+        ),
+    );
+  const demonstratedProvinceLabels = [
+    ...new Set(
+      demonstratedPlaceIds
+        .map(placeId => labelsByPlace.get(placeId)?.province)
+        .filter((value): value is string => Boolean(value)),
+    ),
+  ].sort();
+  const declaredProvinceLabels = declaredPlaceIds
+    .map(placeId => labelsByPlace.get(placeId)?.label)
+    .filter((value): value is string => Boolean(value));
+  const focusValues = (Array.isArray(propertyFocus) ? propertyFocus : [])
+    .filter((value): value is string => typeof value === 'string')
+    .map(value => value.trim().toLowerCase().replace('mixed-use', 'mixed_use'));
+  const declaredSectors = (
+    Object.entries(SECTOR_DECLARED_VALUES) as Array<[PublisherSector, readonly string[]]>
+  )
+    .filter(([, values]) => values.some(value => focusValues.includes(value)))
+    .map(([sector]) => sector);
+  return {
+    publishedProjectCount: devRows.length,
+    demonstratedSectors,
+    declaredSectors,
+    demonstratedProvinceLabels,
+    declaredProvinceLabels,
+    demonstratedPlaces,
+  };
 }
 
 export async function listPublicCataloguePublishers(filters: PublisherFilters = {}) {
@@ -1264,6 +1407,7 @@ export const developerIdentityService = {
   updateCataloguePublisher,
   setPublisherVisibility,
   getPublisherDevelopments,
+  getPublicPublisherProfileFacts,
   getPublisherLeadStats,
   assertPublisherForOrganisation,
   assertPublisherReadable,

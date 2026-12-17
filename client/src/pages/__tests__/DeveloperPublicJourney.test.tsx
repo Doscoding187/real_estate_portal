@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const state = vi.hoisted(() => ({
   search: '?canonicalPlaceId=pl-place-01-000000000000000000000001',
   navigate: vi.fn(),
@@ -50,7 +50,12 @@ vi.mock('@/lib/trpc', () => ({
   trpc: {
     properties: {
       searchDevelopments: {
-        useQuery: () => ({ data: { items: [] }, isLoading: false, isError: false, refetch: vi.fn() }),
+        useQuery: () => ({
+          data: { items: [] },
+          isLoading: false,
+          isError: false,
+          refetch: vi.fn(),
+        }),
       },
     },
     developer: {
@@ -136,36 +141,37 @@ describe('Public developer profile', () => {
         {
           ...project,
           transactionType: 'for_rent',
-          priceFrom: 1800000,
+          priceFrom: null,
+          priceTo: null,
           unitTypes: [{ bedrooms: 2, priceFrom: null, priceTo: null }],
         },
       ],
     };
     render(<DeveloperPublisherPage />);
-    expect(screen.getByText('Monthly rent on request')).toBeInTheDocument();
+    expect(screen.getByText(/on enquiry/)).toBeInTheDocument();
     expect(screen.queryByText(/R1.8m/)).not.toBeInTheDocument();
   });
   it('requests the selected canonical Place and opens the development without a fabricated featured badge', () => {
     render(<DeveloperPublisherPage />);
     expect(state.projectLookup).toHaveBeenCalledWith(
-      {
+      expect.objectContaining({
         cataloguePublisherId: 44,
         canonicalPlaceId: 'pl-place-01-000000000000000000000001',
-        limit: 13,
-        offset: 0,
-      },
+        limit: 50,
+      }),
       expect.objectContaining({ enabled: true }),
     );
     expect(
-      screen.getByRole('heading', { name: 'Published projects at the selected Place' }),
+      screen.getByRole('heading', { name: 'Find a place for your next chapter.' }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Local Homes.*View development/ })).toHaveAttribute(
+    expect(screen.getAllByRole('link', { name: /Local Homes/ })[0]).toHaveAttribute(
       'href',
       '/development/local-homes',
     );
-    expect(screen.getByRole('heading', { name: 'Local Homes' })).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { name: 'Local Homes' }).length).toBeGreaterThan(0);
     expect(screen.queryByText(/FEATURED DEVELOPER/)).not.toBeInTheDocument();
-    expect(screen.getByText('Contact verified')).toBeInTheDocument();
+    expect(screen.queryByText('Contact verified')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Verified developer/)).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to developer directory' })).toHaveAttribute(
       'href',
       '/developers?canonicalPlaceId=pl-place-01-000000000000000000000001',
@@ -213,7 +219,7 @@ describe('Public developer profile', () => {
   it('sends a company enquiry through publisher custody with identity intact', () => {
     state.captureLeadMutate.mockClear();
     render(<DeveloperPublisherPage />);
-    fireEvent.click(screen.getByRole('button', { name: 'Send enquiry' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Contact developer' })[0]);
     fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Jane Buyer' } });
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'jane@example.com' } });
     fireEvent.change(screen.getByLabelText('Phone'), { target: { value: '0821234567' } });
@@ -240,16 +246,17 @@ describe('Public developer profile', () => {
       })),
     };
     render(<DeveloperPublisherPage />);
-    expect(screen.getAllByRole('heading', { name: /Homes \d+/ })).toHaveLength(12);
-    fireEvent.click(screen.getByRole('button', { name: 'Next projects' }));
-    expect(state.projectLookup).toHaveBeenLastCalledWith(
+    // Bounded fetch (limit 50): every mocked project renders as a card, the
+    // first also heads the featured showcase. No server pager.
+    expect(state.projectLookup).toHaveBeenCalledWith(
       expect.objectContaining({
         canonicalPlaceId: 'pl-place-01-000000000000000000000001',
-        offset: 12,
-        limit: 13,
+        limit: 50,
       }),
       expect.anything(),
     );
+    expect(screen.getAllByRole('heading', { name: /Homes \d+/ }).length).toBeGreaterThanOrEqual(13);
+    expect(screen.queryByRole('button', { name: 'Next projects' })).not.toBeInTheDocument();
   });
 });
 describe('company enquiry outcome wording', () => {
@@ -312,7 +319,9 @@ describe('Developer directory', () => {
 
   it('writes sector selection to URL state with the Place preserved', () => {
     render(<DeveloperDirectoryPage />);
-    fireEvent.change(screen.getByLabelText('Development sector'), { target: { value: 'commercial' } });
+    fireEvent.change(screen.getByLabelText('Development sector'), {
+      target: { value: 'commercial' },
+    });
     expect(state.navigate).toHaveBeenCalledWith(
       '/developers?canonicalPlaceId=pl-place-01-000000000000000000000001&sector=commercial',
       { replace: true },
@@ -361,5 +370,182 @@ describe('Developer directory', () => {
       '/developers?canonicalPlaceId=pl-place-01-000000000000000000000002',
       { replace: true },
     );
+  });
+});
+
+function openCompanyPreview(company: 'cedar' | 'harbour' | 'highveld') {
+  const search = `?preview=populated&company=${company}`;
+  state.search = search;
+  window.history.replaceState({}, '', `/developer/${company}-preview${search}`);
+}
+
+describe('Developer brand microsite preview', () => {
+  afterEach(() => {
+    window.history.replaceState({}, '', '/');
+  });
+
+  it('renders Cedar brand sections independently, cycles the spotlight and filters the portfolio by sector', () => {
+    openCompanyPreview('cedar');
+    render(<DeveloperPublisherPage />);
+
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Cedar Developments' }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('featured-panel')).toHaveTextContent('Cedar Park Residences');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next featured development' }));
+    expect(screen.getByTestId('featured-panel')).toHaveTextContent('Cedar Lifestyle Precinct');
+    fireEvent.click(screen.getByRole('button', { name: 'Show Cedar Park Residences' }));
+    expect(screen.getByTestId('featured-panel')).toHaveTextContent('Cedar Park Residences');
+
+    const portfolio = document.getElementById('portfolio')!;
+    const sectorGroup = within(portfolio).getByRole('group', {
+      name: 'Filter by development sector',
+    });
+    expect(within(sectorGroup).getByRole('button', { name: 'Residential' })).toBeInTheDocument();
+    expect(within(sectorGroup).getByRole('button', { name: 'Mixed-use' })).toBeInTheDocument();
+    expect(
+      within(sectorGroup).queryByRole('button', { name: 'Commercial' }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(within(sectorGroup).getByRole('button', { name: 'Mixed-use' }));
+    expect(
+      within(portfolio).getByRole('heading', { name: 'Cedar Lifestyle Precinct' }),
+    ).toBeInTheDocument();
+    expect(
+      within(portfolio).getByRole('heading', { name: 'Cedar Junction Quarter' }),
+    ).toBeInTheDocument();
+    expect(
+      within(portfolio).queryByRole('heading', { name: 'Cedar Park Residences' }),
+    ).not.toBeInTheDocument();
+    expect(state.projectLookup.mock.calls.every(([, options]) => options.enabled === false)).toBe(
+      true,
+    );
+  });
+
+  it('drills from province to city to locality and applies the chosen area to the portfolio', () => {
+    openCompanyPreview('cedar');
+    render(<DeveloperPublisherPage />);
+
+    const locations = document.getElementById('locations')!;
+    const portfolio = document.getElementById('portfolio')!;
+
+    fireEvent.click(within(locations).getByRole('button', { name: /Western Cape/ }));
+    expect(within(locations).getByText('3 developments in Western Cape')).toBeInTheDocument();
+
+    fireEvent.click(
+      within(within(locations).getByRole('group', { name: 'Cities in Western Cape' })).getByRole(
+        'button',
+        { name: 'Cape Town' },
+      ),
+    );
+    fireEvent.click(
+      within(within(locations).getByRole('group', { name: 'Localities in Cape Town' })).getByRole(
+        'button',
+        { name: 'Sunningdale' },
+      ),
+    );
+    expect(within(locations).getByText('2 developments in Sunningdale')).toBeInTheDocument();
+
+    fireEvent.click(
+      within(locations).getByRole('button', { name: 'View all developments in Sunningdale' }),
+    );
+    expect(
+      within(portfolio).getByRole('heading', { name: 'Cedar Park Residences' }),
+    ).toBeInTheDocument();
+    expect(
+      within(portfolio).getByRole('heading', { name: 'Cedar Grove Townhouses' }),
+    ).toBeInTheDocument();
+    expect(
+      within(portfolio).queryByRole('heading', { name: 'Cedar Canal Apartments' }),
+    ).not.toBeInTheDocument();
+    expect(within(portfolio).getByRole('button', { name: 'Reset filters' })).toBeInTheDocument();
+
+    fireEvent.click(within(portfolio).getByRole('button', { name: 'Reset filters' }));
+    expect(
+      within(portfolio).getByRole('heading', { name: 'Cedar Canal Apartments' }),
+    ).toBeInTheDocument();
+  });
+
+  it('shows commercial-only Harbour filters, sector language and business enquiry topic in preview', () => {
+    openCompanyPreview('harbour');
+    render(<DeveloperPublisherPage />);
+
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Harbour Workspace' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Find your next space' })).toBeInTheDocument();
+
+    const portfolio = document.getElementById('portfolio')!;
+    expect(
+      within(portfolio).queryByRole('group', { name: 'Filter by development sector' }),
+    ).not.toBeInTheDocument();
+    expect(within(portfolio).queryByText('Bedrooms')).not.toBeInTheDocument();
+    expect(
+      within(portfolio).getByRole('heading', { name: 'Harbour Gate Offices' }),
+    ).toBeInTheDocument();
+    expect(
+      within(portfolio).getByRole('heading', { name: 'Harbour Business Park' }),
+    ).toBeInTheDocument();
+    expect(
+      within(portfolio).getByRole('heading', { name: 'Harbour Midrand Logistics Hub' }),
+    ).toBeInTheDocument();
+    expect(within(portfolio).getByText('Commercial · 120–420 m²')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next featured development' }));
+    expect(screen.getByTestId('featured-panel')).toHaveTextContent('Harbour Business Park');
+
+    expect(
+      screen.getByRole('button', { name: /Business and development opportunities/ }),
+    ).toBeInTheDocument();
+    state.captureLeadMutate.mockClear();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Contact developer' })[0]);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(state.captureLeadMutate).not.toHaveBeenCalled();
+  });
+
+  it('renders the zero-project Highveld profile with declared-province guidance and no invented showcase', () => {
+    openCompanyPreview('highveld');
+    render(<DeveloperPublisherPage />);
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Highveld Estates' })).toBeInTheDocument();
+    expect(screen.queryByTestId('developer-showcase')).not.toBeInTheDocument();
+    expect(document.getElementById('stories')).toBeNull();
+
+    const portfolio = document.getElementById('portfolio')!;
+    expect(
+      within(portfolio).getByRole('heading', { name: 'No published developments yet' }),
+    ).toBeInTheDocument();
+    expect(
+      within(portfolio).getByRole('button', { name: 'Contact developer' }),
+    ).toBeInTheDocument();
+
+    const locations = document.getElementById('locations')!;
+    expect(within(locations).getByRole('button', { name: /Gauteng/ })).toBeInTheDocument();
+    expect(within(locations).getAllByText('Declared operating province').length).toBeGreaterThan(0);
+    expect(
+      within(locations).getByText(
+        'No developments from Highveld Estates are published on Property Listify in this province yet. Speak to the team about upcoming opportunities.',
+      ),
+    ).toBeInTheDocument();
+    expect(within(locations).getByRole('button', { name: 'Talk to the team' })).toBeInTheDocument();
+
+    const contact = document.getElementById('contact')!;
+    expect(within(contact).getByRole('button', { name: /General enquiry/ })).toBeInTheDocument();
+    expect(
+      within(contact).queryByRole('button', { name: /Available properties/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(contact).queryByRole('button', { name: /Business and development opportunities/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('renders preview fixtures with no em dashes in any company preview', () => {
+    for (const company of ['cedar', 'harbour', 'highveld'] as const) {
+      openCompanyPreview(company);
+      const view = render(<DeveloperPublisherPage />);
+      expect(document.body.textContent).not.toContain('\u2014');
+      view.unmount();
+    }
   });
 });
