@@ -1,6 +1,7 @@
 import {
   conversationHref,
   matchesTransactionFilter,
+  matchesTransactionOrUnresolved,
   showingInventoryInput,
   showingProperties,
   type TransactionFilter,
@@ -11,6 +12,7 @@ import { useState } from 'react';
 import {
   calendarTimestamp,
   calendarDayKey,
+  calendarDayHref,
   calendarDateTimeInput,
   calendarDays,
   calendarDateRange,
@@ -213,6 +215,9 @@ export function ShowingsCalendar({
       setCurrentDate(new Date(input.scheduledAt));
       setStatusFilter('');
       setSearchQuery('');
+      setViewMode('day');
+      setSelectedDate(null);
+      setLocation(calendarDayHref(new Date(input.scheduledAt)));
       utils.agent.getMyShowings.invalidate();
       setIsBookingOpen(false);
       setBookingForm({
@@ -269,7 +274,7 @@ export function ShowingsCalendar({
   // Resolve display context through existing owned inventory and lead identities.
   const resolvedShowings: Showing[] = showings
     .filter(showing => Boolean(getShowingScheduledDate(showing)))
-    .filter(showing => matchesTransactionFilter(
+    .filter(showing => matchesTransactionOrUnresolved(
       showing.propertyId == null ? null : publicProperties.get(showing.propertyId)?.listingType,
       transaction,
     ))
@@ -379,6 +384,9 @@ export function ShowingsCalendar({
       )}
       {transaction !== 'all' && (inventory.data?.length ?? 0) >= workspaceInventoryLimit && (
         <p className="text-sm text-slate-600">Older properties can appear under Unknown type.</p>
+      )}
+      {transaction !== 'all' && filteredShowings.some(showing => showing.propertyId != null && !publicProperties.has(showing.propertyId)) && (
+        <p className="text-sm text-slate-600">Some viewings have an unclassified property and remain visible. <button className="underline" onClick={() => setLocation('/agent/productivity?tab=showings')}>Open all viewings</button></p>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">

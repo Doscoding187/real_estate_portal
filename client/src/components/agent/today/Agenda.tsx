@@ -109,6 +109,13 @@ export function Agenda({ now, selected, onSelect, days, events, loading, failed,
         ) : loading ? (
           <p className="py-5 text-sm text-slate-500">Loading schedule…</p>
         ) : viewing.length ? (
+          <>
+          {transaction !== 'all' && viewing.some(event => event.transaction === 'unknown') && (
+            <p className="mb-2 text-xs text-slate-600">
+              {viewing.filter(event => event.transaction === 'unknown').length} unclassified viewing(s) remain visible.{' '}
+              <Link href="/agent/productivity?tab=showings" className="underline">Open all work</Link>
+            </p>
+          )}
           <ol className="my-2 divide-y divide-slate-100">
             {viewing.map(item => (
               <li key={item.id}>
@@ -144,6 +151,7 @@ export function Agenda({ now, selected, onSelect, days, events, loading, failed,
               </li>
             ))}
           </ol>
+          </>
         ) : (
           <p className="py-5 text-sm text-slate-500">
             {transaction === 'all' ? 'No viewings booked for this day.' : 'No viewings match this filter for the day.'}

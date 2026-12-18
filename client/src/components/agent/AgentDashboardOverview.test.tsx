@@ -75,7 +75,7 @@ it('shows live sale and rental inventory while excluding sold and let rows from 
       { id: 101, title: 'Live sale', status: 'available', listingType: 'sale', city: 'Cape Town', pricing: { askingPrice: 2000000 } },
       { id: 102, title: 'Live rental', status: 'published', listingType: 'rent', city: 'Cape Town', pricing: { monthlyRent: 15000 } },
       { id: 103, title: 'Sold home', status: 'sold', listingType: 'sale', city: 'Cape Town' },
-      { id: 104, title: 'Let apartment', status: 'let', listingType: 'rent', city: 'Cape Town' },
+      { id: 104, title: 'Rented apartment', status: 'rented', listingType: 'rent', city: 'Cape Town' },
     ],
   });
 
@@ -86,7 +86,24 @@ it('shows live sale and rental inventory while excluding sold and let rows from 
   expect(screen.getByText('Live rental')).toBeTruthy();
   expect(screen.getByText(/R\s?15\s?000.*month/i)).toBeTruthy();
   expect(screen.queryByText('Sold home')).toBeNull();
-  expect(screen.queryByText('Let apartment')).toBeNull();
+  expect(screen.queryByText('Rented apartment')).toBeNull();
+});
+it('loads active inventory independently of the latest closed history and reports its numeric total', () => {
+  const rental = { id: 9, title: 'Older live rental', status: 'published', listingType: 'rent', city: 'Cape Town', pricing: { monthlyRent: 12000 } };
+  mock.publicRows.mockImplementation((input: { status?: string }) => ({
+    data: input?.status === 'active' ? [rental] : Array.from({ length: 50 }, (_, index) => ({
+      id: index + 100,
+      title: 'Closed ' + index,
+      status: 'closed',
+      listingType: 'sale',
+    })),
+  }));
+
+  dashboard();
+
+  expect(mock.publicRows).toHaveBeenCalledWith({ status: 'active', limit: 50 }, expect.anything());
+  expect(screen.getByText('Older live rental')).toBeTruthy();
+  expect(screen.getByText('1', { selector: 'strong' })).toBeTruthy();
 });
 it('opens the most recently edited private draft without a second list search', () => {
   mock.authored.mockReturnValue({ data: [draft, { ...draft, id: 81, updatedAt: '2026-12-13' }] });

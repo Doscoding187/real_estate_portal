@@ -31,6 +31,12 @@ export function matchesTransactionFilter(type: unknown, filter: TransactionFilte
   return filter === 'all' || transactionType(type) === filter;
 }
 
+// Unknown property classification stays visible in scoped workspaces. It is
+// never inferred from the booking, contact, or private listing identity.
+export function matchesTransactionOrUnresolved(type: unknown, filter: TransactionFilter) {
+  return filter === 'all' || transactionType(type) === 'unknown' || transactionType(type) === filter;
+}
+
 export function authoredTransactionType(action: unknown) {
   return action === 'sell' ? 'sale' : transactionType(action === 'rent' ? action : null);
 }

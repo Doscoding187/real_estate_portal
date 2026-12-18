@@ -38,6 +38,7 @@ import {
   filterPipeline,
   isLiveProperty,
   matchesTransactionFilter,
+  matchesTransactionOrUnresolved,
   showingInventoryInput,
   workspaceInventoryLimit,
   type Priority,
@@ -133,9 +134,13 @@ export function AgentDashboardOverview({
     isLoading: listingsLoading,
     refetch: retryListings,
   } = trpc.agent.getMyListings.useQuery(
-    showingInventoryInput,
+    { status: 'active', limit: workspaceInventoryLimit },
     { enabled: operationalDataEnabled, retry: false },
   );
+  const showingInventory = trpc.agent.getMyListings.useQuery(showingInventoryInput, {
+    enabled: operationalDataEnabled,
+    retry: false,
+  });
 
   // Published inventory is intentionally projected into `properties`, while
   // drafts and submitted listings remain in the canonical Listing lifecycle.
@@ -165,6 +170,9 @@ export function AgentDashboardOverview({
   const scopedPipeline = filterPipeline(pipeline, transaction);
   const mail = inbox(scopedPipeline, now);
   const listingsData = operationalDataEnabled && !listingsFailed ? cachedListingsData : undefined;
+  const showingPropertiesData = operationalDataEnabled && !showingInventory.isError
+    ? showingInventory.data ?? []
+    : [];
   const authoredListings =
     operationalDataEnabled && !authoredFailed ? (cachedAuthoredListingsData ?? []) : [];
   const activeListings = (listingsData ?? []).filter(
@@ -178,15 +186,15 @@ export function AgentDashboardOverview({
   const todaysShowings = agenda(
     todayReady ? (todayQuery.data ?? []) : [],
     pipeline,
-    listingsData ?? [],
+    showingPropertiesData,
     authoredListings,
-  ).filter(row => row.day === calendarDayKey(now) && matchesTransactionFilter(row.transaction, transaction));
+  ).filter(row => row.day === calendarDayKey(now) && matchesTransactionOrUnresolved(row.transaction, transaction));
   const events = agenda(
     !operationalDataEnabled || weekQuery.isError ? [] : (weekQuery.data ?? []),
     pipeline,
-    listingsData ?? [],
+    showingPropertiesData,
     authoredListings,
-  ).filter(row => matchesTransactionFilter(row.transaction, transaction));
+  ).filter(row => matchesTransactionOrUnresolved(row.transaction, transaction));
   const nextViewing = todaysShowings.find(item => item.status === 'scheduled' && item.at >= now);
   const entitlements = onboardingStatus?.entitlements;
   const profileCompletionScore = onboardingStatus?.profileCompletionScore ?? 0;
@@ -340,7 +348,7 @@ export function AgentDashboardOverview({
     },
     {
       label: 'Viewings today',
-      value: todayReady ? todaysShowings.length : null,
+      value: todayReady && !showingInventory.isLoading && !showingInventory.isError ? todaysShowings.length : null,
       hint: nextViewing ? 'Next at ' + clockTime(nextViewing.at) : 'Open calendar',
       icon: CalendarDays,
       href: calendarDayHref(now),
@@ -506,7 +514,7 @@ export function AgentDashboardOverview({
             ))}
           </section>
         )}
-        {operationalDataEnabled && (pipelineFailed || inventoryFailed || todayQuery.isError) && (
+        {operationalDataEnabled && (pipelineFailed || inventoryFailed || todayQuery.isError || showingInventory.isError) && (
           <div
             role="alert"
             className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950"
@@ -532,6 +540,11 @@ export function AgentDashboardOverview({
             {todayQuery.isError && (
               <Button variant="outline" onClick={() => void todayQuery.refetch()}>
                 Retry today's viewings
+              </Button>
+            )}
+            {showingInventory.isError && (
+              <Button variant="outline" onClick={() => void showingInventory.refetch()}>
+                Retry viewing property details
               </Button>
             )}
           </div>

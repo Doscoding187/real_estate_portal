@@ -210,3 +210,32 @@ describe('connected agent tasks', () => {
     );
   });
 });
+
+describe('connected agent viewings', () => {
+  it('shows unclassified scheduled viewings in a scoped list with an all work route', () => {
+    paid('showings');
+    search = 'tab=showings&transaction=rent';
+    getShowingsQueryMock.mockReturnValue({
+      data: [{ id: 41, propertyId: 990, listingId: null, leadId: null, scheduledAt: new Date(Date.now() + 3600000), status: 'scheduled' }],
+      isLoading: false,
+    });
+    pipelineQuery.mockReturnValue({ data: { new: [], contacted: [], viewing: [], offer: [], closed: [] } });
+    inventoryQuery.mockReturnValue({ data: [], isLoading: false });
+
+    render(<AgentProductivity />);
+
+    expect(screen.getByText('Property viewing')).toBeInTheDocument();
+    expect(screen.getByText(/unclassified property and remain visible/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Open all viewings'));
+    expect(setLocationMock).toHaveBeenCalledWith('/agent/productivity?tab=showings');
+  });
+  it('keeps viewings in a pending state while classification lookup is loading', () => {
+    paid('showings');
+    search = 'tab=showings&transaction=rent';
+    getShowingsQueryMock.mockReturnValue({ data: [], isLoading: false });
+    inventoryQuery.mockReturnValue({ isLoading: true });
+    render(<AgentProductivity />);
+    expect(screen.getByText('Loading viewings…')).toBeInTheDocument();
+    expect(screen.queryByText('No upcoming viewings in this period.')).not.toBeInTheDocument();
+  });
+});

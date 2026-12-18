@@ -7,7 +7,7 @@ import { AgentJourneyStatusErrorState } from '@/components/agent/AgentJourneySta
 import { ShowingsCalendar } from '@/components/agent/ShowingsCalendar';
 import { FollowUpQueue } from '@/components/agent/FollowUpQueue';
 import { WorkspaceHeader, WorkspaceRetry } from '@/components/agent/WorkspaceHeader';
-import { agenda, clockTime, filterPipeline, inbox, matchesTransactionFilter, shiftDay, showingInventoryInput, workspaceInventoryLimit } from '@/components/agent/today/workspace';
+import { agenda, clockTime, filterPipeline, inbox, matchesTransactionFilter, matchesTransactionOrUnresolved, shiftDay, showingInventoryInput, workspaceInventoryLimit } from '@/components/agent/today/workspace';
 import { WorkspaceTransaction, workspaceHref, workspaceTransaction } from '@/components/agent/WorkspaceTransaction';
 import { panel, heading } from '@/components/agent/today/styles';
 import { Button } from '@/components/ui/button';
@@ -118,7 +118,7 @@ export default function AgentProductivity() {
     inventory.error || transaction === 'all' ? [] : (inventory.data ?? []),
     listings.error ? [] : (listings.data ?? []),
   ).filter(
-    row => row.status === 'scheduled' && row.at >= now && matchesTransactionFilter(row.transaction, transaction),
+    row => row.status === 'scheduled' && row.at >= now && matchesTransactionOrUnresolved(row.transaction, transaction),
   );
   return (
     <AgentAppShell>
@@ -258,6 +258,9 @@ export default function AgentProductivity() {
                           void listings.refetch();
                         }}
                       />
+                    )}
+                    {transaction !== 'all' && upcoming.some(row => row.transaction === 'unknown') && (
+                      <p className="px-5 pb-3 text-sm text-slate-600">Some viewings have an unclassified property and remain visible. <button className="underline" onClick={() => setLocation('/agent/productivity?tab=showings')}>Open all viewings</button></p>
                     )}
                     {!upcoming.length && (
                       <p className="px-5 pb-6 text-sm text-slate-600">
