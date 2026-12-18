@@ -1,6 +1,6 @@
 # Agent Operating Engine — MVP Journey (living report)
 
-_Last updated 2026-12-15 · PRs #825 and #826 merged · Rental parity local at 060292da · Integrated rental proof pending · Production unavailable_
+_Last updated 2026-12-18 · Workspace Assignment 3 local at 60b2e000 · Review blockers open · Rental acceptance pending · Production unavailable_
 
 This file is the authoritative engineering record for the Agent MVP
 workstream. It is synchronized to the founder's Obsidian vault
@@ -289,3 +289,28 @@ Local 060292da on 7e230665 (includes Discovery #827). The December 12 B04 run re
 - Extended e2e/b04/independent-agent-paid-mvp.spec.ts for mixed-agent draft continuation, rental terms, tenant follow-up, booking and Let. Added a rental-only case alongside sale in server/__tests__/integration.agent-launch-journey.test.ts. Both files parsed only. Still require governed execution, paid rental-only browser proof, independent recipient isolation, search removal and direct landlord proof. Current worktree DB unreachable. No previous grant reused. No production access. Founder preview, ordered candidate checks and CI remain pending.
 
 See the Agent Operating System note for assignments and release ordering.
+
+## 2026-12-18 — Ready Assignment 3 · Connected workspace
+
+[PR #828](https://github.com/Doscoding187/real_estate_portal/pull/828) merged configuration only as `25bb0e68` after all four required checks passed. Branch `feat/agent-workspace-20261215` joins that base with the unmodified rental evidence `98e9d839` at `1ca8cfcb`. Local UI checkpoints are `f95c0ecd` (Today), `f9668685` and `3e4b17b6` (integration), `0919b043` and `60b2e000` (regressions). No product push, PR, deployment or founder preview approval. Main advanced separately to `784e1d25`. A local merge simulation found no text conflicts. Revalidate the eventual integration candidate.
+
+Agents can switch between All work, Sales, Rentals and Unknown type across Today, Listings, Leads, Calendar and Tasks. Workspace links carry the selection. Property IDs, monthly rent and sale prices remain distinct. General contacts remain discoverable. This is a transaction view of existing records. Buyer, seller, tenant and landlord reporting still depends on Assignment 2.
+
+### Verification and decision
+
+- Seven focused Vitest files passed 67 cases with `pnpm exec vitest run --no-file-parallelism` (AgentDashboardOverview, ShowingsCalendar, today/workspace, WorkspaceTransaction, AgentLeads, AgentListings.presentation, AgentProductivity). An initial 17 failures were addressed during implementation. `pnpm run lint:tsnocheck-baseline`, `pnpm run type-check` and `git diff --check` passed. Changed-file ESLint had 133 warnings and zero errors. No full product CI or authenticated proof.
+- Offline Chromium at 390 and 1366 px passed 80 normal filter/screen combinations across sales, rentals and mixed portfolios, including calendar day detail, general contacts, inventory, amounts and visible counts. Today → CRM → follow-ups retained Rentals. [Local interactive preview](file:///mnt/data/Agent-OS-Connected-Workspace-20261218.html) uses synthetic records and cannot save.
+- One independent review found **P1** filtered viewings can appear absent while lookup data is pending, failed or incomplete. **P2** Today examines the latest 50 properties across statuses while Listings fetches active rows first. **P2** a successful cross-transaction booking can be hidden by the retained filter. Additional browser probes reproduced zero viewings during loading and zero active rentals on Today versus one in Listings after 50 newer closures. No P0 or new entitlement bypass identified.
+- Hold integration. Seek one founder-approved bounded Sol correction, then targeted Astra recheck. Reconcile live inventory queries, distinguish incomplete lookup from zero, preserve access to unresolved appointments, and reveal the saved booking or explain the filter. Assert the public `rented` status and numeric total in the dashboard test. No post-review corrections yet. Any further substantive findings go to Edward.
+
+### Native delegation evidence
+
+Astra Medium coordinated with four project roles visible. Shell writes restricted to the task workspace and sandbox temporary paths, network off, approval on request, external tools off. Git pointer, control checkout and user config tested non-writable. For CLI 0.177.4 app-server the interactive flags alone did not enforce the pilot. Explicit per-invocation `sandbox_mode=workspace-write`, `approval_policy=on-request`, disabled image generation and disabled web search were also verified before use. Fresh-context delegation avoided an ephemeral history error. No global edits.
+
+Native thread metadata confirmed pl-integrator on gpt-6.2-sol medium, pl-implementer on gpt-6-luna medium for regression tests, and pl-reviewer on gpt-6.3-astra high. Initial Today routing was requested as Luna Medium but its model field was not retained. Interruptions and usage limits split the work across sessions. Final regression worker reported 663,909 input tokens (622,823 cached) and 4,453 output. Reviewer reported 613,407 input (544,759 cached) and 2,602 output. These are per-thread counters, not whole-assignment cost or evidence of savings.
+
+### Rental acceptance dependency
+
+Consumer inspection only on `feat/agent-rental-parity-20261215` at `98e9d839`. Service 3307 available, exact disposable target hash `5e22114720d339d43a78687cd5b74958f4697da24d476b1f5df94a0231fa1be7` unreachable. Read-only `pnpm db:authority:identity:inventory` confirms schema absent, profile unverified, zero orphan grants, legacy shared and unknown grant flags plus server proxy relationships. Review effective access before creation. No restart indicated. Expected manifest head 0218, ledger and attempts unevaluated. Identity plan digest `e5f544fcfd961714ca7c914a806dd9d0a4e2bc202d1a924817df08186ed14a38` is evidence only.
+
+Edward through Chief of Staff must authorize the named target only after access review. First allow governed worktree creation (local environment link and ownership profile), reviewed pre-migration per-target roles and private credentials, and migration planning. Separately approve the actual plan and heads before migration, post-migration runtime grants, isolated Place/foundation/scenario preparation and acceptance with controlled mail and two agents. No shared grant change, service recovery, data write, credential change, provisioning or protected operation performed. D-007 still blocks production.
