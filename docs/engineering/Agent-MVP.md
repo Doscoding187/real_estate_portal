@@ -1,6 +1,6 @@
 # Agent Operating Engine — MVP Journey (living report)
 
-_Last updated 2026-12-18 · Workspace Assignment 3 local at 60b2e000 · Review blockers open · Rental acceptance pending · Production unavailable_
+_Last updated 2026-12-18 · Assignment 3 corrected locally at 6ca6aacb · Founder preview and rental acceptance pending · Production unavailable_
 
 This file is the authoritative engineering record for the Agent MVP
 workstream. It is synchronized to the founder's Obsidian vault
@@ -314,3 +314,11 @@ Native thread metadata confirmed pl-integrator on gpt-6.2-sol medium, pl-impleme
 Consumer inspection only on `feat/agent-rental-parity-20261215` at `98e9d839`. Service 3307 available, exact disposable target hash `5e22114720d339d43a78687cd5b74958f4697da24d476b1f5df94a0231fa1be7` unreachable. Read-only `pnpm db:authority:identity:inventory` confirms schema absent, profile unverified, zero orphan grants, legacy shared and unknown grant flags plus server proxy relationships. Review effective access before creation. No restart indicated. Expected manifest head 0218, ledger and attempts unevaluated. Identity plan digest `e5f544fcfd961714ca7c914a806dd9d0a4e2bc202d1a924817df08186ed14a38` is evidence only.
 
 Edward through Chief of Staff must authorize the named target only after access review. First allow governed worktree creation (local environment link and ownership profile), reviewed pre-migration per-target roles and private credentials, and migration planning. Separately approve the actual plan and heads before migration, post-migration runtime grants, isolated Place/foundation/scenario preparation and acceptance with controlled mail and two agents. No shared grant change, service recovery, data write, credential change, provisioning or protected operation performed. D-007 still blocks production.
+
+### 18 December 2026 — Assignment 3 correction at `6ca6aacb`
+
+Edward approved one bounded correction and directed a single-engineer workflow for ordinary development. Specialist involvement requires justification and founder approval. Direct runtime `gpt-6-luna` medium, workspace-write, on-request, shell network off, delegation disabled for this invocation. No independent re-review or persistent configuration change. This supersedes the earlier proposed Sol/Astra handoff.
+
+- Today requests the same latest 50 active records as Listings and keeps a separate lookup for appointments. Scoped views retain unclassified appointments with access to all viewings. Today withholds the count during lookup failure or loading and offers retry on failure. Successful bookings open the booked calendar date without the previous transaction filter.
+- Focused Vitest coverage passed across the affected cases. Three suites passed initially. The calendar suite reached 9/10 after mock and assertion adjustments, then the remaining booking-success test passed in isolation. No further suite rerun. The two original offline Chromium probes showed one active rental on both screens behind 50 newer closed rows and a pending viewing count during loading. Whitespace checks passed. Prior broad checks apply to the earlier candidate only.
+- [Updated offline preview](file:///mnt/data/Agent-OS-Assignment-3-Corrected.html) uses synthetic data. Appointment visibility includes unresolved records, not confirmed transaction attribution. No database access, deployment, push or product PR. Next gate is founder preview. Authenticated persistence and rental acceptance remain separate.
