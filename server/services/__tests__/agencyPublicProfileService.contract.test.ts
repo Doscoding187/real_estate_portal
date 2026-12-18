@@ -302,6 +302,52 @@ describe('agencyPublicProfileService public eligibility and projection', () => {
     ]);
   });
 
+  it('projects canonical province, city and locality context onto discovery coverage areas', async () => {
+    const GAUTENG = 'pl-place-01-131e3e75ad70424e0f9c869a';
+    const JOHANNESBURG = 'pl-place-01-21f154cd5d0954c29ec7525f';
+    mockResolveCanonicalAgentAreas.mockImplementation(
+      async (_db: unknown, areas: any[], options?: { includeContext?: boolean }) =>
+        areas.map(area => ({
+          canonicalPlaceId: area.canonicalPlaceId,
+          name: 'Sandton, Johannesburg, Gauteng',
+          type: 'suburb',
+          url: null,
+          ...(options?.includeContext
+            ? {
+                scope: 'locality',
+                provincePlaceId: GAUTENG,
+                provinceName: 'Gauteng',
+                cityPlaceId: JOHANNESBURG,
+                cityName: 'Johannesburg',
+              }
+            : {}),
+        })),
+    );
+    const fake = makeFakeDb([
+      [agencyRow()],
+      [subscriptionRow(1)],
+      [member(101, { areasServed: coverage(PLACE_SANDTON, 'Sandton') })],
+      ...declarationBatches(),
+    ]);
+    mockLoadEnquiryEligibleAgentIds.mockResolvedValue(new Set([101]));
+
+    const cards = await listPublicAgencies(fake.db);
+    expect(mockResolveCanonicalAgentAreas).toHaveBeenCalledWith(fake.db, expect.any(Array), {
+      includeContext: true,
+    });
+    expect(cards[0].coverageAreas).toEqual([
+      {
+        canonicalPlaceId: PLACE_SANDTON,
+        label: 'Sandton, Johannesburg, Gauteng',
+        scope: 'locality',
+        provincePlaceId: GAUTENG,
+        provinceName: 'Gauteng',
+        cityPlaceId: JOHANNESBURG,
+        cityName: 'Johannesburg',
+      },
+    ]);
+  });
+
   it('returns no agencies when commercial activation for agency launch access is disabled', async () => {
     process.env.PROPERTY_LISTIFY_GOVERNED_BROWSER_TEST_PRODUCT_KEYS = 'agent_launch_access';
     const fake = makeFakeDb([[agencyRow()]]);
@@ -689,11 +735,7 @@ describe('agencyPublicProfileService public eligibility and projection', () => {
       logoUrl: '/logo.svg',
       tagline: 'Homes with a sense of place.',
     };
-    const eligible = makeFakeDb([
-      [agencyRow()],
-      [subscriptionRow(1)],
-      [brandingRow],
-    ]);
+    const eligible = makeFakeDb([[agencyRow()], [subscriptionRow(1)], [brandingRow]]);
     await expect(findPublicAgencyBrandingBySlug(eligible.db, 'northline-realty')).resolves.toEqual(
       brandingRow,
     );

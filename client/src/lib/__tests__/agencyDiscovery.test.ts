@@ -4,9 +4,11 @@ import {
   agencyProfileHref,
   buildAgencyDiscoveryQuery,
   collectAgencyAreaFacets,
+  collectAgencyGeographyFacets,
   collectAgencyServiceFacets,
   collectAgencySpecialisationFacets,
   isNewOnPlatform,
+  matchesAgencyDirectoryLocation,
   matchesAgencyPlace,
   matchesAgencyProvince,
   matchesAgencySearch,
@@ -14,10 +16,14 @@ import {
   matchesAgencySpecialisation,
   parseAgencyDiscoveryQuery,
   rotateAgenciesFairly,
+  sortAgencyDirectoryResults,
 } from '../agencyDiscovery';
 
 const PLACE_SANDTON = 'pl-place-01-aaaaaaaaaaaaaaaaaaaaaaaa';
 const PLACE_CAPE_TOWN = 'pl-place-01-bbbbbbbbbbbbbbbbbbbbbbbb';
+const PLACE_JOHANNESBURG = 'pl-place-01-21f154cd5d0954c29ec7525f';
+const PLACE_GAUTENG = 'pl-place-01-131e3e75ad70424e0f9c869a';
+const PLACE_WESTERN_CAPE = 'pl-place-01-203f5f71cb3565521db4718f';
 
 const agency = {
   id: 1,
@@ -49,12 +55,16 @@ describe('agency discovery URL state', () => {
     ).toEqual({
       canonicalPlaceId: PLACE_SANDTON,
       province: null,
+      cityPlaceId: null,
+      suburbPlaceId: null,
       query: 'Northline',
       service: null,
       specialisation: null,
       classification: 'all',
+      sort: 'relevant',
       isFocused: true,
       isFullResults: true,
+      showAllResults: false,
     });
   });
 
@@ -62,12 +72,16 @@ describe('agency discovery URL state', () => {
     expect(parseAgencyDiscoveryQuery('?canonicalPlaceId=sandton')).toEqual({
       canonicalPlaceId: null,
       province: null,
+      cityPlaceId: null,
+      suburbPlaceId: null,
       query: '',
       service: null,
       specialisation: null,
       classification: 'all',
+      sort: 'relevant',
       isFocused: false,
       isFullResults: false,
+      showAllResults: false,
     });
   });
 
@@ -165,6 +179,63 @@ describe('agency discovery URL state', () => {
   it('encodes agency profile slugs safely', () => {
     expect(agencyProfileHref('northline-realty')).toBe('/agencies/northline-realty');
     expect(agencyProfileHref('north / line')).toBe('/agencies/north%20%2F%20line');
+  });
+
+  it('preserves the explicit nationwide results flag in shareable directory state', () => {
+    const query = buildAgencyDiscoveryQuery({
+      canonicalPlaceId: null,
+      province: null,
+      query: '',
+      service: null,
+      specialisation: null,
+      isFocused: true,
+      showAllResults: true,
+    });
+    expect(query).toBe('view=all&mode=results');
+    expect(parseAgencyDiscoveryQuery(`?${query}`)).toMatchObject({
+      isFullResults: true,
+      showAllResults: true,
+      isFocused: true,
+    });
+    expect(parseAgencyDiscoveryQuery(`?mode=results`)).toMatchObject({
+      isFullResults: true,
+      showAllResults: false,
+    });
+  });
+
+  it('round-trips canonical city, suburb, classification and sort directory state', () => {
+    const query = buildAgencyDiscoveryQuery({
+      canonicalPlaceId: null,
+      province: 'Gauteng',
+      cityPlaceId: PLACE_JOHANNESBURG,
+      suburbPlaceId: PLACE_SANDTON,
+      query: '  North ',
+      service: 'property_sales',
+      specialisation: 'residential_property',
+      classification: 'top_rated',
+      sort: 'name',
+      isFocused: true,
+    });
+    expect(parseAgencyDiscoveryQuery(`?${query}`)).toMatchObject({
+      province: 'Gauteng',
+      cityPlaceId: PLACE_JOHANNESBURG,
+      suburbPlaceId: PLACE_SANDTON,
+      query: 'North',
+      service: 'property_sales',
+      specialisation: 'residential_property',
+      classification: 'top_rated',
+      sort: 'name',
+      isFocused: true,
+      isFullResults: true,
+    });
+    expect(
+      parseAgencyDiscoveryQuery('?city=not-a-place&suburb=also-bad&sort=unknown'),
+    ).toMatchObject({
+      cityPlaceId: null,
+      suburbPlaceId: null,
+      sort: 'relevant',
+      isFocused: false,
+    });
   });
 });
 
@@ -344,6 +415,160 @@ describe('agency discovery matching and facets', () => {
         ],
       }),
     ).toBe('Sandton · Cape Town · +1 more');
+  });
+});
+
+describe('agency directory canonical geography and ordering', () => {
+  const canonicalAgency = {
+    id: 10,
+    name: 'Canonical Realty',
+    city: 'Cape Town',
+    province: 'Western Cape',
+    coverageAreas: [
+      {
+        canonicalPlaceId: PLACE_SANDTON,
+        label: 'Sandton, Johannesburg, Gauteng',
+        scope: 'locality' as const,
+        provincePlaceId: PLACE_GAUTENG,
+        provinceName: 'Gauteng',
+        cityPlaceId: PLACE_JOHANNESBURG,
+        cityName: 'Johannesburg',
+      },
+    ],
+  };
+
+  it('refines from province to city/town and suburb using canonical coverage context', () => {
+    expect(matchesAgencyDirectoryLocation(canonicalAgency, { province: 'Gauteng' })).toBe(true);
+    expect(
+      matchesAgencyDirectoryLocation(canonicalAgency, {
+        province: 'Gauteng',
+        cityPlaceId: PLACE_JOHANNESBURG,
+      }),
+    ).toBe(true);
+    expect(
+      matchesAgencyDirectoryLocation(canonicalAgency, {
+        province: 'Gauteng',
+        cityPlaceId: PLACE_JOHANNESBURG,
+        suburbPlaceId: PLACE_SANDTON,
+      }),
+    ).toBe(true);
+    expect(
+      matchesAgencyDirectoryLocation(canonicalAgency, {
+        suburbPlaceId: PLACE_SANDTON,
+      }),
+    ).toBe(true);
+    expect(matchesAgencyDirectoryLocation(canonicalAgency, { province: 'Western Cape' })).toBe(
+      false,
+    );
+    expect(
+      matchesAgencyDirectoryLocation(canonicalAgency, {
+        cityPlaceId: PLACE_CAPE_TOWN,
+      }),
+    ).toBe(false);
+    expect(
+      matchesAgencyDirectoryLocation(canonicalAgency, {
+        suburbPlaceId: PLACE_CAPE_TOWN,
+      }),
+    ).toBe(false);
+    expect(
+      matchesAgencyDirectoryLocation(
+        {
+          id: 11,
+          name: 'Office Only Realty',
+          city: 'Johannesburg',
+          province: 'Gauteng',
+          coverageAreas: [],
+        },
+        { province: 'Gauteng', cityPlaceId: PLACE_JOHANNESBURG },
+      ),
+    ).toBe(false);
+  });
+
+  it('builds all nine province facets plus canonical city and suburb options', () => {
+    const facets = collectAgencyGeographyFacets([
+      canonicalAgency,
+      {
+        id: 11,
+        name: 'City Realty',
+        coverageAreas: [
+          {
+            canonicalPlaceId: PLACE_CAPE_TOWN,
+            label: 'Cape Town, Western Cape',
+            scope: 'metro_city',
+            provincePlaceId: PLACE_WESTERN_CAPE,
+            provinceName: 'Western Cape',
+            cityPlaceId: PLACE_CAPE_TOWN,
+            cityName: 'Cape Town',
+          },
+        ],
+      },
+      {
+        id: 12,
+        name: 'Another Sandton Agency',
+        coverageAreas: [
+          {
+            canonicalPlaceId: PLACE_SANDTON,
+            label: 'Sandton, Johannesburg, Gauteng',
+            scope: 'locality',
+            provincePlaceId: PLACE_GAUTENG,
+            provinceName: 'Gauteng',
+            cityPlaceId: PLACE_JOHANNESBURG,
+            cityName: 'Johannesburg',
+          },
+        ],
+      },
+    ]);
+
+    expect(facets.provinces).toHaveLength(9);
+    expect(facets.provinces.find(province => province.name === 'Gauteng')).toMatchObject({
+      count: 2,
+    });
+    expect(facets.provinces.find(province => province.name === 'Western Cape')).toMatchObject({
+      count: 1,
+    });
+    expect(facets.provinces.find(province => province.name === 'Limpopo')).toMatchObject({
+      count: 0,
+    });
+    expect(facets.cities).toEqual([
+      expect.objectContaining({
+        canonicalPlaceId: PLACE_CAPE_TOWN,
+        name: 'Cape Town',
+        provinceName: 'Western Cape',
+        count: 1,
+      }),
+      expect.objectContaining({
+        canonicalPlaceId: PLACE_JOHANNESBURG,
+        name: 'Johannesburg',
+        provinceName: 'Gauteng',
+        count: 2,
+      }),
+    ]);
+    expect(facets.suburbs).toEqual([
+      expect.objectContaining({
+        canonicalPlaceId: PLACE_SANDTON,
+        name: 'Sandton',
+        cityPlaceId: PLACE_JOHANNESBURG,
+        cityName: 'Johannesburg',
+        count: 2,
+      }),
+    ]);
+  });
+
+  it('sorts explicitly by fair rotation, name or newest without listing-volume ranking', () => {
+    const pool = [
+      { id: 1, name: 'Zebra Realty', joinedAt: '2024-01-01T00:00:00.000Z' },
+      { id: 2, name: 'Alpha Realty', joinedAt: '2026-10-01T00:00:00.000Z' },
+      { id: 3, name: 'Mid Realty', joinedAt: '2025-06-01T00:00:00.000Z' },
+    ];
+    expect(sortAgencyDirectoryResults(pool, 'name').map(item => item.name)).toEqual([
+      'Alpha Realty',
+      'Mid Realty',
+      'Zebra Realty',
+    ]);
+    expect(sortAgencyDirectoryResults(pool, 'newest').map(item => item.id)).toEqual([2, 3, 1]);
+    expect(sortAgencyDirectoryResults(pool, 'relevant', '2026-12-18')).toEqual(
+      rotateAgenciesFairly(pool, '2026-12-18'),
+    );
   });
 });
 

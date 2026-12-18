@@ -1,0 +1,541 @@
+{
+  "capturedAt": "2026-12-18T19:36:02.453Z",
+  "baseUrl": "http://localhost:3011",
+  "scenarios": [
+    {
+      "name": "01-directory-landing-desktop",
+      "file": "docs/engineering/assets/agency-directory/01-directory-landing-desktop.png",
+      "url": "http://localhost:3011/agencies?preview=populated&mode=results",
+      "finalUrl": "http://localhost:3011/agencies?preview=populated&mode=results",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "fullPage": true,
+      "heading": "Find an agency by area, specialisation or service.",
+      "resultCount": null,
+      "appliedFilters": null,
+      "horizontalOverflowPx": 0,
+      "consoleErrors": []
+    },
+    {
+      "name": "01b-collection-classification-top-rated-desktop",
+      "file": "docs/engineering/assets/agency-directory/01b-collection-classification-top-rated-desktop.png",
+      "url": "http://localhost:3011/agencies?preview=populated&mode=results",
+      "finalUrl": "http://localhost:3011/agencies?preview=populated&mode=results",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "fullPage": false,
+      "heading": "Find an agency by area, specialisation or service.",
+      "resultCount": null,
+      "appliedFilters": null,
+      "horizontalOverflowPx": 0,
+      "consoleErrors": []
+    },
+    {
+      "name": "02-province-western-cape-desktop",
+      "file": "docs/engineering/assets/agency-directory/02-province-western-cape-desktop.png",
+      "url": "http://localhost:3011/agencies?preview=populated&mode=results",
+      "finalUrl": "http://localhost:3011/agencies?preview=populated&mode=results",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "fullPage": true,
+      "heading": "Find an agency by area, specialisation or service.",
+      "resultCount": null,
+      "appliedFilters": null,
+      "horizontalOverflowPx": 0,
+      "consoleErrors": []
+    },
+    {
+      "name": "03-specialisation-discovery-desktop",
+      "file": "docs/engineering/assets/agency-directory/03-specialisation-discovery-desktop.png",
+      "url": "http://localhost:3011/agencies?preview=populated&mode=results",
+      "finalUrl": "http://localhost:3011/agencies?preview=populated&mode=results",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "fullPage": false,
+      "heading": "Find an agency by area, specialisation or service.",
+      "resultCount": null,
+      "appliedFilters": null,
+      "horizontalOverflowPx": 0,
+      "consoleErrors": []
+    },
+    {
+      "name": "03b-specialisation-results-desktop",
+      "file": "docs/engineering/assets/agency-directory/03b-specialisation-results-desktop.png",
+      "url": "http://localhost:3011/agencies?preview=populated&mode=results",
+      "finalUrl": "http://localhost:3011/agencies?specialisation=new_developments&mode=results&preview=populated",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "fullPage": true,
+      "heading": "Agencies specialising in New developments",
+      "resultCount": "2 agencies",
+      "appliedFilters": "APPLIED FILTERS\nSpecialisation: New developments\nClear all",
+      "horizontalOverflowPx": 0,
+      "consoleErrors": []
+    },
+    {
+      "name": "04-service-discovery-desktop",
+      "file": "docs/engineering/assets/agency-directory/04-service-discovery-desktop.png",
+      "url": "http://localhost:3011/agencies?preview=populated&mode=results",
+      "finalUrl": "http://localhost:3011/agencies?preview=populated&mode=results",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "fullPage": false,
+      "heading": "Find an agency by area, specialisation or service.",
+      "resultCount": null,
+      "appliedFilters": null,
+      "horizontalOverflowPx": 0,
+      "consoleErrors": []
+    },
+    {
+      "name": "04b-service-results-desktop",
+      "file": "docs/engineering/assets/agency-directory/04b-service-results-desktop.png",
+      "url": "http://localhost:3011/agencies?preview=populated&mode=results",
+      "finalUrl": "http://localhost:3011/agencies?service=property_valuations&mode=results&preview=populated",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "fullPage": true,
+      "heading": "Agencies offering Property valuations",
+      "resultCount": "5 agencies",
+      "appliedFilters": "APPLIED FILTERS\nService: Property valuations\nClear all",
+      "horizontalOverflowPx": 0,
+      "consoleErrors": []
+    },
+    {
+      "name": "05-geographic-results-desktop",
+      "file": "docs/engineering/assets/agency-directory/05-geographic-results-desktop.png",
+      "url": "http://localhost:3011/agencies?preview=populated&mode=results",
+      "finalUrl": "http://localhost:3011/agencies?province=Western+Cape&city=pl-place-01-13ed41eeb1c2f1c0f9dd45b3&mode=results&preview=populated",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "fullPage": true,
+      "heading": "Agencies serving Cape Town",
+      "resultCount": "2 agencies",
+      "appliedFilters": "APPLIED FILTERS\nProvince: Western Cape\nCity or town: Cape Town\nClear all",
+      "horizontalOverflowPx": 0,
+      "consoleErrors": []
+    },
+    {
+      "name": "07-nationwide-results-desktop",
+      "file": "docs/engineering/assets/agency-directory/07-nationwide-results-desktop.png",
+      "url": "http://localhost:3011/agencies?preview=populated&mode=results",
+      "finalUrl": "http://localhost:3011/agencies?view=all&mode=results&preview=populated",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "fullPage": true,
+      "heading": "Agencies across South Africa",
+      "resultCount": "8 agencies",
+      "appliedFilters": null,
+      "horizontalOverflowPx": 0,
+      "consoleErrors": []
+    },
+    {
+      "name": "08-back-discovery-preserved-criteria-desktop",
+      "file": "docs/engineering/assets/agency-directory/08-back-discovery-preserved-criteria-desktop.png",
+      "url": "http://localhost:3011/agencies?preview=populated&mode=results",
+      "finalUrl": "http://localhost:3011/agencies?province=Western+Cape&city=pl-place-01-13ed41eeb1c2f1c0f9dd45b3&preview=populated",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "fullPage": false,
+      "heading": "Find the right estate agency for your next move.",
+      "resultCount": null,
+      "appliedFilters": "APPLIED FILTERS\nProvince: Western Cape\nCity or town: Cape Town\nClear all",
+      "horizontalOverflowPx": 0,
+      "consoleErrors": []
+    },
+    {
+      "name": "10-direct-result-link-desktop",
+      "file": "docs/engineering/assets/agency-directory/10-direct-result-link-desktop.png",
+      "url": "http://localhost:3011/agencies?preview=populated&mode=results&province=Western%20Cape&service=rentals_and_letting",
+      "finalUrl": "http://localhost:3011/agencies?preview=populated&mode=results&province=Western%20Cape&service=rentals_and_letting",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "fullPage": true,
+      "heading": "Agencies in Western Cape",
+      "resultCount": "1 agency",
+      "appliedFilters": "APPLIED FILTERS\nProvince: Western Cape\nService: Rentals and letting\nClear all",
+      "horizontalOverflowPx": 0,
+      "consoleErrors": []
+    },
+    {
+      "name": "11-agency-discovery-retained-desktop",
+      "file": "docs/engineering/assets/agency-directory/11-agency-discovery-retained-desktop.png",
+      "url": "http://localhost:3011/agencies?preview=populated",
+      "finalUrl": "http://localhost:3011/agencies?preview=populated",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "fullPage": true,
+      "heading": "Find the right estate agency for your next move.",
+      "resultCount": null,
+      "appliedFilters": null,
+      "horizontalOverflowPx": 0,
+      "consoleErrors": []
+    },
+    {
+      "name": "12-agency-microsite-retained-desktop",
+      "file": "docs/engineering/assets/agency-directory/12-agency-microsite-retained-desktop.png",
+      "url": "http://localhost:3011/agencies?preview=populated&mode=results&specialisation=residential_property",
+      "finalUrl": "http://localhost:3011/agencies/preview-northpoint-realty?preview=populated",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "fullPage": false,
+      "heading": "Northpoint Realty",
+      "resultCount": null,
+      "appliedFilters": null,
+      "horizontalOverflowPx": 0,
+      "consoleErrors": []
+    },
+    {
+      "name": "13-contextual-matching-tabs-desktop",
+      "file": "docs/engineering/assets/agency-directory/13-contextual-matching-tabs-desktop.png",
+      "url": "http://localhost:3011/agencies?preview=populated&specialisation=residential_property",
+      "finalUrl": "http://localhost:3011/agencies?preview=populated&specialisation=residential_property",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "fullPage": false,
+      "heading": "Agencies specialising in Residential property",
+      "resultCount": null,
+      "appliedFilters": "APPLIED FILTERS\nSpecialisation: Residential property\nClear all",
+      "horizontalOverflowPx": 0,
+      "consoleErrors": []
+    },
+    {
+      "name": "14-contextual-top-rated-desktop",
+      "file": "docs/engineering/assets/agency-directory/14-contextual-top-rated-desktop.png",
+      "url": "http://localhost:3011/agencies?preview=populated&specialisation=residential_property",
+      "finalUrl": "http://localhost:3011/agencies?specialisation=residential_property&classification=top_rated&preview=populated",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "fullPage": false,
+      "heading": "Agencies specialising in Residential property",
+      "resultCount": null,
+      "appliedFilters": "APPLIED FILTERS\nSpecialisation: Residential property\nTop rated\nClear all",
+      "horizontalOverflowPx": 0,
+      "consoleErrors": []
+    },
+    {
+      "name": "01-directory-landing-mobile",
+      "file": "docs/engineering/assets/agency-directory/01-directory-landing-mobile.png",
+      "url": "http://localhost:3011/agencies?preview=populated&mode=results",
+      "finalUrl": "http://localhost:3011/agencies?preview=populated&mode=results",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": true,
+      "heading": "Find an agency by area, specialisation or service.",
+      "resultCount": null,
+      "appliedFilters": null,
+      "horizontalOverflowPx": 0,
+      "consoleErrors": []
+    },
+    {
+      "name": "01b-collection-classification-top-rated-mobile",
+      "file": "docs/engineering/assets/agency-directory/01b-collection-classification-top-rated-mobile.png",
+      "url": "http://localhost:3011/agencies?preview=populated&mode=results",
+      "finalUrl": "http://localhost:3011/agencies?preview=populated&mode=results",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "heading": "Find an agency by area, specialisation or service.",
+      "resultCount": null,
+      "appliedFilters": null,
+      "horizontalOverflowPx": 0,
+      "consoleErrors": []
+    },
+    {
+      "name": "02-province-western-cape-mobile",
+      "file": "docs/engineering/assets/agency-directory/02-province-western-cape-mobile.png",
+      "url": "http://localhost:3011/agencies?preview=populated&mode=results",
+      "finalUrl": "http://localhost:3011/agencies?preview=populated&mode=results",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": true,
+      "heading": "Find an agency by area, specialisation or service.",
+      "resultCount": null,
+      "appliedFilters": null,
+      "horizontalOverflowPx": 0,
+      "consoleErrors": []
+    },
+    {
+      "name": "03-specialisation-discovery-mobile",
+      "file": "docs/engineering/assets/agency-directory/03-specialisation-discovery-mobile.png",
+      "url": "http://localhost:3011/agencies?preview=populated&mode=results",
+      "finalUrl": "http://localhost:3011/agencies?preview=populated&mode=results",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "heading": "Find an agency by area, specialisation or service.",
+      "resultCount": null,
+      "appliedFilters": null,
+      "horizontalOverflowPx": 0,
+      "consoleErrors": []
+    },
+    {
+      "name": "03b-specialisation-results-mobile",
+      "file": "docs/engineering/assets/agency-directory/03b-specialisation-results-mobile.png",
+      "url": "http://localhost:3011/agencies?preview=populated&mode=results",
+      "finalUrl": "http://localhost:3011/agencies?specialisation=new_developments&mode=results&preview=populated",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": true,
+      "heading": "Agencies specialising in New developments",
+      "resultCount": "2 agencies",
+      "appliedFilters": "APPLIED FILTERS\nSpecialisation: New developments\nClear all",
+      "horizontalOverflowPx": 0,
+      "consoleErrors": []
+    },
+    {
+      "name": "04-service-discovery-mobile",
+      "file": "docs/engineering/assets/agency-directory/04-service-discovery-mobile.png",
+      "url": "http://localhost:3011/agencies?preview=populated&mode=results",
+      "finalUrl": "http://localhost:3011/agencies?preview=populated&mode=results",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "heading": "Find an agency by area, specialisation or service.",
+      "resultCount": null,
+      "appliedFilters": null,
+      "horizontalOverflowPx": 0,
+      "consoleErrors": []
+    },
+    {
+      "name": "04b-service-results-mobile",
+      "file": "docs/engineering/assets/agency-directory/04b-service-results-mobile.png",
+      "url": "http://localhost:3011/agencies?preview=populated&mode=results",
+      "finalUrl": "http://localhost:3011/agencies?service=property_valuations&mode=results&preview=populated",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": true,
+      "heading": "Agencies offering Property valuations",
+      "resultCount": "5 agencies",
+      "appliedFilters": "APPLIED FILTERS\nService: Property valuations\nClear all",
+      "horizontalOverflowPx": 0,
+      "consoleErrors": []
+    },
+    {
+      "name": "05-geographic-results-mobile",
+      "file": "docs/engineering/assets/agency-directory/05-geographic-results-mobile.png",
+      "url": "http://localhost:3011/agencies?preview=populated&mode=results",
+      "finalUrl": "http://localhost:3011/agencies?province=Western+Cape&city=pl-place-01-13ed41eeb1c2f1c0f9dd45b3&mode=results&preview=populated",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": true,
+      "heading": "Agencies serving Cape Town",
+      "resultCount": "2 agencies",
+      "appliedFilters": "APPLIED FILTERS\nProvince: Western Cape\nCity or town: Cape Town\nClear all",
+      "horizontalOverflowPx": 0,
+      "consoleErrors": []
+    },
+    {
+      "name": "07-nationwide-results-mobile",
+      "file": "docs/engineering/assets/agency-directory/07-nationwide-results-mobile.png",
+      "url": "http://localhost:3011/agencies?preview=populated&mode=results",
+      "finalUrl": "http://localhost:3011/agencies?view=all&mode=results&preview=populated",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": true,
+      "heading": "Agencies across South Africa",
+      "resultCount": "8 agencies",
+      "appliedFilters": null,
+      "horizontalOverflowPx": 0,
+      "consoleErrors": []
+    },
+    {
+      "name": "08-back-discovery-preserved-criteria-mobile",
+      "file": "docs/engineering/assets/agency-directory/08-back-discovery-preserved-criteria-mobile.png",
+      "url": "http://localhost:3011/agencies?preview=populated&mode=results",
+      "finalUrl": "http://localhost:3011/agencies?province=Western+Cape&city=pl-place-01-13ed41eeb1c2f1c0f9dd45b3&preview=populated",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "heading": "Find the right estate agency for your next move.",
+      "resultCount": null,
+      "appliedFilters": "APPLIED FILTERS\nProvince: Western Cape\nCity or town: Cape Town\nClear all",
+      "horizontalOverflowPx": 0,
+      "consoleErrors": []
+    },
+    {
+      "name": "10-direct-result-link-mobile",
+      "file": "docs/engineering/assets/agency-directory/10-direct-result-link-mobile.png",
+      "url": "http://localhost:3011/agencies?preview=populated&mode=results&province=Western%20Cape&service=rentals_and_letting",
+      "finalUrl": "http://localhost:3011/agencies?preview=populated&mode=results&province=Western%20Cape&service=rentals_and_letting",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": true,
+      "heading": "Agencies in Western Cape",
+      "resultCount": "1 agency",
+      "appliedFilters": "APPLIED FILTERS\nProvince: Western Cape\nService: Rentals and letting\nClear all",
+      "horizontalOverflowPx": 0,
+      "consoleErrors": []
+    },
+    {
+      "name": "11-agency-discovery-retained-mobile",
+      "file": "docs/engineering/assets/agency-directory/11-agency-discovery-retained-mobile.png",
+      "url": "http://localhost:3011/agencies?preview=populated",
+      "finalUrl": "http://localhost:3011/agencies?preview=populated",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": true,
+      "heading": "Find the right estate agency for your next move.",
+      "resultCount": null,
+      "appliedFilters": null,
+      "horizontalOverflowPx": 0,
+      "consoleErrors": []
+    },
+    {
+      "name": "12-agency-microsite-retained-mobile",
+      "file": "docs/engineering/assets/agency-directory/12-agency-microsite-retained-mobile.png",
+      "url": "http://localhost:3011/agencies?preview=populated&mode=results&specialisation=residential_property",
+      "finalUrl": "http://localhost:3011/agencies/preview-northpoint-realty?preview=populated",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "heading": "Northpoint Realty",
+      "resultCount": null,
+      "appliedFilters": null,
+      "horizontalOverflowPx": 0,
+      "consoleErrors": []
+    },
+    {
+      "name": "13-contextual-matching-tabs-mobile",
+      "file": "docs/engineering/assets/agency-directory/13-contextual-matching-tabs-mobile.png",
+      "url": "http://localhost:3011/agencies?preview=populated&specialisation=residential_property",
+      "finalUrl": "http://localhost:3011/agencies?preview=populated&specialisation=residential_property",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "heading": "Agencies specialising in Residential property",
+      "resultCount": null,
+      "appliedFilters": "APPLIED FILTERS\nSpecialisation: Residential property\nClear all",
+      "horizontalOverflowPx": 0,
+      "consoleErrors": []
+    },
+    {
+      "name": "14-contextual-top-rated-mobile",
+      "file": "docs/engineering/assets/agency-directory/14-contextual-top-rated-mobile.png",
+      "url": "http://localhost:3011/agencies?preview=populated&specialisation=residential_property",
+      "finalUrl": "http://localhost:3011/agencies?specialisation=residential_property&classification=top_rated&preview=populated",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "heading": "Agencies specialising in Residential property",
+      "resultCount": null,
+      "appliedFilters": "APPLIED FILTERS\nSpecialisation: Residential property\nTop rated\nClear all",
+      "horizontalOverflowPx": 0,
+      "consoleErrors": []
+    },
+    {
+      "name": "02b-province-no-coverage-limpopo-desktop",
+      "file": "docs/engineering/assets/agency-directory/02b-province-no-coverage-limpopo-desktop.png",
+      "url": "http://localhost:3011/agencies?preview=populated&mode=results",
+      "finalUrl": "http://localhost:3011/agencies?preview=populated&mode=results",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "fullPage": false,
+      "heading": "Find an agency by area, specialisation or service.",
+      "resultCount": null,
+      "appliedFilters": null,
+      "horizontalOverflowPx": 0,
+      "consoleErrors": []
+    },
+    {
+      "name": "08b-back-reentered-results-desktop",
+      "file": "docs/engineering/assets/agency-directory/08b-back-reentered-results-desktop.png",
+      "url": "http://localhost:3011/agencies?preview=populated&mode=results",
+      "finalUrl": "http://localhost:3011/agencies?province=Western+Cape&city=pl-place-01-13ed41eeb1c2f1c0f9dd45b3&mode=results&preview=populated",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "fullPage": false,
+      "heading": "Agencies serving Cape Town",
+      "resultCount": "2 agencies",
+      "appliedFilters": "APPLIED FILTERS\nProvince: Western Cape\nCity or town: Cape Town\nClear all",
+      "horizontalOverflowPx": 0,
+      "consoleErrors": []
+    },
+    {
+      "name": "09-mobile-results-filter-drawer-open",
+      "file": "docs/engineering/assets/agency-directory/09-mobile-results-filter-drawer-open.png",
+      "url": "http://localhost:3011/agencies?preview=populated&mode=results&view=all",
+      "finalUrl": "http://localhost:3011/agencies?preview=populated&mode=results&view=all",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "fullPage": false,
+      "heading": "Agencies across South Africa",
+      "resultCount": "8 agencies",
+      "appliedFilters": null,
+      "horizontalOverflowPx": 0,
+      "consoleErrors": []
+    }
+  ],
+  "consoleErrors": [],
+  "notes": [
+    "Development-only fictional fixtures are used (preview=populated) and labelled in the UI.",
+    "Screenshots captured against the isolated local Vite preview on port 3011 with the local mock API on port 5070.",
+    "Directory landing is the default for /agencies?mode=results; explicit nationwide results use view=all.",
+    "Contextual classification tabs are restored with no visible horizontal scrollbar: tabs wrap naturally on desktop and remain horizontally swipeable on mobile."
+  ]
+}

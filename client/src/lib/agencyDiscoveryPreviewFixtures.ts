@@ -1,10 +1,11 @@
 import type {
   AgencyDiscoveryCardDto,
+  AgencyDiscoveryCoverageArea,
   AgencyPublicBrandingDto,
   AgencyPublicProfileDto,
-  AgencyTeamMemberDto,
 } from '../../../server/services/agencyPublicProfileService';
 import type { PublicPropertyType } from '@shared/property-taxonomy';
+import { homeProvincePlaceId } from './homeProvinceOptions';
 import {
   agencyPropertySpecialisationOptions,
   agencyServiceOptions,
@@ -29,6 +30,7 @@ export type AgencyPreviewClassification =
 
 export type PreviewAgencyCard = AgencyDiscoveryCardDto & {
   coverImageUrl?: string | null;
+  propertyCount?: number | null;
   previewClassifications?: AgencyPreviewClassification[];
   previewRating?: { score: number; reviews: number } | null;
   previewStat?: { label: string; value: string } | null;
@@ -62,6 +64,129 @@ const PLACE_GQEBERHA = 'pl-place-01-ac826ee0a4e6b23f974d0b7a';
 const PLACE_EAST_LONDON = 'pl-place-01-da9960b68468d9c88a0918eb';
 const PLACE_BLOEMFONTEIN = 'pl-place-01-f027383082fe13c5407c3a3e';
 const PLACE_KIMBERLEY = 'pl-place-01-bd85870dd1c2331ba1900510';
+const PLACE_POTCHEFSTROOM = 'pl-place-01-7baabf7e9376a8c37c2fba54';
+
+/**
+ * Fictional preview cards reuse canonical Place identities and the same
+ * hierarchy shape the server projects from Place Authority. The context is
+ * preview-only so the approved discovery surfaces can be reviewed with
+ * province → city/town → suburb refinement before live agency coverage exists.
+ */
+const PREVIEW_PLACE_SPECS: Record<
+  string,
+  {
+    label: string;
+    scope: 'province' | 'metro_city' | 'locality';
+    provinceName: string;
+    cityName: string | null;
+    cityPlaceId?: string | null;
+  }
+> = {
+  [PLACE_SANDTON]: {
+    label: 'Sandton, Johannesburg, Gauteng',
+    scope: 'locality',
+    provinceName: 'Gauteng',
+    cityName: 'Johannesburg',
+    cityPlaceId: PLACE_JOHANNESBURG,
+  },
+  [PLACE_JOHANNESBURG]: {
+    label: 'Johannesburg, Gauteng',
+    scope: 'metro_city',
+    provinceName: 'Gauteng',
+    cityName: 'Johannesburg',
+  },
+  [PLACE_PRETORIA]: {
+    label: 'Pretoria, Gauteng',
+    scope: 'metro_city',
+    provinceName: 'Gauteng',
+    cityName: 'Pretoria',
+  },
+  [PLACE_CENTURION]: {
+    label: 'Centurion, Gauteng',
+    scope: 'metro_city',
+    provinceName: 'Gauteng',
+    cityName: 'Centurion',
+  },
+  [PLACE_MIDRAND]: {
+    label: 'Midrand, Gauteng',
+    scope: 'metro_city',
+    provinceName: 'Gauteng',
+    cityName: 'Midrand',
+  },
+  [PLACE_CAPE_TOWN]: {
+    label: 'Cape Town, Western Cape',
+    scope: 'metro_city',
+    provinceName: 'Western Cape',
+    cityName: 'Cape Town',
+  },
+  [PLACE_STELLENBOSCH]: {
+    label: 'Stellenbosch, Western Cape',
+    scope: 'metro_city',
+    provinceName: 'Western Cape',
+    cityName: 'Stellenbosch',
+  },
+  [PLACE_DURBAN]: {
+    label: 'Durban, KwaZulu-Natal',
+    scope: 'metro_city',
+    provinceName: 'KwaZulu-Natal',
+    cityName: 'Durban',
+  },
+  [PLACE_BALLITO]: {
+    label: 'Ballito, KwaZulu-Natal',
+    scope: 'metro_city',
+    provinceName: 'KwaZulu-Natal',
+    cityName: 'Ballito',
+  },
+  [PLACE_GQEBERHA]: {
+    label: 'Gqeberha, Eastern Cape',
+    scope: 'metro_city',
+    provinceName: 'Eastern Cape',
+    cityName: 'Gqeberha',
+  },
+  [PLACE_EAST_LONDON]: {
+    label: 'East London, Eastern Cape',
+    scope: 'metro_city',
+    provinceName: 'Eastern Cape',
+    cityName: 'East London',
+  },
+  [PLACE_BLOEMFONTEIN]: {
+    label: 'Bloemfontein, Free State',
+    scope: 'metro_city',
+    provinceName: 'Free State',
+    cityName: 'Bloemfontein',
+  },
+  [PLACE_KIMBERLEY]: {
+    label: 'Kimberley, Northern Cape',
+    scope: 'metro_city',
+    provinceName: 'Northern Cape',
+    cityName: 'Kimberley',
+  },
+  [PLACE_POTCHEFSTROOM]: {
+    label: 'Potchefstroom, North West',
+    scope: 'metro_city',
+    provinceName: 'North West',
+    cityName: 'Potchefstroom',
+  },
+};
+
+function previewCoverage(placeId: string): AgencyDiscoveryCoverageArea {
+  const spec = PREVIEW_PLACE_SPECS[placeId];
+  const provincePlaceId = homeProvincePlaceId(spec.provinceName) ?? null;
+  return {
+    canonicalPlaceId: placeId,
+    label: spec.label,
+    scope: spec.scope,
+    provincePlaceId,
+    provinceName: spec.provinceName,
+    cityPlaceId:
+      spec.cityPlaceId !== undefined
+        ? spec.cityPlaceId
+        : spec.scope === 'metro_city'
+          ? placeId
+          : null,
+    cityName: spec.cityName,
+  };
+}
 
 const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
 
@@ -82,9 +207,9 @@ const previewCards: PreviewAgencyCard[] = [
     agentCount: 6,
     coverageSource: 'agency_declared',
     coverageAreas: [
-      { canonicalPlaceId: PLACE_SANDTON, label: 'Sandton, Johannesburg, Gauteng' },
-      { canonicalPlaceId: PLACE_CENTURION, label: 'Centurion, Pretoria, Gauteng' },
-      { canonicalPlaceId: PLACE_MIDRAND, label: 'Midrand, Johannesburg, Gauteng' },
+      previewCoverage(PLACE_SANDTON),
+      previewCoverage(PLACE_CENTURION),
+      previewCoverage(PLACE_MIDRAND),
     ],
     services: agencyServiceOptions([
       'property_sales',
@@ -97,6 +222,7 @@ const previewCards: PreviewAgencyCard[] = [
       'new_developments',
     ]),
     previewClassifications: ['top_performing', 'top_rated'],
+    propertyCount: 8,
     previewRating: { score: 4.9, reviews: 128 },
     previewStat: { label: 'Homes sold', value: '312' },
   },
@@ -115,10 +241,7 @@ const previewCards: PreviewAgencyCard[] = [
     acceptingEnquiries: true,
     agentCount: 4,
     coverageSource: 'agency_declared',
-    coverageAreas: [
-      { canonicalPlaceId: PLACE_CAPE_TOWN, label: 'Cape Town, Western Cape' },
-      { canonicalPlaceId: PLACE_STELLENBOSCH, label: 'Stellenbosch, Western Cape' },
-    ],
+    coverageAreas: [previewCoverage(PLACE_CAPE_TOWN), previewCoverage(PLACE_STELLENBOSCH)],
     services: agencyServiceOptions([
       'property_sales',
       'rentals_and_letting',
@@ -129,6 +252,7 @@ const previewCards: PreviewAgencyCard[] = [
       'investment_property',
     ]),
     previewClassifications: ['new', 'rising_star', 'top_rated'],
+    propertyCount: 5,
     previewRating: { score: 4.8, reviews: 96 },
     previewStat: { label: 'Rentals placed', value: '184' },
   },
@@ -147,10 +271,7 @@ const previewCards: PreviewAgencyCard[] = [
     acceptingEnquiries: true,
     agentCount: 5,
     coverageSource: 'agency_declared',
-    coverageAreas: [
-      { canonicalPlaceId: PLACE_PRETORIA, label: 'Pretoria, Gauteng' },
-      { canonicalPlaceId: PLACE_CENTURION, label: 'Centurion, Pretoria, Gauteng' },
-    ],
+    coverageAreas: [previewCoverage(PLACE_PRETORIA), previewCoverage(PLACE_CENTURION)],
     services: agencyServiceOptions([
       'property_sales',
       'property_valuations',
@@ -179,10 +300,7 @@ const previewCards: PreviewAgencyCard[] = [
     acceptingEnquiries: true,
     agentCount: 3,
     coverageSource: 'agency_declared',
-    coverageAreas: [
-      { canonicalPlaceId: PLACE_DURBAN, label: 'Durban, KwaZulu-Natal' },
-      { canonicalPlaceId: PLACE_BALLITO, label: 'Ballito, KwaZulu-Natal' },
-    ],
+    coverageAreas: [previewCoverage(PLACE_DURBAN), previewCoverage(PLACE_BALLITO)],
     services: agencyServiceOptions([
       'property_sales',
       'rentals_and_letting',
@@ -212,10 +330,7 @@ const previewCards: PreviewAgencyCard[] = [
     acceptingEnquiries: true,
     agentCount: 4,
     coverageSource: 'agency_declared',
-    coverageAreas: [
-      { canonicalPlaceId: PLACE_SANDTON, label: 'Sandton, Johannesburg, Gauteng' },
-      { canonicalPlaceId: PLACE_MIDRAND, label: 'Midrand, Johannesburg, Gauteng' },
-    ],
+    coverageAreas: [previewCoverage(PLACE_SANDTON), previewCoverage(PLACE_MIDRAND)],
     services: agencyServiceOptions([
       'property_sales',
       'property_valuations',
@@ -245,12 +360,9 @@ const previewCards: PreviewAgencyCard[] = [
     agentCount: 2,
     coverageSource: 'agency_declared',
     coverageAreas: [
-      { canonicalPlaceId: PLACE_KIMBERLEY, label: 'Kimberley, Northern Cape' },
-      { canonicalPlaceId: PLACE_BLOEMFONTEIN, label: 'Bloemfontein, Free State' },
-      {
-        canonicalPlaceId: 'pl-place-01-7baabf7e9376a8c37c2fba54',
-        label: 'Potchefstroom, North West',
-      },
+      previewCoverage(PLACE_KIMBERLEY),
+      previewCoverage(PLACE_BLOEMFONTEIN),
+      previewCoverage(PLACE_POTCHEFSTROOM),
     ],
     services: agencyServiceOptions([
       'property_sales',
@@ -263,6 +375,7 @@ const previewCards: PreviewAgencyCard[] = [
       'investment_property',
     ]),
     previewClassifications: ['independent', 'established'],
+    propertyCount: 2,
     previewRating: { score: 4.9, reviews: 37 },
     previewStat: { label: 'Town & farm sales', value: '148' },
   },
@@ -281,10 +394,7 @@ const previewCards: PreviewAgencyCard[] = [
     acceptingEnquiries: true,
     agentCount: 3,
     coverageSource: 'agency_declared',
-    coverageAreas: [
-      { canonicalPlaceId: PLACE_CAPE_TOWN, label: 'Cape Town, Western Cape' },
-      { canonicalPlaceId: PLACE_STELLENBOSCH, label: 'Stellenbosch, Western Cape' },
-    ],
+    coverageAreas: [previewCoverage(PLACE_CAPE_TOWN), previewCoverage(PLACE_STELLENBOSCH)],
     services: agencyServiceOptions(['property_sales', 'buyer_representation']),
     propertySpecialisations: agencyPropertySpecialisationOptions([
       'new_developments',
@@ -309,10 +419,7 @@ const previewCards: PreviewAgencyCard[] = [
     acceptingEnquiries: true,
     agentCount: 4,
     coverageSource: 'agency_declared',
-    coverageAreas: [
-      { canonicalPlaceId: PLACE_GQEBERHA, label: 'Gqeberha, Eastern Cape' },
-      { canonicalPlaceId: PLACE_EAST_LONDON, label: 'East London, Eastern Cape' },
-    ],
+    coverageAreas: [previewCoverage(PLACE_GQEBERHA), previewCoverage(PLACE_EAST_LONDON)],
     services: agencyServiceOptions([
       'property_sales',
       'rentals_and_letting',
@@ -327,7 +434,6 @@ const previewCards: PreviewAgencyCard[] = [
     previewStat: { label: 'Local families served', value: '240' },
   },
 ];
-
 
 /* ------------------------------------------------------------------ */
 /* Agency microsite development previews (fictional, dev-only)        */
@@ -417,9 +523,7 @@ const northpointProfile: AgencyPublicProfileDto = {
       profileImage: '/properties/preview-professionals/agent-thandi-sample.jpg',
       role: 'principal_agent',
       specialization: 'Residential sales · Sandton & Bryanston',
-      areasServed: [
-        { canonicalPlaceId: PLACE_SANDTON, label: 'Sandton, Johannesburg, Gauteng' },
-      ],
+      areasServed: [{ canonicalPlaceId: PLACE_SANDTON, label: 'Sandton, Johannesburg, Gauteng' }],
       isVerified: 1,
     },
     {
@@ -586,9 +690,7 @@ const karooProfile: AgencyPublicProfileDto = {
       profileImage: '/properties/preview-professionals/agent-thandi-sample.jpg',
       role: 'agent',
       specialization: 'Residential and land sales · Free State',
-      areasServed: [
-        { canonicalPlaceId: PLACE_BLOEMFONTEIN, label: 'Bloemfontein, Free State' },
-      ],
+      areasServed: [{ canonicalPlaceId: PLACE_BLOEMFONTEIN, label: 'Bloemfontein, Free State' }],
       isVerified: 1,
     },
   ],
@@ -616,11 +718,60 @@ const newAgencyProfile: AgencyPublicProfileDto = {
   team: [],
 };
 
+function simplePreviewProfile(card: PreviewAgencyCard): AgencyPublicProfileDto {
+  return {
+    id: card.id,
+    slug: card.slug,
+    name: card.name,
+    description: card.description,
+    logoUrl: card.logoUrl,
+    website: `https://${card.slug}.example.test`,
+    email: `hello@${card.slug}.example.test`,
+    phone: '+27 11 000 0000',
+    city: card.city,
+    province: card.province,
+    isVerified: card.isVerified,
+    joinedAt: card.joinedAt,
+    acceptingEnquiries: true,
+    agentCount: card.agentCount,
+    coverageSource: card.coverageSource,
+    coverageAreas: card.coverageAreas.map(area => ({
+      canonicalPlaceId: area.canonicalPlaceId,
+      name: area.label,
+      type:
+        area.scope === 'locality'
+          ? 'suburb'
+          : area.scope === 'metro_city'
+            ? 'city'
+            : area.scope === 'province'
+              ? 'province'
+              : null,
+      url: null,
+    })),
+    services: card.services,
+    propertySpecialisations: card.propertySpecialisations,
+    team: [],
+  };
+}
+
 const previewProfilesBySlug: Record<string, AgencyPublicProfileDto> = {
   [northpointProfile.slug]: northpointProfile,
   [urbanNestProfile.slug]: urbanNestProfile,
   [karooProfile.slug]: karooProfile,
   [newAgencyProfile.slug]: newAgencyProfile,
+  ...Object.fromEntries(
+    previewCards
+      .filter(
+        card =>
+          ![
+            northpointProfile.slug,
+            urbanNestProfile.slug,
+            karooProfile.slug,
+            newAgencyProfile.slug,
+          ].includes(card.slug),
+      )
+      .map(card => [card.slug, simplePreviewProfile(card)]),
+  ),
 };
 
 const PREVIEW_IMAGES = {
@@ -937,7 +1088,14 @@ const previewStoryImagesBySlug: Record<
 
 const previewJournalBySlug: Record<
   string,
-  Array<{ id: string; category: string; title: string; readTime: string; image: string; alt: string }>
+  Array<{
+    id: string;
+    category: string;
+    title: string;
+    readTime: string;
+    image: string;
+    alt: string;
+  }>
 > = {
   [northpointProfile.slug]: [
     {
@@ -1050,9 +1208,7 @@ export function previewAgencyInventoryPage(slug: string, options: PreviewInvento
   }
   const items = matching.slice(0, Math.max(1, options.limit));
   const nextCursor =
-    matching.length > items.length && items.length > 0
-      ? items[items.length - 1].id
-      : null;
+    matching.length > items.length && items.length > 0 ? items[items.length - 1].id : null;
   return {
     items: items.map(item => ({ ...item, images: item.images.map(image => ({ ...image })) })),
     nextCursor,

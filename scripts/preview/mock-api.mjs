@@ -361,6 +361,120 @@ function getPopularAreasByProvince(input) {
   };
 }
 
+// Canonical Place Authority discovery options for local preview only. These ids mirror
+// the committed national place projection and preview fixtures.
+const MOCK_PLACES = [
+  {"label": "Gauteng", "placeId": "pl-place-01-131e3e75ad70424e0f9c869a", "placeType": "province", "scope": "province", "provinceName": "Gauteng", "provinceId": "pl-place-01-131e3e75ad70424e0f9c869a", "cityId": null, "cityName": null, "adminContext": null},
+  {"label": "Johannesburg", "placeId": "pl-place-01-21f154cd5d0954c29ec7525f", "placeType": "city", "scope": "metro_city", "provinceName": "Gauteng", "provinceId": "pl-place-01-131e3e75ad70424e0f9c869a", "cityId": null, "cityName": null, "adminContext": "Gauteng"},
+  {"label": "Pretoria", "placeId": "pl-place-01-d0401eba0f556a60bb02e528", "placeType": "city", "scope": "metro_city", "provinceName": "Gauteng", "provinceId": "pl-place-01-131e3e75ad70424e0f9c869a", "cityId": null, "cityName": null, "adminContext": "Gauteng"},
+  {"label": "Centurion", "placeId": "pl-place-01-1a30ae4d635ef747d6c987df", "placeType": "town", "scope": "metro_city", "provinceName": "Gauteng", "provinceId": "pl-place-01-131e3e75ad70424e0f9c869a", "cityId": null, "cityName": null, "adminContext": "Gauteng"},
+  {"label": "Sandton", "placeId": "pl-place-01-dee61758ef3bda7cd1a258ad", "placeType": "suburb", "scope": "locality", "provinceName": "Gauteng", "provinceId": "pl-place-01-131e3e75ad70424e0f9c869a", "cityId": "pl-place-01-21f154cd5d0954c29ec7525f", "cityName": "Johannesburg", "adminContext": "Johannesburg, Gauteng"},
+  {"label": "Midrand", "placeId": "pl-place-01-0614f47352b29b431aee83fd", "placeType": "town", "scope": "metro_city", "provinceName": "Gauteng", "provinceId": "pl-place-01-131e3e75ad70424e0f9c869a", "cityId": null, "cityName": null, "adminContext": "Gauteng"},
+  {"label": "Western Cape", "placeId": "pl-place-01-203f5f71cb3565521db4718f", "placeType": "province", "scope": "province", "provinceName": "Western Cape", "provinceId": "pl-place-01-203f5f71cb3565521db4718f", "cityId": null, "cityName": null, "adminContext": null},
+  {"label": "Cape Town", "placeId": "pl-place-01-13ed41eeb1c2f1c0f9dd45b3", "placeType": "city", "scope": "metro_city", "provinceName": "Western Cape", "provinceId": "pl-place-01-203f5f71cb3565521db4718f", "cityId": null, "cityName": null, "adminContext": "Western Cape"},
+  {"label": "Stellenbosch", "placeId": "pl-place-01-60511c8e98656bb21a7b3f50", "placeType": "town", "scope": "metro_city", "provinceName": "Western Cape", "provinceId": "pl-place-01-203f5f71cb3565521db4718f", "cityId": null, "cityName": null, "adminContext": "Western Cape"},
+  {"label": "Paarl", "placeId": "pl-place-01-40ff640a847609c568e5abde", "placeType": "town", "scope": "metro_city", "provinceName": "Western Cape", "provinceId": "pl-place-01-203f5f71cb3565521db4718f", "cityId": null, "cityName": null, "adminContext": "Western Cape"},
+  {"label": "George", "placeId": "pl-place-01-1eb4ae2cecb4fd8ed1730ad8", "placeType": "town", "scope": "metro_city", "provinceName": "Western Cape", "provinceId": "pl-place-01-203f5f71cb3565521db4718f", "cityId": null, "cityName": null, "adminContext": "Western Cape"},
+  {"label": "Somerset West", "placeId": "pl-place-01-9cf07967dbc22c224ecbf1a7", "placeType": "city", "scope": "metro_city", "provinceName": "Western Cape", "provinceId": "pl-place-01-203f5f71cb3565521db4718f", "cityId": null, "cityName": null, "adminContext": "Western Cape"},
+  {"label": "KwaZulu-Natal", "placeId": "pl-place-01-153d9daaed02608619c762aa", "placeType": "province", "scope": "province", "provinceName": "KwaZulu-Natal", "provinceId": "pl-place-01-153d9daaed02608619c762aa", "cityId": null, "cityName": null, "adminContext": null},
+  {"label": "Durban", "placeId": "pl-place-01-64b4aab651d573698cb257be", "placeType": "town", "scope": "metro_city", "provinceName": "KwaZulu-Natal", "provinceId": "pl-place-01-153d9daaed02608619c762aa", "cityId": null, "cityName": null, "adminContext": "KwaZulu-Natal"},
+  {"label": "Pietermaritzburg", "placeId": "pl-place-01-2df398651d1ac5447c246db0", "placeType": "city", "scope": "metro_city", "provinceName": "KwaZulu-Natal", "provinceId": "pl-place-01-153d9daaed02608619c762aa", "cityId": null, "cityName": null, "adminContext": "KwaZulu-Natal"},
+  {"label": "Richards Bay", "placeId": "pl-place-01-decd604ff5f449979d6d6de6", "placeType": "town", "scope": "metro_city", "provinceName": "KwaZulu-Natal", "provinceId": "pl-place-01-153d9daaed02608619c762aa", "cityId": null, "cityName": null, "adminContext": "KwaZulu-Natal"},
+  {"label": "Ballito", "placeId": "pl-place-01-b66346f76c62941e18ca6ae8", "placeType": "town", "scope": "metro_city", "provinceName": "KwaZulu-Natal", "provinceId": "pl-place-01-153d9daaed02608619c762aa", "cityId": null, "cityName": null, "adminContext": "KwaZulu-Natal"},
+  {"label": "Newcastle", "placeId": "pl-place-01-9bdfc6eed6a3c97b689e449b", "placeType": "town", "scope": "metro_city", "provinceName": "KwaZulu-Natal", "provinceId": "pl-place-01-153d9daaed02608619c762aa", "cityId": null, "cityName": null, "adminContext": "KwaZulu-Natal"},
+  {"label": "Eastern Cape", "placeId": "pl-place-01-9892b872a77f27e90c5cf091", "placeType": "province", "scope": "province", "provinceName": "Eastern Cape", "provinceId": "pl-place-01-9892b872a77f27e90c5cf091", "cityId": null, "cityName": null, "adminContext": null},
+  {"label": "Gqeberha", "placeId": "pl-place-01-ac826ee0a4e6b23f974d0b7a", "placeType": "town", "scope": "metro_city", "provinceName": "Eastern Cape", "provinceId": "pl-place-01-9892b872a77f27e90c5cf091", "cityId": null, "cityName": null, "adminContext": "Eastern Cape"},
+  {"label": "East London", "placeId": "pl-place-01-da9960b68468d9c88a0918eb", "placeType": "town", "scope": "metro_city", "provinceName": "Eastern Cape", "provinceId": "pl-place-01-9892b872a77f27e90c5cf091", "cityId": null, "cityName": null, "adminContext": "Eastern Cape"},
+  {"label": "Bhisho", "placeId": "pl-place-01-95a40859c42594218dc90b02", "placeType": "city", "scope": "metro_city", "provinceName": "Eastern Cape", "provinceId": "pl-place-01-9892b872a77f27e90c5cf091", "cityId": null, "cityName": null, "adminContext": "Eastern Cape"},
+  {"label": "Mthatha", "placeId": "pl-place-01-9f06b0a61b44728a4f40603d", "placeType": "city", "scope": "metro_city", "provinceName": "Eastern Cape", "provinceId": "pl-place-01-9892b872a77f27e90c5cf091", "cityId": null, "cityName": null, "adminContext": "Eastern Cape"},
+  {"label": "Free State", "placeId": "pl-place-01-a5e69690b90509167e54a142", "placeType": "province", "scope": "province", "provinceName": "Free State", "provinceId": "pl-place-01-a5e69690b90509167e54a142", "cityId": null, "cityName": null, "adminContext": null},
+  {"label": "Bloemfontein", "placeId": "pl-place-01-f027383082fe13c5407c3a3e", "placeType": "city", "scope": "metro_city", "provinceName": "Free State", "provinceId": "pl-place-01-a5e69690b90509167e54a142", "cityId": null, "cityName": null, "adminContext": "Free State"},
+  {"label": "Bethlehem", "placeId": "pl-place-01-3723481c4f58965028b6cb4f", "placeType": "town", "scope": "metro_city", "provinceName": "Free State", "provinceId": "pl-place-01-a5e69690b90509167e54a142", "cityId": null, "cityName": null, "adminContext": "Free State"},
+  {"label": "Harrismith", "placeId": "pl-place-01-aa30076cd87ac9305ffc606d", "placeType": "town", "scope": "metro_city", "provinceName": "Free State", "provinceId": "pl-place-01-a5e69690b90509167e54a142", "cityId": null, "cityName": null, "adminContext": "Free State"},
+  {"label": "Sasolburg", "placeId": "pl-place-01-ba2381c2dc074299d222ae9f", "placeType": "town", "scope": "metro_city", "provinceName": "Free State", "provinceId": "pl-place-01-a5e69690b90509167e54a142", "cityId": null, "cityName": null, "adminContext": "Free State"},
+  {"label": "Limpopo", "placeId": "pl-place-01-191d11b42d5b13319fa7fca2", "placeType": "province", "scope": "province", "provinceName": "Limpopo", "provinceId": "pl-place-01-191d11b42d5b13319fa7fca2", "cityId": null, "cityName": null, "adminContext": null},
+  {"label": "Polokwane", "placeId": "pl-place-01-2fb67dcdf3f294d903c60f2e", "placeType": "city", "scope": "metro_city", "provinceName": "Limpopo", "provinceId": "pl-place-01-191d11b42d5b13319fa7fca2", "cityId": null, "cityName": null, "adminContext": "Limpopo"},
+  {"label": "Thohoyandou", "placeId": "pl-place-01-7015905f27e3e0cd29bcb270", "placeType": "town", "scope": "metro_city", "provinceName": "Limpopo", "provinceId": "pl-place-01-191d11b42d5b13319fa7fca2", "cityId": null, "cityName": null, "adminContext": "Limpopo"},
+  {"label": "Tzaneen", "placeId": "pl-place-01-2db98a85f33f124216dce4f9", "placeType": "town", "scope": "metro_city", "provinceName": "Limpopo", "provinceId": "pl-place-01-191d11b42d5b13319fa7fca2", "cityId": null, "cityName": null, "adminContext": "Limpopo"},
+  {"label": "Mokopane", "placeId": "pl-place-01-200a92a34ca306b318e61f21", "placeType": "town", "scope": "metro_city", "provinceName": "Limpopo", "provinceId": "pl-place-01-191d11b42d5b13319fa7fca2", "cityId": null, "cityName": null, "adminContext": "Limpopo"},
+  {"label": "Lephalale", "placeId": "pl-place-01-397b77dc6cc020a7a1b61ed2", "placeType": "town", "scope": "metro_city", "provinceName": "Limpopo", "provinceId": "pl-place-01-191d11b42d5b13319fa7fca2", "cityId": null, "cityName": null, "adminContext": "Limpopo"},
+  {"label": "Mpumalanga", "placeId": "pl-place-01-c987af17ca8c4427cb59abf5", "placeType": "province", "scope": "province", "provinceName": "Mpumalanga", "provinceId": "pl-place-01-c987af17ca8c4427cb59abf5", "cityId": null, "cityName": null, "adminContext": null},
+  {"label": "Mbombela", "placeId": "pl-place-01-0fee11726d524e50b89fb39d", "placeType": "city", "scope": "metro_city", "provinceName": "Mpumalanga", "provinceId": "pl-place-01-c987af17ca8c4427cb59abf5", "cityId": null, "cityName": null, "adminContext": "Mpumalanga"},
+  {"label": "Secunda", "placeId": "pl-place-01-a42420ff1930099ea1ac058e", "placeType": "town", "scope": "metro_city", "provinceName": "Mpumalanga", "provinceId": "pl-place-01-c987af17ca8c4427cb59abf5", "cityId": null, "cityName": null, "adminContext": "Mpumalanga"},
+  {"label": "Standerton", "placeId": "pl-place-01-c2652bb500d65c80cbbf6b48", "placeType": "town", "scope": "metro_city", "provinceName": "Mpumalanga", "provinceId": "pl-place-01-c987af17ca8c4427cb59abf5", "cityId": null, "cityName": null, "adminContext": "Mpumalanga"},
+  {"label": "North West", "placeId": "pl-place-01-ee7ac2ac3ad791ae7a83a4e9", "placeType": "province", "scope": "province", "provinceName": "North West", "provinceId": "pl-place-01-ee7ac2ac3ad791ae7a83a4e9", "cityId": null, "cityName": null, "adminContext": null},
+  {"label": "Mafikeng", "placeId": "pl-place-01-30239f30c13e9f470ac582a0", "placeType": "city", "scope": "metro_city", "provinceName": "North West", "provinceId": "pl-place-01-ee7ac2ac3ad791ae7a83a4e9", "cityId": null, "cityName": null, "adminContext": "North West"},
+  {"label": "Rustenburg", "placeId": "pl-place-01-0d515ac3b17971cbe6b3729e", "placeType": "town", "scope": "metro_city", "provinceName": "North West", "provinceId": "pl-place-01-ee7ac2ac3ad791ae7a83a4e9", "cityId": null, "cityName": null, "adminContext": "North West"},
+  {"label": "Potchefstroom", "placeId": "pl-place-01-7baabf7e9376a8c37c2fba54", "placeType": "town", "scope": "metro_city", "provinceName": "North West", "provinceId": "pl-place-01-ee7ac2ac3ad791ae7a83a4e9", "cityId": null, "cityName": null, "adminContext": "North West"},
+  {"label": "Brits", "placeId": "pl-place-01-4bd4dd7e99fcb8985d759bcd", "placeType": "town", "scope": "metro_city", "provinceName": "North West", "provinceId": "pl-place-01-ee7ac2ac3ad791ae7a83a4e9", "cityId": null, "cityName": null, "adminContext": "North West"},
+  {"label": "Klerksdorp", "placeId": "pl-place-01-aef2d7d7979759b0b74a0893", "placeType": "town", "scope": "metro_city", "provinceName": "North West", "provinceId": "pl-place-01-ee7ac2ac3ad791ae7a83a4e9", "cityId": null, "cityName": null, "adminContext": "North West"},
+  {"label": "Northern Cape", "placeId": "pl-place-01-e7be97ff5aaae9fa7ff7d28f", "placeType": "province", "scope": "province", "provinceName": "Northern Cape", "provinceId": "pl-place-01-e7be97ff5aaae9fa7ff7d28f", "cityId": null, "cityName": null, "adminContext": null},
+  {"label": "Kimberley", "placeId": "pl-place-01-bd85870dd1c2331ba1900510", "placeType": "city", "scope": "metro_city", "provinceName": "Northern Cape", "provinceId": "pl-place-01-e7be97ff5aaae9fa7ff7d28f", "cityId": null, "cityName": null, "adminContext": "Northern Cape"},
+  {"label": "Upington", "placeId": "pl-place-01-c33e52ca7cb349c0e3b4dc14", "placeType": "town", "scope": "metro_city", "provinceName": "Northern Cape", "provinceId": "pl-place-01-e7be97ff5aaae9fa7ff7d28f", "cityId": null, "cityName": null, "adminContext": "Northern Cape"},
+  {"label": "De Aar", "placeId": "pl-place-01-0932a145aafdcffd89930064", "placeType": "town", "scope": "metro_city", "provinceName": "Northern Cape", "provinceId": "pl-place-01-e7be97ff5aaae9fa7ff7d28f", "cityId": null, "cityName": null, "adminContext": "Northern Cape"},
+  {"label": "Springbok", "placeId": "pl-place-01-ecb7a4bded49c9a42ad35284", "placeType": "town", "scope": "metro_city", "provinceName": "Northern Cape", "provinceId": "pl-place-01-e7be97ff5aaae9fa7ff7d28f", "cityId": null, "cityName": null, "adminContext": "Northern Cape"},
+  {"label": "Kuruman", "placeId": "pl-place-01-26c45e31af5ee57a6ef2c56a", "placeType": "town", "scope": "metro_city", "provinceName": "Northern Cape", "provinceId": "pl-place-01-e7be97ff5aaae9fa7ff7d28f", "cityId": null, "cityName": null, "adminContext": "Northern Cape"},
+];
+
+function discoverPlaces(input) {
+  const raw = String(input?.query || '').trim();
+  const normalized = raw
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+  if (!normalized) {
+    return { json: { query: '', outcome: 'no_result', results: [] } };
+  }
+  const matches = MOCK_PLACES.filter(place => {
+    const label = place.label.toLowerCase();
+    return label.includes(normalized) || normalized.includes(label);
+  })
+    .sort((a, b) => {
+      const aExact = a.label.toLowerCase() === normalized ? 0 : 1;
+      const bExact = b.label.toLowerCase() === normalized ? 0 : 1;
+      if (aExact !== bExact) return aExact - bExact;
+      return a.label.localeCompare(b.label);
+    })
+    .slice(0, 8);
+  const results = matches.map(place => ({
+    kind: 'canonical_place',
+    placeId: place.placeId,
+    preferredPublicLabel: place.label,
+    matchedName: place.label,
+    matchedNameRole: 'preferred_public',
+    isAliasMatch: false,
+    matchReason:
+      place.label.toLowerCase() === normalized
+        ? 'exact_preferred'
+        : place.label.toLowerCase().startsWith(normalized)
+          ? 'prefix_preferred'
+          : 'substring_name',
+    placeType: place.placeType,
+    classification: place.placeType,
+    verificationStatus: 'verified',
+    searchEligible: true,
+    publicationEligible: false,
+    searchScope: place.scope,
+    searchableNames: [],
+    context: {
+      provincePlaceId: place.provinceId,
+      cityPlaceId: place.cityId,
+      localityPlaceId: place.scope === 'locality' ? place.placeId : null,
+      administrativeContext: place.adminContext,
+    },
+    canonicalPath: null,
+  }));
+  return {
+    json: {
+      query: normalized,
+      outcome: results.length === 0 ? 'no_result' : results.length === 1 ? 'resolved' : 'ambiguous',
+      results,
+    },
+  };
+}
+
 // Procedure name -> handler(input) returning a superjson payload { json, meta? }.
 const PROCEDURES = {
   'homeAreas.getPopularAreasByProvince': getPopularAreasByProvince,
@@ -374,6 +488,8 @@ const PROCEDURES = {
   'landPublic.status': () => ({ json: { enabled: false } }),
   // Agency Showcase reuses the location billboard provider; no active campaign in local preview.
   'locationBillboard.public.getForPlace': () => ({ json: null }),
+  // Canonical location search for the agency hero finder in local preview.
+  'placeAuthority.discover': discoverPlaces,
 };
 
 function notFoundError(path) {

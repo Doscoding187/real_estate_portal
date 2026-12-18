@@ -360,6 +360,20 @@ export interface CanonicalAgentArea {
   name: string;
   type: 'suburb' | 'city' | 'province' | null;
   url: string | null;
+  /** Canonical Place Authority hierarchy context, included only on request. */
+  scope?: 'province' | 'metro_city' | 'locality' | null;
+  provincePlaceId?: string | null;
+  provinceName?: string | null;
+  cityPlaceId?: string | null;
+  cityName?: string | null;
+}
+
+export interface ResolveCanonicalAgentAreasOptions {
+  /**
+   * Include canonical hierarchy context for callers that need province,
+   * city/town and suburb refinement without a parallel geography authority.
+   */
+  includeContext?: boolean;
 }
 
 function labelParts(...parts: Array<string | null | undefined>): string {
@@ -388,6 +402,7 @@ function unresolvedCanonicalAgentArea(area: AgentCoverageArea): CanonicalAgentAr
 export async function resolveCanonicalAgentAreas(
   db: any,
   areasServed?: string | null | readonly AgentCoverageArea[],
+  options: ResolveCanonicalAgentAreasOptions = {},
 ): Promise<CanonicalAgentArea[]> {
   const entries = Array.isArray(areasServed) ? areasServed : parseAgentCoverageAreas(areasServed);
   if (entries.length === 0) return [];
@@ -417,11 +432,23 @@ export async function resolveCanonicalAgentAreas(
         : execution.scope === 'metro_city'
           ? labelParts(label.label, label.province)
           : labelParts(label.label);
-    return {
+    const base: CanonicalAgentArea = {
       canonicalPlaceId: parsed.canonicalPlaceId,
       name,
       type,
       url: canonicalPlaceUrlByPlaceId(parsed.canonicalPlaceId)?.path ?? null,
+    };
+    if (!options.includeContext) return base;
+    return {
+      ...base,
+      scope: execution.scope,
+      provincePlaceId: execution.provincePlaceId ?? null,
+      provinceName: label.province || null,
+      cityPlaceId:
+        execution.scope === 'metro_city'
+          ? parsed.canonicalPlaceId
+          : (execution.cityPlaceId ?? null),
+      cityName: label.city || null,
     };
   });
 }

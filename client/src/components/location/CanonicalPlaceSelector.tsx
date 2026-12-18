@@ -15,6 +15,8 @@ export interface CanonicalPlaceSelection {
   administrativeContext: string | null;
   canonicalPath?: string | null;
   parentPlaceId?: string | null;
+  provincePlaceId?: string | null;
+  cityPlaceId?: string | null;
 }
 
 export interface CanonicalPlaceOption {
@@ -150,7 +152,7 @@ export function CanonicalPlaceSelectorView({
     const displayOption = options[index];
     if (!displayOption || !current) return;
     const { option } = displayOption;
-    const selection = {
+    const selection: CanonicalPlaceSelection = {
       canonicalPlaceId: option.placeId,
       label: option.preferredPublicLabel!,
       placeType: option.placeType,
@@ -159,6 +161,8 @@ export function CanonicalPlaceSelectorView({
       canonicalPath: option.canonicalPath,
       parentPlaceId: option.context.cityPlaceId || option.context.provincePlaceId || null,
     };
+    if (option.context.provincePlaceId) selection.provincePlaceId = option.context.provincePlaceId;
+    if (option.context.cityPlaceId) selection.cityPlaceId = option.context.cityPlaceId;
     onChange(selection);
     onQueryChange(selection.label);
     setOpen(false);
@@ -345,6 +349,7 @@ export function CanonicalPlaceSelector({
   statusClassName,
   optionFilter,
   clearable,
+  onQueryChange,
 }: {
   value: CanonicalPlaceSelection | null;
   onChange: (value: CanonicalPlaceSelection | null) => void;
@@ -360,8 +365,14 @@ export function CanonicalPlaceSelector({
   statusClassName?: string;
   optionFilter?: (option: CanonicalPlaceOption) => boolean;
   clearable?: boolean;
+  /** Notified whenever the visible search text changes (typing, selecting or clearing). */
+  onQueryChange?: (query: string) => void;
 }) {
   const [query, setQuery] = useState(value?.label ?? initialQuery ?? '');
+  const handleQueryChange = (next: string) => {
+    setQuery(next);
+    onQueryChange?.(next);
+  };
   const [debounced, setDebounced] = useState(query);
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(query), 250);
@@ -400,7 +411,7 @@ export function CanonicalPlaceSelector({
       optionFilter={optionFilter}
       clearable={clearable}
       query={query}
-      onQueryChange={setQuery}
+      onQueryChange={handleQueryChange}
       discovery={lookup.data}
       pending={normalizePlaceQuery(query) !== normalizePlaceQuery(debounced) || lookup.isFetching}
       error={lookup.isError && normalizePlaceQuery(query) === normalizePlaceQuery(debounced)}
