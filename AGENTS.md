@@ -49,14 +49,18 @@ founder approval. Automated tests do not substitute for approval of the
 product experience. Pure backend corrections continue under the existing
 technical verification workflow (see "Validation before push" above).
 
-## Engineering delegation
+## Engineering ownership
 
-For approved engineering packages, follow the native delegation workflow in
-`docs/architecture/agent-skill-governance.md`. Use applicable authorities in
-`docs/architecture/` and the mandatory database rule below. For Agent OS use
-the existing Obsidian `02 - Product Engines/Agent Operating System.md` assignments
-and `docs/engineering/Agent-MVP.md` evidence. Supply the approved excerpt when
-the vault is unavailable. Only the coordinator delegates to named project roles.
+Edward selects the model for each engineering assignment. That model owns
+investigation, design, implementation, integration, verification, and focused
+self-review. Automatic delegation, model switching, specialist activation, and
+independent AI review are prohibited for repository engineering work.
+
+Use applicable authorities in `docs/architecture/` and the mandatory database
+rule below. For Agent OS, use the existing Obsidian
+`02 - Product Engines/Agent Operating System.md` assignments and
+`docs/engineering/Agent-MVP.md` evidence. Supply the approved excerpt when the
+vault is unavailable.
 
 ## Agent capability governance
 
