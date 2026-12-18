@@ -21,6 +21,7 @@ import {
 } from '@/lib/leadCapture';
 import { trpc } from '@/lib/trpc';
 import { agentProfilePhoneError } from '@shared/agentProfilePhone';
+import type { AgencyEnquiryIntent } from '@/lib/agencyMicrosite';
 
 type AgencyProfileEnquiryDialogProps = {
   agencyId: number;
@@ -30,6 +31,7 @@ type AgencyProfileEnquiryDialogProps = {
   onSubmitted?: () => void;
   presentation?: 'dialog' | 'inline';
   initialMessage?: string;
+  initialIntent?: AgencyEnquiryIntent;
   sourceSurface?: string;
   leadSource?: string;
 };
@@ -60,8 +62,6 @@ const AGENCY_ENQUIRY_INTENTS = [
   ['letting', 'Letting a property'],
 ] as const;
 
-type AgencyEnquiryIntent = (typeof AGENCY_ENQUIRY_INTENTS)[number][0];
-
 /**
  * Public agency-level enquiry. The server verifies the agency is verified and
  * commercially entitled before routing this lead into the agency's own CRM.
@@ -74,6 +74,7 @@ export function AgencyProfileEnquiryDialog({
   onSubmitted,
   presentation = 'dialog',
   initialMessage,
+  initialIntent = 'general',
   sourceSurface = 'agency_profile_enquiry',
   leadSource = 'agency_profile',
 }: AgencyProfileEnquiryDialogProps) {
@@ -91,7 +92,7 @@ export function AgencyProfileEnquiryDialog({
   useEffect(() => {
     if (!open) return;
     setForm({ ...emptyForm(), message: initialMessage ?? '' });
-    setIntent('general');
+    setIntent(initialIntent);
     setCaptureRequestId(createLeadCaptureRequestId());
     setAcknowledgement(null);
     setSubmissionError(null);

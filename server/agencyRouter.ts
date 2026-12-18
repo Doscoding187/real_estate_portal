@@ -51,6 +51,7 @@ import { resolveMediaDeliveryUrl } from './_core/mediaStorage';
 import { safeErrorSummary } from './_core/safeError';
 import { buildAgencyListWhere } from './services/adminAgencyListQuery';
 import {
+  findPublicAgencyBrandingBySlug,
   findPublicAgencyById,
   findPublicAgencyBySlug,
   findPublicAgencyIdBySlug,
@@ -60,6 +61,7 @@ import {
   pagePublicInventoryForAgency,
 } from './services/agencyPublicProfileService';
 import { PLACE_ID_REGEX } from '../shared/placeAuthority';
+import { PUBLIC_PROPERTY_TYPES } from '../shared/property-taxonomy';
 import {
   AGENCY_PROPERTY_SPECIALISATION_KEYS,
   AGENCY_SERVICE_KEYS,
@@ -4855,6 +4857,7 @@ export const agencyRouter = router({
           limit: z.number().int().min(1).max(24).default(6),
           cursor: z.number().int().positive().optional(),
           listingType: z.enum(['sale', 'rent']).optional(),
+          propertyType: z.enum(PUBLIC_PROPERTY_TYPES).optional(),
           canonicalPlaceId: z.string().regex(PLACE_ID_REGEX).optional(),
           sort: z.enum(['newest', 'oldest']).default('newest'),
         })
@@ -4875,6 +4878,19 @@ export const agencyRouter = router({
       if (!db) return [];
       const agencyId = await findPublicAgencyIdBySlug(db, input.slug);
       return agencyId ? listPublicInventoryLocationsForAgency(db, agencyId) : [];
+    }),
+
+  /**
+   * Public, enabled agency branding for the agency microsite. Returns null when
+   * the agency is not publicly eligible or has no enabled branding record, so
+   * platform defaults are never presented as an agency's own positioning.
+   */
+  getPublicBrandingForAgency: publicProcedure
+    .input(z.object({ slug: z.string().min(1).max(255) }).strict())
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) return null;
+      return findPublicAgencyBrandingBySlug(db, input.slug);
     }),
 
   /**
