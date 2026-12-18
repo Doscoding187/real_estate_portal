@@ -120,6 +120,15 @@ type AgencyMemberRow = {
   isVerified: number | null;
 };
 
+export type AgencyDiscoveryCoverageArea = AgentCoverageArea & {
+  /** Canonical Place Authority hierarchy context for directory refinement. */
+  scope?: 'province' | 'metro_city' | 'locality' | null;
+  provincePlaceId?: string | null;
+  provinceName?: string | null;
+  cityPlaceId?: string | null;
+  cityName?: string | null;
+};
+
 export type AgencyDiscoveryCardDto = {
   id: number;
   slug: string;
@@ -133,7 +142,7 @@ export type AgencyDiscoveryCardDto = {
   acceptingEnquiries: boolean;
   agentCount: number;
   coverageSource: AgencyCoverageSource;
-  coverageAreas: AgentCoverageArea[];
+  coverageAreas: AgencyDiscoveryCoverageArea[];
   services: AgencyServiceOption[];
   propertySpecialisations: AgencyPropertySpecialisationOption[];
 };
@@ -352,6 +361,19 @@ function emptyDeclarations(): AgencyDeclarations {
   return { serviceAreaIds: [], services: [], propertySpecialisations: [] };
 }
 
+function toDiscoveryCoverageArea(area: CanonicalAgentArea): AgencyDiscoveryCoverageArea {
+  const result: AgencyDiscoveryCoverageArea = {
+    canonicalPlaceId: area.canonicalPlaceId,
+    label: area.name,
+  };
+  if (area.scope !== undefined) result.scope = area.scope;
+  if (area.provincePlaceId !== undefined) result.provincePlaceId = area.provincePlaceId;
+  if (area.provinceName !== undefined) result.provinceName = area.provinceName;
+  if (area.cityPlaceId !== undefined) result.cityPlaceId = area.cityPlaceId;
+  if (area.cityName !== undefined) result.cityName = area.cityName;
+  return result;
+}
+
 async function resolveDeclaredAreasById(
   db: any,
   rows: readonly AgencyPublicRow[],
@@ -368,6 +390,7 @@ async function resolveDeclaredAreasById(
   const resolved = await resolveCanonicalAgentAreas(
     db,
     placeIds.map(canonicalPlaceId => ({ canonicalPlaceId, label: canonicalPlaceId })),
+    { includeContext: true },
   );
   return new Map(
     resolved.filter(area => area.type !== null).map(area => [area.canonicalPlaceId, area] as const),
@@ -378,7 +401,7 @@ async function resolveTeamCoverageAreasById(
   db: any,
   rows: readonly AgencyPublicRow[],
   membersByAgency: Map<number, AgencyMemberRow[]>,
-): Promise<Map<number, AgentCoverageArea[]>> {
+): Promise<Map<number, AgencyDiscoveryCoverageArea[]>> {
   const rawByAgency = new Map<number, AgentCoverageArea[]>();
   const rawByPlaceId = new Map<string, AgentCoverageArea>();
   for (const row of rows) {
@@ -391,7 +414,9 @@ async function resolveTeamCoverageAreasById(
     }
   }
   if (rawByPlaceId.size === 0) return new Map();
-  const resolved = await resolveCanonicalAgentAreas(db, [...rawByPlaceId.values()]);
+  const resolved = await resolveCanonicalAgentAreas(db, [...rawByPlaceId.values()], {
+    includeContext: true,
+  });
   const canonicalByPlaceId = new Map(
     resolved.filter(area => area.type !== null).map(area => [area.canonicalPlaceId, area] as const),
   );
@@ -400,9 +425,7 @@ async function resolveTeamCoverageAreasById(
       agencyId,
       raw.flatMap(area => {
         const canonical = canonicalByPlaceId.get(area.canonicalPlaceId);
-        return canonical
-          ? [{ canonicalPlaceId: canonical.canonicalPlaceId, label: canonical.name }]
-          : [];
+        return canonical ? [toDiscoveryCoverageArea(canonical)] : [];
       }),
     ]),
   );
@@ -413,16 +436,16 @@ function toDiscoveryCard(
   members: readonly AgencyMemberRow[],
   declarations: AgencyDeclarations,
   declaredAreasById: ReadonlyMap<string, CanonicalAgentArea>,
-  teamCoverageAreas: readonly AgentCoverageArea[],
+  teamCoverageAreas: readonly AgencyDiscoveryCoverageArea[],
 ): AgencyDiscoveryCardDto {
   const coverageSource: AgencyCoverageSource =
     row.discoveryCoverageState === 'configured' ? 'agency_declared' : 'team_derived';
-  const coverageAreas: AgentCoverageArea[] =
+  const coverageAreas: AgencyDiscoveryCoverageArea[] =
     coverageSource === 'agency_declared'
       ? declarations.serviceAreaIds
           .map(id => declaredAreasById.get(id))
           .filter((area): area is CanonicalAgentArea => Boolean(area))
-          .map(area => ({ canonicalPlaceId: area.canonicalPlaceId, label: area.name }))
+          .map(toDiscoveryCoverageArea)
       : [...teamCoverageAreas];
 
   return {

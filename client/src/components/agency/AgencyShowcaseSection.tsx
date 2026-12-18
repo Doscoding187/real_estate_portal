@@ -7,7 +7,7 @@ import type { AgencyDiscoveryPreviewState } from '@/lib/agencyDiscoveryPreviewFi
 type ShowcasePreviewVariant = 'brand' | 'portfolio' | 'fallback';
 
 const PREVIEW_OPTIONS: Array<{ value: ShowcasePreviewVariant; label: string }> = [
-  { value: 'brand', label: 'Brand campaign' },
+  { value: 'brand', label: 'Agency brand campaign' },
   { value: 'portfolio', label: 'Portfolio campaign' },
   { value: 'fallback', label: 'Acquisition fallback' },
 ];
@@ -41,7 +41,8 @@ function PreviewVariantControls({
         </button>
       ))}
       <span className="text-[11px] text-amber-800">
-        Illustrative placements; not live bookings.
+        Paid placement previews, separate from editorial stories and earned classifications; not
+        live bookings.
       </span>
     </div>
   );
@@ -188,8 +189,9 @@ function BrandCampaignPreview({ provinceName }: { provinceName: string }) {
             </span>
           </div>
           <p className="mt-4 text-[11px] leading-5 text-sky-100/55">
-            Illustrative campaign for {provinceName}. All ratings, statistics and branding are
-            fictional development-preview data.
+            Paid placement preview for {provinceName} — fictional agency brand campaign, separate
+            from independent editorial stories and earned performance classifications. All ratings,
+            statistics and branding are fictional development-preview data.
           </p>
         </div>
         <div className="relative min-h-[280px] overflow-hidden">
@@ -275,7 +277,8 @@ function PortfolioCampaignPreview({ provinceName }: { provinceName: string }) {
             <span className="text-[11px] text-[#64748B]">Inert preview CTA — not a live link</span>
           </div>
           <p className="mt-3 text-[11px] leading-5 text-[#64748B]">
-            Illustrative campaign for {provinceName}. Fictional property portfolio preview data.
+            Paid placement preview for {provinceName} — fictional property portfolio campaign,
+            separate from independent editorial stories and earned classifications.
           </p>
         </div>
         <div>
