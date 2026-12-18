@@ -37,7 +37,7 @@ const PropertyDetail = lazy(() => import('./pages/PropertyDetail'));
 const Favorites = lazy(() => import('./pages/Favorites'));
 const Agents = lazy(() => import('./pages/Agents'));
 const Agencies = lazy(() => import('./pages/Agencies'));
-const AgencyProfile = lazy(() => import('./pages/AgencyProfile'));
+const AgencyMicrosite = lazy(() => import('./pages/AgencyMicrosite'));
 const AgencyDiscoverySettingsPreview = lazy(
   () => import('./pages/AgencyDiscoverySettingsPreview'),
 );
@@ -457,7 +457,8 @@ export function Router() {
           <Route path="/agent/profile/:agentId" component={AgentPublicProfile} />
           <Route path="/agent/:id" component={AgentPublicProfile} />
           <Route path="/agencies" component={Agencies} />
-          <Route path="/agencies/:slug" component={AgencyProfile} />
+          <Route path="/agencies/:slug/properties" component={AgencyMicrosite} />
+          <Route path="/agencies/:slug" component={AgencyMicrosite} />
           <Route path="/agency/discovery-preview" component={AgencyDiscoverySettingsPreview} />
 
           {/* Route Handlers / Wizards */}

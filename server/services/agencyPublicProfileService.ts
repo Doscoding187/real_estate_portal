@@ -5,6 +5,7 @@ import type * as canonicalSchema from '../../drizzle/schema';
 import {
   agencies,
   agencyAgentMemberships,
+  agencyBranding,
   agencyServiceAreas,
   agencyServices,
   agencySpecialisations,
@@ -18,6 +19,7 @@ import {
   type AgentCoverageArea,
 } from '../../shared/agentCoverageArea';
 import { isCanonicalPlaceId } from '../../shared/placeAuthority';
+import type { PublicPropertyType } from '../../shared/property-taxonomy';
 import {
   agencyPropertySpecialisationOptions,
   agencyServiceOptions,
@@ -169,6 +171,18 @@ export type AgencyPublicProfileDto = {
   services: AgencyServiceOption[];
   propertySpecialisations: AgencyPropertySpecialisationOption[];
   team: AgencyTeamMemberDto[];
+};
+
+/**
+ * Public, enabled agency branding only. Raw branding rows stay private; this
+ * projection exposes just the values the public microsite can display.
+ */
+export type AgencyPublicBrandingDto = {
+  primaryColor: string | null;
+  secondaryColor: string | null;
+  accentColor: string | null;
+  logoUrl: string | null;
+  tagline: string | null;
 };
 
 function positiveId(value: unknown): number | null {
@@ -609,6 +623,33 @@ export async function findPublicAgencyBySlug(
   return buildPublicAgencyProfile(db, row);
 }
 
+export async function findPublicAgencyBrandingBySlug(
+  db: any,
+  slug: string,
+): Promise<AgencyPublicBrandingDto | null> {
+  const agencyId = await findPublicAgencyIdBySlug(db, slug);
+  if (!agencyId) return null;
+  const [row] = await db
+    .select({
+      primaryColor: agencyBranding.primaryColor,
+      secondaryColor: agencyBranding.secondaryColor,
+      accentColor: agencyBranding.accentColor,
+      logoUrl: agencyBranding.logoUrl,
+      tagline: agencyBranding.tagline,
+    })
+    .from(agencyBranding)
+    .where(and(eq(agencyBranding.agencyId, agencyId), eq(agencyBranding.isEnabled, 1)))
+    .limit(1);
+  if (!row) return null;
+  return {
+    primaryColor: row.primaryColor ?? null,
+    secondaryColor: row.secondaryColor ?? null,
+    accentColor: row.accentColor ?? null,
+    logoUrl: row.logoUrl ?? null,
+    tagline: row.tagline ?? null,
+  };
+}
+
 export async function findPublicAgencyIdBySlug(db: any, slug: string): Promise<number | null> {
   const normalizedSlug = String(slug || '').trim();
   if (!normalizedSlug) return null;
@@ -685,6 +726,7 @@ export interface AgencyPublicInventoryPageOptions {
   limit: number;
   cursor?: number;
   listingType?: 'sale' | 'rent';
+  propertyType?: PublicPropertyType;
   canonicalPlaceId?: string;
   sort: 'newest' | 'oldest';
 }
@@ -739,6 +781,7 @@ export async function pagePublicInventoryForAgency(
               : lt(properties.id, cursor)
             : undefined,
           options.listingType ? eq(properties.listingType, options.listingType) : undefined,
+          options.propertyType ? eq(properties.propertyType, options.propertyType) : undefined,
           memberIds ? inArray(properties.canonicalPlaceId, memberIds) : undefined,
         ),
       )

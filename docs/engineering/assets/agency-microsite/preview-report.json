@@ -1,0 +1,96 @@
+{
+  "generatedAt": "2026-12-18T14:06:57.847Z",
+  "baseUrl": "http://localhost:3010",
+  "scenarios": [
+    {
+      "name": "populated",
+      "viewport": "1440x900",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "height": 7155,
+      "overflow": false,
+      "consoleErrors": []
+    },
+    {
+      "name": "populated",
+      "viewport": "390x844",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "height": 12524,
+      "overflow": false,
+      "consoleErrors": []
+    },
+    {
+      "name": "rental-focused",
+      "viewport": "1440x900",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "height": 7012,
+      "overflow": false,
+      "consoleErrors": []
+    },
+    {
+      "name": "rental-focused",
+      "viewport": "390x844",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "height": 10965,
+      "overflow": false,
+      "consoleErrors": []
+    },
+    {
+      "name": "sparse-agency",
+      "viewport": "1440x900",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "height": 5965,
+      "overflow": false,
+      "consoleErrors": []
+    },
+    {
+      "name": "sparse-agency",
+      "viewport": "390x844",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "height": 8660,
+      "overflow": false,
+      "consoleErrors": []
+    },
+    {
+      "name": "new-agency",
+      "viewport": "1440x900",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "height": 3383,
+      "overflow": false,
+      "consoleErrors": []
+    },
+    {
+      "name": "new-agency",
+      "viewport": "390x844",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "height": 4290,
+      "overflow": false,
+      "consoleErrors": []
+    },
+    {
+      "name": "properties-search",
+      "viewport": "1440x900",
+      "scrollWidth": 1440,
+      "innerWidth": 1440,
+      "height": 1499,
+      "overflow": false,
+      "consoleErrors": []
+    },
+    {
+      "name": "properties-search",
+      "viewport": "390x844",
+      "scrollWidth": 390,
+      "innerWidth": 390,
+      "height": 4344,
+      "overflow": false,
+      "consoleErrors": []
+    }
+  ]
+}

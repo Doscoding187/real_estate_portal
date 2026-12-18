@@ -48,6 +48,7 @@ vi.mock('../planAccessService', () => ({
 }));
 
 import {
+  findPublicAgencyBrandingBySlug,
   findPublicAgencyBySlug,
   findPublicAgencyIdBySlug,
   listPublicAgencies,
@@ -661,6 +662,54 @@ describe('agencyPublicProfileService public eligibility and projection', () => {
       items: [{ id: 298, title: 'Property 298' }],
       nextCursor: null,
     });
+  });
+
+  it('accepts a canonical property type filter on agency inventory pages', async () => {
+    const db = makeFakeDb([[], [{ id: 300 }]]);
+    mockResolvePublicPropertyEligibilities.mockResolvedValueOnce(
+      new Map([[300, resolution(300, 1)]]),
+    );
+    await expect(
+      pagePublicInventoryForAgency(db.db, 1, {
+        limit: 6,
+        sort: 'newest',
+        propertyType: 'apartment',
+      }),
+    ).resolves.toEqual({
+      items: [{ id: 300, title: 'Property 300' }],
+      nextCursor: null,
+    });
+  });
+
+  it('returns only enabled public branding fields and null when absent or ineligible', async () => {
+    const brandingRow = {
+      primaryColor: '#B2553B',
+      secondaryColor: '#6E7355',
+      accentColor: '#96432C',
+      logoUrl: '/logo.svg',
+      tagline: 'Homes with a sense of place.',
+    };
+    const eligible = makeFakeDb([
+      [agencyRow()],
+      [subscriptionRow(1)],
+      [brandingRow],
+    ]);
+    await expect(findPublicAgencyBrandingBySlug(eligible.db, 'northline-realty')).resolves.toEqual(
+      brandingRow,
+    );
+
+    const unbranded = makeFakeDb([[agencyRow()], [subscriptionRow(1)], []]);
+    await expect(
+      findPublicAgencyBrandingBySlug(unbranded.db, 'northline-realty'),
+    ).resolves.toBeNull();
+
+    const ineligible = makeFakeDb([[agencyRow()], []]);
+    await expect(
+      findPublicAgencyBrandingBySlug(ineligible.db, 'northline-realty'),
+    ).resolves.toBeNull();
+
+    const missing = makeFakeDb([[]]);
+    await expect(findPublicAgencyBrandingBySlug(missing.db, 'missing')).resolves.toBeNull();
   });
 
   it('supports agency-owned public inventory when the agency has no assigned agents', async () => {

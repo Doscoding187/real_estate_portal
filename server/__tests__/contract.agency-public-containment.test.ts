@@ -255,6 +255,51 @@ describe('agency public endpoint containment', () => {
     expectNoRawFields(profile);
   });
 
+  it('exposes only allowlisted enabled branding for an eligible agency', async () => {
+    const brandingRow = {
+      primaryColor: '#B2553B',
+      secondaryColor: '#6E7355',
+      accentColor: '#96432C',
+      logoUrl: '/logo.svg',
+      tagline: 'Homes with a sense of place.',
+    };
+    const eligible = recordingDb([
+      [rawAgencyRow],
+      [{ subscription: entitledSubscription, plan: launchPlan }],
+      [brandingRow],
+    ]);
+    mockGetDb.mockResolvedValue(eligible.db);
+    const branding = await caller(null).getPublicBrandingForAgency({
+      slug: 'northline-realty',
+    });
+    expect(Object.keys(branding as object).sort()).toEqual([
+      'accentColor',
+      'logoUrl',
+      'primaryColor',
+      'secondaryColor',
+      'tagline',
+    ]);
+    expect(branding).toEqual(brandingRow);
+    expectNoRawFields(branding);
+    expect(eligible.remaining()).toBe(0);
+
+    const ineligible = recordingDb([[rawAgencyRow], []]);
+    mockGetDb.mockResolvedValue(ineligible.db);
+    await expect(
+      caller(null).getPublicBrandingForAgency({ slug: 'northline-realty' }),
+    ).resolves.toBeNull();
+
+    const unbranded = recordingDb([
+      [rawAgencyRow],
+      [{ subscription: entitledSubscription, plan: launchPlan }],
+      [],
+    ]);
+    mockGetDb.mockResolvedValue(unbranded.db);
+    await expect(
+      caller(null).getPublicBrandingForAgency({ slug: 'northline-realty' }),
+    ).resolves.toBeNull();
+  });
+
   it('does not expose public inventory when the slug is not currently eligible', async () => {
     const listFake = recordingDb([[{ id: 1 }], []]);
     mockGetDb.mockResolvedValue(listFake.db);
