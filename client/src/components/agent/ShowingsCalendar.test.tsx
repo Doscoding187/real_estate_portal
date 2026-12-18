@@ -1,8 +1,9 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 
-const { showingsQuery, statusMutation, bookingMutation } = vi.hoisted(() => ({
+const { showingsQuery, inventoryQuery, statusMutation, bookingMutation } = vi.hoisted(() => ({
   showingsQuery: vi.fn(),
+  inventoryQuery: vi.fn(),
   statusMutation: vi.fn(),
   bookingMutation: vi.fn(),
 }));
@@ -12,6 +13,7 @@ vi.mock('@/lib/trpc', () => ({
     useUtils: () => ({ agent: { getMyShowings: { invalidate: vi.fn() } } }),
     agent: {
       getMyShowings: { useQuery: showingsQuery },
+      getMyListings: { useQuery: inventoryQuery },
       getShowingListingOptions: {
         useQuery: () => ({
           data: [
@@ -82,6 +84,7 @@ describe('showings calendar interaction', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(2026, 9, 14, 10));
+    inventoryQuery.mockReturnValue({ data: [] });
     showingsQuery.mockReturnValue({ data: [showing], isLoading: false, error: null });
   });
   afterEach(() => vi.useRealTimers());

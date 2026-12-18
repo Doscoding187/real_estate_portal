@@ -111,6 +111,12 @@ export function AgentDashboardOverview({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const { data: listingStats, isLoading: statsLoading, isError: statsFailed, refetch: retryStats } =
+    trpc.agent.getDashboardStats.useQuery(undefined, {
+      enabled: operationalDataEnabled && transaction === 'all',
+      retry: false,
+    });
+
   const {
     data: cachedPipelineData,
     isError: pipelineFailed,
@@ -174,14 +180,14 @@ export function AgentDashboardOverview({
     pipeline,
     listingsData ?? [],
     authoredListings,
-  ).filter(row => row.day === calendarDayKey(now) && row.status === 'scheduled' && matchesTransactionFilter(row.transaction, transaction));
+  ).filter(row => row.day === calendarDayKey(now) && matchesTransactionFilter(row.transaction, transaction));
   const events = agenda(
     !operationalDataEnabled || weekQuery.isError ? [] : (weekQuery.data ?? []),
     pipeline,
     listingsData ?? [],
     authoredListings,
   ).filter(row => matchesTransactionFilter(row.transaction, transaction));
-  const nextViewing = todaysShowings.find(item => item.at >= now);
+  const nextViewing = todaysShowings.find(item => item.status === 'scheduled' && item.at >= now);
   const entitlements = onboardingStatus?.entitlements;
   const profileCompletionScore = onboardingStatus?.profileCompletionScore ?? 0;
   const profileSetupFlags = onboardingStatus?.profileCompletionFlags ?? [];
@@ -233,16 +239,20 @@ export function AgentDashboardOverview({
     window.localStorage.setItem(GUIDANCE_STORAGE_KEY, JSON.stringify(next));
   };
 
-  const inventoryLoading = Boolean(listingsLoading || authoredListingsLoading);
-  const inventoryFailed = operationalDataEnabled && Boolean(listingsFailed || authoredFailed);
-  const listingsAreBounded = (listingsData?.length ?? 0) >= workspaceInventoryLimit;
+  const checkingStats = transaction === 'all' && statsLoading;
+  const inventoryStatsFailed = transaction === 'all' && statsFailed;
+  const inventoryLoading = Boolean(listingsLoading || authoredListingsLoading || checkingStats);
+  const inventoryFailed = operationalDataEnabled && Boolean(listingsFailed || authoredFailed || inventoryStatsFailed);
+  const listingsAreBounded =
+    (listingsData?.length ?? 0) >= workspaceInventoryLimit ||
+    (listingStats?.activeListings ?? 0) > activeListings.length;
   const scopedAuthored = authoredListings.filter(row =>
     matchesTransactionFilter(authoredTransactionType(row.action), transaction),
   );
   const inventory = agentListingProgress({
     authored: scopedAuthored,
     active: activeListings,
-    hasHistory: Boolean(listingsData?.length),
+    hasHistory: Boolean(listingsData?.length || (operationalDataEnabled && listingStats?.activeListings)),
     loading: inventoryLoading,
     failed: inventoryFailed,
   });
@@ -321,7 +331,7 @@ export function AgentDashboardOverview({
     },
     {
       label: 'Active listings',
-      value: listingsLoading || listingsFailed || !listingsData ? null : activeListings.length,
+      value: inventoryLoading || inventoryFailed || !listingsData ? null : activeListings.length,
       hint: listingsAreBounded ? 'In the latest loaded records' : transaction === 'all' ? inventoryStatus : 'Open inventory',
       icon: Building2,
       href: inventoryHref,
@@ -513,6 +523,7 @@ export function AgentDashboardOverview({
                 onClick={() => {
                   if (listingsFailed) void retryListings();
                   if (authoredFailed) void retryAuthored();
+                  if (inventoryStatsFailed) void retryStats();
                 }}
               >
                 Retry listings

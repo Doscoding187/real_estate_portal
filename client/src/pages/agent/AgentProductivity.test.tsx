@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const {
   completeFollowUpMutationMock,
   pipelineQuery,
+  inventoryQuery,
   getNotificationsQueryMock,
   getShowingsQueryMock,
   getUnreadCountQueryMock,
@@ -12,6 +13,7 @@ const {
 } = vi.hoisted(() => ({
   completeFollowUpMutationMock: vi.fn(),
   pipelineQuery: vi.fn(),
+  inventoryQuery: vi.fn(),
   getNotificationsQueryMock: vi.fn(),
   getShowingsQueryMock: vi.fn(),
   getUnreadCountQueryMock: vi.fn(),
@@ -51,6 +53,7 @@ vi.mock('@/lib/trpc', () => ({
       completeLeadFollowUp: { useMutation: () => completeFollowUpMutationMock() },
       markNotificationAsRead: { useMutation: () => ({ mutate: vi.fn(), isPending: false }) },
       getLeadsPipeline: { useQuery: (...args: unknown[]) => pipelineQuery(...args) },
+      getMyListings: { useQuery: inventoryQuery },
       getShowingListingOptions: {
         useQuery: () => ({ data: [{ id: 13, title: 'Cedar cottage' }] }),
       },
@@ -78,6 +81,7 @@ beforeEach(() => {
   });
   completeFollowUpMutationMock.mockReturnValue({ mutate: vi.fn(), isPending: false });
   pipelineQuery.mockReturnValue({ data: [], isLoading: false });
+  inventoryQuery.mockReturnValue({ data: [], isLoading: false });
   getShowingsQueryMock.mockReturnValue({ data: [], isLoading: false });
   getNotificationsQueryMock.mockReturnValue({ data: [], isLoading: false });
   getUnreadCountQueryMock.mockReturnValue({ data: { count: 0 }, isLoading: false });
@@ -95,6 +99,7 @@ describe('AgentProductivity access handoff', () => {
       getNotificationsQueryMock,
       getUnreadCountQueryMock,
       pipelineQuery,
+      inventoryQuery,
     ]) {
       expect(queryMock.mock.calls[0]?.at(-1)).toEqual(expect.objectContaining({ enabled: false }));
     }
