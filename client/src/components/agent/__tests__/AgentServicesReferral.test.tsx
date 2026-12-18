@@ -9,9 +9,31 @@ vi.mock('wouter', async () => {
   };
 });
 
-import { AgentServicesReferral } from '../AgentServicesReferral';
+import { AgentServicesReferral, AgentServicesReferralPanel } from '../AgentServicesReferral';
 
 describe('AgentServicesReferral', () => {
+  it('carries the held listing context into the full directory CTA', () => {
+    render(
+      <AgentServicesReferralPanel
+        listingId={217}
+        propertyId={990}
+        canonicalPlaceId="pl-place-01-6a145c6d642ba208a2c12de7"
+      />,
+    );
+
+    const link = screen.getByRole('link', { name: /browse the full services directory/i });
+    const href = new URL(link.getAttribute('href') || '', 'https://property-listify.test');
+    expect(href.pathname).toBe('/services');
+    expect(Object.fromEntries(href.searchParams.entries())).toMatchObject({
+      sourceSurface: 'agent_dashboard',
+      intentStage: 'agent_dashboard',
+      reasonKey: 'agent_listing_preparation',
+      listingId: '217',
+      propertyId: '990',
+      canonicalPlaceId: 'pl-place-01-6a145c6d642ba208a2c12de7',
+    });
+  });
+
   it('carries the agent attribution and the listing context into Services', () => {
     render(
       <AgentServicesReferral

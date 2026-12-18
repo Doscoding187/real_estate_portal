@@ -751,6 +751,12 @@ test.describe('B04 Independent Agent paid MVP value loop', () => {
       await page.goto(`/property/${rentalPropertyId}`);
       await expect(page.getByTestId('listing-closed-banner')).toHaveText('Let');
       await expect(page.getByRole('button', { name: 'Send enquiry', exact: true })).toHaveCount(0);
+      await page.goto(
+        `/property-to-rent?canonicalPlaceId=${encodeURIComponent(rentalListing.canonicalPlaceId)}`,
+      );
+      await expect(page.getByRole('heading', { level: 1, name: /to rent in/i })).toBeVisible();
+      await expect(page.getByRole('status').filter({ hasText: /^\d+ listings?$/ })).toBeVisible();
+      await expect(page.getByRole('link', { name: `View ${rentalListingTitle}` })).toHaveCount(0);
       await page.goto('/agent/listings?tab=let');
       await expect(page.getByText(rentalListingTitle, { exact: true })).toBeVisible();
 
