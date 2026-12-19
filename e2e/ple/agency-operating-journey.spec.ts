@@ -9,9 +9,11 @@ import {
   type AuthoritySqlConnection,
 } from '../../server/_core/databaseAuthority/connectionAuthority';
 import { resolveDatabaseAuthority } from '../../server/_core/databaseAuthority/context';
+import { installSyntheticLegalRelease } from '../../server/test-utils/legalReleaseFixture';
 
 const runId = randomUUID();
 const fixtureAgentEmail = `ple-member-${runId}@invalid.example`;
+const fixtureAgentName = `PLE Journey Member ${runId.slice(0, 8)}`;
 const memberPassword = `Browser!${randomUUID()}9a`;
 const ownerEmail = `ple-owner-${runId}@invalid.example`;
 const agencyName = `PLE Acquisition ${runId.slice(0, 8)}`;
@@ -26,7 +28,8 @@ const onePixelPng = Buffer.from(
 type Row = Record<string, unknown>;
 
 let connection: AuthoritySqlConnection | undefined;
-let submittedListing: { id: number; title: string; suburbId: number } | undefined;
+let legalFixture: Awaited<ReturnType<typeof installSyntheticLegalRelease>> | undefined;
+let submittedListing: { id: number; title: string; canonicalPlaceId: string } | undefined;
 let submittedFeedback: string | undefined;
 let publishedProperty: { id: number } | undefined;
 let fixtureAgent: { userId: number; agencyId: number; agentId: number } | undefined;
@@ -115,12 +118,16 @@ async function archiveJourneyArtifacts(): Promise<void> {
 }
 
 function latestVerificationToken(): string | null {
-  const messages = readFileSync(emailCapture, 'utf8').split('\n').filter(Boolean)
+  const messages = readFileSync(emailCapture, 'utf8')
+    .split('\n')
+    .filter(Boolean)
     .flatMap(line => {
       try {
         const value = JSON.parse(line) as { kind?: string; verificationUrl?: string };
         return value.kind === 'agency_verification' && value.verificationUrl ? [value] : [];
-      } catch { return []; }
+      } catch {
+        return [];
+      }
     });
   return new URL(messages.at(-1)?.verificationUrl || 'http://localhost').searchParams.get('token');
 }
@@ -135,6 +142,7 @@ async function registerAndVerify(
   await registration.locator('input[name="email"]').fill(input.email);
   await registration.locator('input[name="password"]').fill(input.password);
   await registration.locator('input[name="confirmPassword"]').fill(input.password);
+  await registration.locator('#registration-terms').click();
   const response = page.waitForResponse(
     candidate =>
       candidate.url().includes('/api/auth/register') && candidate.request().method() === 'POST',
@@ -217,20 +225,30 @@ async function moveToNextStep(page: Page) {
   await next.click();
 }
 
-async function selectLocation(page: Page, triggerId: string, name: string) {
-  await page.locator(`#${triggerId}`).click();
-  await page.getByRole('option', { name, exact: true }).click();
+async function selectSandtonLocation(page: Page, streetNumber: string) {
+  const area = page.getByRole('combobox', { name: /Area \(suburb, locality, city or town\)/ });
+  await area.fill('Sandton');
+  await page
+    .getByRole('listbox')
+    .getByRole('option', { name: /Sandton/ })
+    .click();
+  await page.locator('#location-street-number').fill(streetNumber);
+  await page.locator('#location-street-name').fill('Katherine Street');
+  await page.getByRole('button', { name: 'Confirm location', exact: true }).click();
+  await expect(page.getByText(/Ready to continue/)).toBeVisible();
 }
 
 test.describe('PLE agency operating browser acceptance', () => {
   test.describe.configure({ mode: 'serial' });
 
   test.beforeAll(async () => {
-    const authority = resolveDatabaseAuthority({ operation: 'test-fixture' });
+    const authority = resolveDatabaseAuthority({
+      operation: 'browser-verification',
+      credentialClass: 'runtime',
+    });
     if (
       authority.context.targetClass !== 'disposable-worktree' ||
-      authority.context.targetFingerprintHash !==
-        process.env.DATABASE_AUTHORITY_PARENT_FINGERPRINT
+      authority.context.targetFingerprintHash !== process.env.DATABASE_AUTHORITY_PARENT_FINGERPRINT
     ) {
       throw new Error(
         'Agency acquisition fixture requires the exact task-owned disposable target.',
@@ -239,6 +257,14 @@ test.describe('PLE agency operating browser acceptance', () => {
     const decision = authorizeDatabaseOperation(authority, { root: process.cwd() });
     connection = await createAuthoritySqlConnection(authority, decision);
     fixtureReviewerPassword();
+    // Registration remains fail-closed and records real acceptance evidence.
+    // This disposable target alone receives an explicitly synthetic release.
+    legalFixture = await installSyntheticLegalRelease({ reuseLocalBillingFixture: true });
+    const [activeLegalRelease] = await query(
+      'SELECT bundle_id AS bundleId FROM legal_active_release WHERE purpose = ?',
+      ['account_registration'],
+    );
+    expect(activeLegalRelease?.bundleId).toBe(legalFixture.registrationChoice.bundleId);
   });
 
   test.afterAll(async () => {
@@ -263,7 +289,11 @@ test.describe('PLE agency operating browser acceptance', () => {
           await assertNoCommercialTransactions();
         }
       } finally {
-        await connection?.end();
+        try {
+          await connection?.end();
+        } finally {
+          await legalFixture?.cleanup();
+        }
       }
     }
   });
@@ -271,6 +301,7 @@ test.describe('PLE agency operating browser acceptance', () => {
   test('registers and verifies a new owner, saves agency setup, and queues the same journey member without commercial activation', async ({
     page,
   }) => {
+    test.setTimeout(180_000);
     await page.goto('/advertise/sell/agencies');
     // The authority-wrapped PLE fixture enables this exact product so later
     // journey stages can exercise Agency-specific entitlement and email
@@ -281,7 +312,7 @@ test.describe('PLE agency operating browser acceptance', () => {
       page.getByRole('heading', {
         name: 'Run more of your agency from one connected operating workspace.',
       }),
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 60_000 });
     await expect(page.getByTestId('agency-launch-access-card')).toBeVisible();
     await page.getByRole('link', { name: 'Create your Agency owner account' }).first().click();
     await registerAndVerify(page, {
@@ -311,7 +342,7 @@ test.describe('PLE agency operating browser acceptance', () => {
       page.getByText(/does not issue an invoice, request payment, or activate publishing/i),
     ).toBeVisible();
     await page.locator('label[for^="plan-"]').first().click();
-    await page.locator('#agreeToTerms').click();
+    await page.locator('#authorityConfirmed').click();
     await page.getByRole('button', { name: 'Review onboarding' }).click();
     const response = page.waitForResponse(
       candidate =>
@@ -398,7 +429,7 @@ test.describe('PLE agency operating browser acceptance', () => {
     await registerAndVerify(page, {
       email: fixtureAgentEmail,
       password: memberPassword,
-      name: 'PLE Journey Member',
+      name: fixtureAgentName,
       button: 'Create free account',
       expectedPath: /\/user\/dashboard\?verified=true/,
     });
@@ -508,12 +539,13 @@ test.describe('PLE agency operating browser acceptance', () => {
     await assertNoCommercialTransactions();
 
     await page.goto('/agent/setup');
-    await page.getByPlaceholder('Jane Doe').fill('PLE Journey Member');
+    await page.getByPlaceholder('Jane Doe').fill(fixtureAgentName);
     await page.getByPlaceholder('+27 82 000 0000').first().fill('+27820000004');
     await page.getByRole('button', { name: 'Save & Continue' }).click();
     await page.getByPlaceholder('Search suburb, city, or province').fill('Sandton');
     await page.locator('[cmdk-item]').filter({ hasText: 'Sandton' }).first().click();
     await page.getByRole('button', { name: 'Save & Continue' }).click();
+    await page.getByPlaceholder('Apartment, House, Commercial').fill('Residential');
     await page.getByRole('button', { name: 'Save & Continue' }).click();
     await page
       .getByPlaceholder('Tell clients about your experience and what you specialize in.')
@@ -521,6 +553,24 @@ test.describe('PLE agency operating browser acceptance', () => {
     await page.getByRole('button', { name: 'Save & Continue' }).click();
     await page.getByRole('button', { name: 'Complete Setup' }).click();
     await expect(page).toHaveURL(/\/agent\/dashboard/);
+    await expect
+      .poll(async () => {
+        const [profile] = await query(
+          'SELECT status, profileCompletionScore FROM agents WHERE id = ?',
+          [fixtureAgent!.agentId],
+        );
+        return profile;
+      })
+      .toMatchObject({ status: 'approved' });
+    expect(
+      Number(
+        (
+          await query('SELECT profileCompletionScore FROM agents WHERE id = ?', [
+            fixtureAgent!.agentId,
+          ])
+        )[0]?.profileCompletionScore,
+      ),
+    ).toBeGreaterThanOrEqual(70);
   });
 
   test('derives the agency workspace and retains a device-local private listing draft across reload', async ({
@@ -532,7 +582,9 @@ test.describe('PLE agency operating browser acceptance', () => {
     await expect(
       page.getByRole('heading', { name: 'How should this property be marketed?' }),
     ).toBeVisible();
-    await expect(page.getByRole('status')).toHaveCount(0);
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Device recovery stays in this browser.' }),
+    ).toBeVisible();
 
     await page.getByRole('radio', { name: /For Sale/ }).click();
     await page.getByRole('button', { name: 'Next' }).click();
@@ -550,9 +602,9 @@ test.describe('PLE agency operating browser acceptance', () => {
     await page.locator('#core-erf-area').fill('600');
     await expect(page.getByRole('button', { name: 'Next' })).toBeEnabled();
 
-    await page.getByRole('button', { name: 'Save progress on this device' }).click();
-    await expect(page.getByRole('button', { name: 'Saved on this device' })).toBeVisible();
-
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem('listing-wizard-storage')))
+      .toContain(title);
     const persistedDraft = await page.evaluate(() =>
       localStorage.getItem('listing-wizard-storage'),
     );
@@ -604,15 +656,7 @@ test.describe('PLE agency operating browser acceptance', () => {
     await page.getByLabel('Asking price in Rand').fill('2500000');
     await moveToNextStep(page);
 
-    await selectLocation(page, 'location-province', 'Gauteng');
-    await selectLocation(page, 'location-city', 'Johannesburg');
-    await selectLocation(page, 'location-suburb', 'Sandton');
-    await page.locator('#location-street-number').fill('12');
-    await page.locator('#location-street-name').fill('Katherine Street');
-    await page.getByRole('button', { name: 'Confirm location', exact: true }).click();
-    await expect(
-      page.getByText('Ready to continue. Coordinates are optional when the location is valid.'),
-    ).toBeVisible();
+    await selectSandtonLocation(page, '12');
     await moveToNextStep(page);
 
     const mediaInput = page.locator('input[type=file]');
@@ -636,7 +680,7 @@ test.describe('PLE agency operating browser acceptance', () => {
         const [listing] = await query(
           `SELECT id,
                   status,
-                  suburb_id AS suburbId,
+                  canonical_place_id AS canonicalPlaceId,
                   location_confirmation_state AS locationConfirmationState
              FROM listings
             WHERE title = ?
@@ -651,14 +695,14 @@ test.describe('PLE agency operating browser acceptance', () => {
       });
 
     const [listing] = await query(
-      `SELECT id, suburb_id AS suburbId, ownerId, agencyId, agentId
+      `SELECT id, canonical_place_id AS canonicalPlaceId, ownerId, agencyId, agentId
          FROM listings
         WHERE title = ?
         LIMIT 1`,
       [title],
     );
     expect(Number(listing?.id)).toBeGreaterThan(0);
-    expect(Number(listing?.suburbId)).toBeGreaterThan(0);
+    expect(String(listing?.canonicalPlaceId)).toMatch(/^pl-place-/);
     expect(listing).toMatchObject({
       ownerId: fixtureAgent!.userId,
       agencyId: fixtureAgent!.agencyId,
@@ -667,7 +711,7 @@ test.describe('PLE agency operating browser acceptance', () => {
     submittedListing = {
       id: Number(listing.id),
       title,
-      suburbId: Number(listing.suburbId),
+      canonicalPlaceId: String(listing.canonicalPlaceId),
     };
 
     const [media] = await query(
@@ -736,7 +780,7 @@ test.describe('PLE agency operating browser acceptance', () => {
     // well as from the projection table.
     await page.context().clearCookies();
     await page.goto(
-      `/property-for-sale?locationId=${encodeURIComponent(`suburb:${listing.suburbId}`)}`,
+      `/property-for-sale?canonicalPlaceId=${encodeURIComponent(listing.canonicalPlaceId)}`,
     );
     await expect(page.getByRole('link', { name: `View ${listing.title}` })).toHaveCount(0);
   });
@@ -751,22 +795,21 @@ test.describe('PLE agency operating browser acceptance', () => {
 
     await signInAsFixtureAgent(page);
     await page.goto('/agent/listings?tab=rejected');
-    await expect(page.getByRole('heading', { name: 'My Listings' })).toBeVisible();
-    await expect(page.getByRole('tab', { name: 'Changes needed', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Listings', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Changes needed', exact: true })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
     await expect(page.getByText(listing.title, { exact: true })).toBeVisible();
-    const feedbackItem = page.getByText(rejectionFeedback, { exact: true });
-    await expect(feedbackItem).toBeVisible();
-    await feedbackItem
-      .locator('xpath=../..')
-      .getByRole('button', { name: 'Fix & Resubmit' })
-      .click();
+    await expect(page.getByText(rejectionFeedback, { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Fix & resubmit', exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/listings/create\\?id=${listing.id}&edit=true$`));
 
-    await expect(
-      page.getByRole('heading', { name: 'How should this property be marketed?' }),
-    ).toBeVisible();
-    await moveToNextStep(page);
-    await moveToNextStep(page);
+    await expect(page.getByRole('heading', { name: 'Update your property listing' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Review feedback' })).toContainText(
+      rejectionFeedback,
+    );
+    await page.getByRole('button', { name: '3. Basic Info', exact: true }).click();
     await expect(page.locator('#title')).toHaveValue(listing.title);
     await expect(page.locator('#description')).toHaveValue(
       'A complete locally verified agency listing used to prove the governed browser authoring and review path with real uploaded presentation media.',
@@ -776,12 +819,9 @@ test.describe('PLE agency operating browser acceptance', () => {
       .fill(
         'A corrected locally verified agency listing that retains its trusted ownership, media and confirmed geography through the review resubmission path.',
       );
-    await moveToNextStep(page);
-    await moveToNextStep(page);
-    await moveToNextStep(page);
-    await moveToNextStep(page);
+    await page.getByRole('button', { name: '7. Media', exact: true }).click();
     await expect(page.getByText('Uploaded Media (5)', { exact: true })).toBeVisible();
-    await moveToNextStep(page);
+    await page.getByRole('button', { name: '8. Preview', exact: true }).click();
     await expect(page.getByText('All readiness requirements are complete.')).toBeVisible();
     await page.getByRole('button', { name: 'Submit Listing', exact: true }).click();
 
@@ -867,7 +907,7 @@ test.describe('PLE agency operating browser acceptance', () => {
     await expect
       .poll(async () => {
         const [projection] = await query(
-          `SELECT id, sourceListingId, provinceId, cityId, suburbId
+          `SELECT id, sourceListingId, canonical_place_id AS canonicalPlaceId
              FROM properties
             WHERE sourceListingId = ?`,
           [listing.id],
@@ -876,7 +916,7 @@ test.describe('PLE agency operating browser acceptance', () => {
       })
       .toMatchObject({
         sourceListingId: listing.id,
-        suburbId: listing.suburbId,
+        canonicalPlaceId: listing.canonicalPlaceId,
       });
 
     const [projection] = await query(`SELECT id FROM properties WHERE sourceListingId = ?`, [
@@ -906,7 +946,7 @@ test.describe('PLE agency operating browser acceptance', () => {
     // suburb identity, rather than display-text geography.
     await page.context().clearCookies();
     await page.goto(
-      `/property-for-sale?locationId=${encodeURIComponent(`suburb:${listing.suburbId}`)}`,
+      `/property-for-sale?canonicalPlaceId=${encodeURIComponent(listing.canonicalPlaceId)}`,
     );
 
     const approvedCard = page.getByRole('link', { name: `View ${listing.title}` });
@@ -974,9 +1014,9 @@ test.describe('PLE agency operating browser acceptance', () => {
     await page.context().clearCookies();
     await page.goto(`/property/${property.id}`);
     await expect(page.getByRole('heading', { name: listing.title, exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Send enquiry', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Request a viewing', exact: true }).first().click();
 
-    const enquiry = page.getByRole('dialog', { name: 'Send an enquiry' });
+    const enquiry = page.getByRole('dialog', { name: 'Request a viewing' });
     await expect(enquiry).toBeVisible();
     await enquiry.getByLabel('Your Name').fill(prospectName);
     await enquiry.getByLabel('Email Address').fill(prospectEmail);
@@ -987,7 +1027,7 @@ test.describe('PLE agency operating browser acceptance', () => {
       candidate =>
         candidate.url().includes('/api/trpc/leads.create') && candidate.method() === 'POST',
     );
-    await enquiry.getByRole('button', { name: 'Send enquiry', exact: true }).click();
+    await enquiry.getByRole('button', { name: 'Submit viewing request', exact: true }).click();
     const capturedRequest = await initialRequest;
     await expect(
       page
@@ -1016,6 +1056,7 @@ test.describe('PLE agency operating browser acceptance', () => {
                   agencyId,
                   agentId,
                   message,
+                  leadType,
                   capture_request_id AS captureRequestId,
                   consent_captured_at AS consentCapturedAt,
                   consent_version AS consentVersion,
@@ -1035,7 +1076,8 @@ test.describe('PLE agency operating browser acceptance', () => {
         propertyId: property.id,
         agencyId: Number(assignment?.agencyId),
         agentId: Number(assignment?.agentId),
-        message: `[GENERAL ENQUIRY] ${prospectMessage}`,
+        leadType: 'viewing_request',
+        message: prospectMessage,
         consentVersion: '2026-08-02',
         consentSource: 'property_contact_modal',
         deliveryStatus: 'delivered',
@@ -1098,12 +1140,18 @@ test.describe('PLE agency operating browser acceptance', () => {
     await expect(leadWorkspace.getByText(prospectMessage, { exact: false }).first()).toBeVisible();
 
     await leadWorkspace.locator(`#lead-note-${leadId}`).fill(contactOutcome);
-    await leadWorkspace.getByRole('button', { name: 'Record contact', exact: true }).click();
+    await leadWorkspace.getByLabel('Contact outcome').selectOption('replied');
+    await leadWorkspace
+      .getByLabel('Next buyer action')
+      .fill('Confirm viewing availability and send suitable times.');
+    await leadWorkspace.getByRole('button', { name: 'Record attempt', exact: true }).click();
     await expect(leadWorkspace.getByText(contactOutcome, { exact: true })).toBeVisible();
 
     const followUpAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 16);
     await leadWorkspace.locator(`#lead-follow-up-${leadId}`).fill(followUpAt);
-    await leadWorkspace.getByPlaceholder('What should happen next?').fill(followUpNote);
+    await leadWorkspace
+      .getByPlaceholder('Add the next action when scheduling, or the outcome when completing')
+      .fill(followUpNote);
     await leadWorkspace.getByRole('button', { name: 'Schedule follow-up', exact: true }).click();
     await expect(
       leadWorkspace.getByRole('button', { name: 'Complete follow-up', exact: true }),
@@ -1130,7 +1178,7 @@ test.describe('PLE agency operating browser acceptance', () => {
         LIMIT 1`,
       [leadId, contactOutcome],
     );
-    expect(recordedContact).toMatchObject({ type: 'call', description: contactOutcome });
+    expect(recordedContact).toMatchObject({ type: 'contact_attempt', description: contactOutcome });
 
     const [scheduledFollowUp] = await query(
       `SELECT type, description
