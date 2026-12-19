@@ -9,8 +9,14 @@ import { createAuthoritySqlConnection } from '../_core/databaseAuthority/connect
 
 /** Synthetic fixture for an already-authorized isolated test database only. */
 export async function installSyntheticLegalRelease(options?: { reuseLocalBillingFixture: true }) {
-  if (process.env.VITEST !== 'true')
-    throw new Error('Synthetic legal releases are test fixtures only');
+  const isVitest = process.env.VITEST === 'true';
+  const isPlaywrightWorker =
+    process.env.NODE_ENV === 'test' &&
+    process.env.APP_ENV === 'test' &&
+    typeof process.env.TEST_WORKER_INDEX === 'string' &&
+    /^\d+$/.test(process.env.TEST_WORKER_INDEX);
+  if (!isVitest && !isPlaywrightWorker)
+    throw new Error('Synthetic legal releases are isolated test fixtures only');
   const authority = resolveDatabaseAuthority({ operation: 'test-fixture' });
   const decision = authorizeDatabaseOperation(authority);
   if (!['disposable-worktree', 'disposable-test'].includes(authority.context.targetClass))
