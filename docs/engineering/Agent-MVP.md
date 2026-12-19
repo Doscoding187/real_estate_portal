@@ -1,6 +1,6 @@
 # Agent Operating Engine — MVP Journey (living report)
 
-_Last updated 2026-12-18 · Assignment 1 resumed on local candidate 2682a3c3 · Authenticated acceptance blocked · Production unavailable_
+_Last updated 2026-12-19 · Agent-first launch on hold · Local candidate fe582513 · Stored acceptance pending_
 
 This file is the authoritative engineering record for the Agent MVP
 workstream. It is synchronized to the founder's Obsidian vault
@@ -14,7 +14,33 @@ A real estate agent can discover Property Listify, register, verify,
 complete onboarding, buy R499 Launch Access (90 days, manual EFT today;
 Ozow primary once approved), publish listings, and receive/manage enquiries.
 
-## Current state
+## 19 December 2026 · Independent agent launch decision
+
+**Hold paid opening.** The [product authority](<obsidian://open?vault=Property%20Listify%20OS&file=02%20-%20Product%20Engines%2FAgent%20Operating%20System>) owns the journey, claims and priorities. This report distinguishes the earlier stored behaviour from the local changes awaiting review.
+
+- **Merged baseline.** Fetched and rechecked `origin/main` at `6f8a71f1` (#836). #817, #825, #826 and #827 are ancestors. The December 12 B04 two-case MySQL run, December 14 S4 finance run and December 15 #826 MySQL CI remain valid for their recorded scope. They establish controlled activation, publication of sale and rental inventory, attributable property and general profile enquiries, callbacks, linked viewings, custody isolation and expiry controls across those runs. They do not establish the combined revision or provider delivery.
+- **Unmerged.** `/mnt/data/task-worktrees/agent-convergence-20261219`, `fix/agent-convergence-20261219`. Local checkpoint `cca62468` brings forward existing workspace `08a5347e` including rental parity, corrected filters, Services context and the mixed B04 extension. `fe582513` is the focused correction. No product PR, push, production operation, real payment or change to plan, database or credentials.
+- **Correction.** The original form sent only editable prose for the visitor's purpose. A visitor can now select, change or clear buy, sell, rent or let. The server permits this only for a direct agent enquiry. It writes a system note to the existing `lead_activities` inside the lead and delivery transaction. The typed choice is compared on replay and read in batches after custody filtering. The message, source, consent and payment authority remain separate. No inferred purpose or historical backfill. CRM, Today and follow-up filters use the declaration when there is no property. An owner can be called with no listing. Property classification remains inventory-owned.
+- **Two other breaks.** The microsite previously offered the inline form even for an ineligible profile. Both forms now require affirmative eligibility. Direct slug lookup still permits an approved profile with contact links and no online intake. Withhold full-page takedown claims. The paid landing now describes the real “I’ve paid” notice and finance verification. The notice uploads no proof file.
+
+### Local evidence and limits
+
+All Vitest commands used `SKIP_DB_INIT=1 pnpm exec vitest run --no-file-parallelism` with these filters. Storage and commercial inputs were simulated. The initial purpose run reproduced 11 failures and the unavailable form checks reproduced two more. Final distinct total **517 passed**, including 298 server/shared and 219 client.
+
+- 20 server/shared files, 298 passed — `publicLeadCaptureService.contract agent.lead-gate agent.lead-response-summary agentLaunchAccessStatus contract.agent-onboarding-journey contract.agent-public-profile contract.agent-public-inventory contract.agent-continuity contract.agents-serving-location agentLeadAccessGate commercialActivationPolicy commercialCatalogService.agent recordLaunchPaymentByReference leadTransitionService rentSearchContract rental-terms-contract agentPublicProfileService.canonicalAreas authRoutes.registrationRoles`.
+- 16 client files, 211 passed — `AgentMicrosite.test AgentProfileEnquiryDialog.test today/workspace.test Agents.test.tsx agentDiscovery.test AgentDashboardOverview.test AgentLeads.test AgentProductivity.test AgentSetupWizard.test AgentPackageSelection.test AgentListingInventoryCard.lifecycle AgentListings.presentation ShowingsCalendar.test AgentAnalytics.test AgentServicesReferral.test AdvertiseAgentJourneyPreviewPage.commercialTruth`. The later `AgentMicrosite.test` run passed 33 replacing 31. `AgentProductLandingPage.commercialTruth` added six passes on the actual public route.
+- [Offline component preview](file:///mnt/data/Agent-Profile-Enquiry-20261219.html) exercised the actual inline form, conversation list and filters with an in-memory transport. Chromium at 390 and 1366 px edited each of the four purposes' messages plus general, verified the matching queue and checked document width. All ten passed. The preview uses sample data and simplified styling. No session, API or persistence proof.
+- `pnpm run lint:tsnocheck-baseline` passed. `pnpm exec eslint` on the 17 correction files reported 231 warnings, zero errors. Focused TypeScript compiler API diagnostics passed for 11 runtime files. A wider check found missing test environment types and nullable fixture IDs. After adding fixture guards, all 17 files plus `vitest.client.setup.ts` passed under the project compiler options. `git diff --check origin/main..HEAD` passed. Full `pnpm run lint:check`, `pnpm run type-check`, build, database authority suite and CI remain unrun on this candidate. The local machine experienced heavy memory pressure during focused checks. Repeat ordered gates before push.
+
+### Remaining work in priority order
+
+1. **P0 external.** D-007 remains blocked. No live testing. Release Engineering and Edward must clear applicable Central Launch Register gates and record agent-only admission. Rehearse the B14 founder-operated queues via `/admin/agent-approvals`, `/admin/finance` and `/admin/review/:listingId`, including exception handling and pause. Confirm legal, catalogue, entitlement, bank and provider readiness on the admitted artifact. No change to launch authority here.
+2. **P1 acceptance.** Database consumer inspection only. `pnpm db:authority:status` classified disposable-worktree `listify_wt_agent_convergence_20261219_619bd206f2a7`, hash `1239d443a326c18435ac629604f47a8c37430663954d1192b4a60e82d0fcdf3b`, database unreachable. Manifest expected `0222_create_agency_specialisations.sql`. Actual ledger, attempts, ownership of the database, schema, reference roles and readiness unevaluated. No application, migration plan, recovery, data or protected access. The old workspace approval and head 0218 do not transfer. Through Chief of Staff obtain Edward's scoped approval for identity review and provisioning, then the reviewed migration plan and isolated fixture run.
+3. **P1 acceptance continued.** After readiness, run `server/__tests__/agent.dashboard-showings.smoke.test.ts` (four new no-stock cases plus general), `server/__tests__/integration.agent-launch-journey.test.ts` and governed `e2e/b04/independent-agent-paid-mvp.spec.ts`. The smoke cases check a second paid agent, a fresh API read, replay and a callback. They do not reauthenticate a browser. Extend paid single-focus browser controls alongside mixed, retain controlled verification mail and finance and require sign-out, owner-only history after reload, one notification and one lead per request, correct monthly terms and Let removal. Inspect with Edward before frontend integration. Stop on incorrect custody or unpaid access.
+
+## Historical evidence by milestone
+
+### December 12 baseline
 
 - **Branch:** `feat/agent-mvp-journey-20261212` (base `cf132d78`), **merged**
   via PR https://github.com/Doscoding187/real_estate_portal/pull/817
@@ -90,7 +116,7 @@ Ozow primary once approved), publish listings, and receive/manage enquiries.
 - October customer-copy draft is historical; November bundle supersedes
   it for legal wording (see clarification in that file).
 
-## Remaining blockers / next objective
+## December 12 blockers and next objective at that time
 
 - PR #817 merged 2026-12-12; canonical preview runs merged main.
   Next: production recovery workstream (Azure billing, legal
