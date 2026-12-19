@@ -1,6 +1,6 @@
 # Agent Operating Engine — MVP Journey (living report)
 
-_Last updated 2026-12-19 · Agent-first launch on hold · Local candidate fe582513 · Stored acceptance pending_
+_Last updated 2026-12-20 · Agent-first launch on hold · Local candidate 4a9aee982 · Stored acceptance pending_
 
 This file is the authoritative engineering record for the Agent MVP
 workstream. It is synchronized to the founder's Obsidian vault
@@ -13,6 +13,17 @@ milestones; never edit the vault copy independently.
 A real estate agent can discover Property Listify, register, verify,
 complete onboarding, buy R499 Launch Access (90 days, manual EFT today;
 Ozow primary once approved), publish listings, and receive/manage enquiries.
+
+## 20 December 2026 · First payer and client follow-through
+
+**HOLD paid opening.** Rechecked remote main at `6f8a71f1`. The same local branch and worktree continue from `d80a018c`. Checkpoint `4a9aee982` is unmerged and awaits founder inspection. The [Agent Operating System](<obsidian://open?vault=Property%20Listify%20OS&file=02%20-%20Product%20Engines%2FAgent%20Operating%20System>) owns the five outcomes, South African evidence, sales and rental use cases, and the distinction between collecting a payment and demonstrating a real new client served. The P0 and P1 assignments below still apply.
+
+- **Offer accuracy.** `App.tsx` wraps the wizard in `AgentListingAccessGate`. Its unpaid state blocks entry even though the underlying wizard has draft mechanics. Removed agent pre-access drafting promises across acquisition, role selection, help, preview, plans, dashboard and settings. Neutral preparation copy, unchanged activation policy. The selected audience's enabled product no longer displays the preparation notice on the plans page. The agent offer explains pre-listing contact, sale and rental enquiries and follow-up. The existing catalogue still controls price, term, limits and benefit labels. Review those labels and the public partner preview against approved marketing claims before opening.
+- **Returning to work.** `LeadPipeline` used a generic next action on reopen, even with a saved reminder. A contact attempt could then overwrite the intended step. Restore the pending action, retain it across a date change and clear the suggestion on completion without overwriting an edited contact field. For explicitly declared seller and landlord enquiries in New or Connected without linked inventory, prioritise the callback and omit the showing and buyer offer checks. No inference, change of stage, new owner workflow or change of custody, storage or entitlements.
+- **Verification.** Nine failing assertions reproduced the copy and conversation issues before correction. Used `SKIP_DB_INIT=1 pnpm exec vitest run --no-file-parallelism`. The client run with `AdvertiseWithUs.commercialTruth AdvertiseSellPage.commercialTruth AdvertiseAgentJourneyPreviewPage.commercialTruth AgentProductLandingPage.commercialTruth AgentPackageSelection.test SubscriptionPlans.test AssistedOnboardingRequestPage.test LeadPipeline.test AgentListingAccessGate` passed 58. The rerun of `LeadPipeline.test SubscriptionPlans.test` passed 11 replacing nine after two extra cases and a product key fixture correction. **60 distinct client tests in those nine files** and **29 commercialActivationPolicy.test tests** passed. The earlier wider 70-test run also passed with an AgentLeads React act warning. Runs overlap each other and the prior milestone.
+- **Preview.** [Open the offline review](file:///mnt/data/Agent-Commercial-Review-20261220.html). Real landing and lead components, sample catalogue and records, simplified styles and shell, no live navigation or saving. Chromium verified preparation, enabled offer, seller, landlord, buyer, tenant and general at 390 and 1366 px, 14 checks. The paid hero previously ended above the price at 1280 and 1366 px. Confirmed price and illustration fit vertically after allowing content height at 1280, 1366, 1536 and 1800 px. This verifies rendering only.
+- **Checks and limits.** Focused TypeScript diagnostics on the 16 files plus `vitest.client.setup.ts` found a missing product key in the plan test and then passed after correction. `pnpm exec eslint` on the change gave 121 warnings, zero errors. `pnpm run lint:tsnocheck-baseline` and `git diff --check` passed. Full project checks, build and CI remain pending. No database operation, external marketing, payment, push or deployment.
+- **Next acceptance.** On the approved isolated target below, carry the same action and due time from Tasks into a freshly authenticated conversation. Verify rescheduling without a replacement note, completion, storage and queue removal. Keep the general, buyer and tenant viewing controls. Check the enabled, unavailable and paused public paths including catalogue wording. Preserve the existing B04, single-market, mixed, isolation, expiry and release gates. An observed custody or entitlement failure stops acceptance immediately.
 
 ## 19 December 2026 · Independent agent launch decision
 
