@@ -33,7 +33,7 @@ const PREPARATION_PATHS: Array<{
 }> = [
   {
     audience: 'Agents',
-    description: 'Establish your professional presence and prepare private listing drafts.',
+    description: 'Set up your professional profile, service areas and specialisations.',
     href: '/advertise/sell/agents',
     label: 'Start Agent preparation',
   },
@@ -101,9 +101,11 @@ export function CommercialSubscriptionPlans() {
           </p>
         </div>
 
-        <div className="mx-auto mb-8 max-w-3xl">
-          <CommercialActivationNotice />
-        </div>
+        {!activation.isProductAvailable(AUDIENCE_PRODUCT_KEYS[selectedAudience]) ? (
+          <div className="mx-auto mb-8 max-w-3xl">
+            <CommercialActivationNotice />
+          </div>
+        ) : null}
 
         <Tabs
           value={selectedAudience}
@@ -244,8 +246,8 @@ function PreparationSubscriptionPlans() {
             Prepare your Property Listify workspace before commercial activation.
           </h1>
           <p className="text-lg text-slate-600">
-            Choose a role-specific preparation path. You can establish your presence and prepare
-            private work now; publishing remains available after approved commercial activation.
+            Choose your role to start setting up your account. Publishing requires active access
+            and approval.
           </p>
         </div>
 

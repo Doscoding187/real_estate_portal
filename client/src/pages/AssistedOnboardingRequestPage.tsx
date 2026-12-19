@@ -36,7 +36,7 @@ const PAGE_COPY: Record<AssistedRequestArea, { heading: string; intro: string }>
   agent: {
     heading: 'Get help with your agent account',
     intro:
-      'Agents can set up a profile and prepare listings now. Tell us what you need help with. Publishing and paid plans are not open yet.',
+      'Tell us where you need help with your agent account, profile, listing access or enquiries.',
   },
   agency_operations: {
     heading: 'Talk to us about your agency',

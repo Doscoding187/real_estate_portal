@@ -59,8 +59,8 @@ export default function AgentDashboard() {
           <section className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-amber-950">
             <h2 className="text-lg font-semibold">Prepare your professional workspace</h2>
             <p className="mt-2 text-sm">
-              Complete your profile and approval information. Listings, publishing and enquiries
-              unlock when you choose a plan.
+              Complete your profile and submit it for approval. Creating listings and receiving
+              online enquiries require active access and the relevant profile checks.
             </p>
             <div className="mt-3 flex flex-wrap gap-4 text-sm font-semibold underline">
               <a href="/agent/setup">Complete profile</a>

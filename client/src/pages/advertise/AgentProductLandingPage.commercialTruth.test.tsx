@@ -122,17 +122,17 @@ describe('public Agent product landing page', () => {
 
     expect(
       screen.getByRole('heading', {
-        name: 'Set up your agent profile and prepare your listings.',
+        name: 'Set up your professional agent profile.',
         level: 1,
       }),
     ).toBeInTheDocument();
     expect(screen.getByText('Publishing is not open yet')).toBeInTheDocument();
     expect(
       screen.getByText(
-        'You can set up your profile and prepare listings privately now. Publishing and paid plans open later.',
+        'You can prepare your profile now. Creating a listing requires active access and an approved profile.',
       ),
     ).toBeInTheDocument();
-    expect(screen.getAllByText('Prepare private listing drafts')).toHaveLength(1);
+    expect(screen.queryByText(/draft|prepare listings privately/i)).toBeNull();
     expect(screen.getByText('Publishing opens later.')).toBeInTheDocument();
 
     const preparationLinks = screen.getAllByRole('link', { name: /Set up your agent profile/i });
@@ -146,6 +146,13 @@ describe('public Agent product landing page', () => {
     );
 
     expect(useCatalogMock).not.toHaveBeenCalled();
+  });
+
+  it('does not promise drafts when access cannot be checked', () => {
+    commercialActivationMock.mockReturnValue({ isError: true, refetch: vi.fn() });
+    render(<AgentProductLandingPage />);
+    expect(screen.queryByText(/draft|prepare listings privately|R499/i)).toBeNull();
+    expect(screen.getByText(/Creating a listing requires active access/)).toBeInTheDocument();
   });
 
   it('does not advertise a paid offer, invoice request, or activation period while activation is disabled', () => {
@@ -163,6 +170,10 @@ describe('public Agent product landing page', () => {
   it('retains the catalog-driven commercial presentation for a separately enabled runtime', () => {
     render(<AgentCommercialLandingPage />);
 
+    expect(screen.getByText(/sellers and landlords can enquire before you list/i)).toBeVisible();
+    expect(screen.getByText(/buyers and tenants can enquire about/i)).toBeVisible();
+    expect(screen.getByText(/or guaranteed leads/i)).toBeVisible();
+    expect(screen.queryByText(/payout state|complete supported Agent workspace/i)).toBeNull();
     expect(screen.getAllByText('R499').length).toBeGreaterThan(0);
     expect(screen.getAllByText(/select “I’ve paid”/i).length).toBeGreaterThan(0);
     expect(screen.queryByText(/uploading payment proof|submit (the payment )?proof/i)).toBeNull();

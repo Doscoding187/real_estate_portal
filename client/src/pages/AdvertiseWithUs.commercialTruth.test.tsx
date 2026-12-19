@@ -83,7 +83,7 @@ describe('public advertise entry', () => {
     expect(screen.getByTestId('advertise-preparation-page')).toBeInTheDocument();
     expect(
       screen.getByRole('heading', {
-        name: 'Set up your Property Listify workspace now. Publishing opens soon.',
+        name: 'Set up your Property Listify workspace.',
         level: 1,
       }),
     ).toBeInTheDocument();
@@ -101,7 +101,7 @@ describe('public advertise entry', () => {
       '/advertise/sell/developers',
     );
     expect(
-      screen.getByText(/does not start a payment, grant a paid plan, or make anything public/i),
+      screen.getByText(/Agents need active access and profile approval before creating a listing/i),
     ).toBeInTheDocument();
     expect(useCommercialCatalog).not.toHaveBeenCalled();
   });

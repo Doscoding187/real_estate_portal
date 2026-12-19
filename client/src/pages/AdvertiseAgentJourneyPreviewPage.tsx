@@ -161,7 +161,7 @@ const agentSteps = [
   {
     number: '04',
     title: 'Start after payment verification',
-    text: 'Finance verification activates the paid term; payment proof alone does not.',
+    text: 'Select “I’ve paid” after your EFT. Finance verification activates the paid term.',
   },
 ];
 
@@ -169,7 +169,7 @@ const agentFaqs = [
   {
     question: 'What is Agent Launch Access?',
     answer:
-      'It is a paid, once-off 90-day term for the complete supported Agent workspace. The current price, term and active-listing limit are confirmed from the current price list, and access does not renew automatically.',
+      'It is a paid, once-off 90-day term for agent listing and enquiry tools. The current price, term and active-listing limit are confirmed from the current price list, and access does not renew automatically.',
   },
   {
     question: 'What do I get during Launch Access?',
@@ -179,7 +179,7 @@ const agentFaqs = [
   {
     question: 'Can I publish a listing as soon as I create it?',
     answer:
-      'No. Before approved commercial activation, listings can be prepared as private drafts. After access is activated, eligible listings must still pass the normal review and publication rules before they appear publicly.',
+      'No. You need an approved profile and active access to create a listing. Each property must pass review before publication.',
   },
   {
     question: 'How many active listings are included?',
@@ -194,7 +194,7 @@ const agentFaqs = [
   {
     question: 'When does my access begin?',
     answer:
-      'The paid term begins after Property Listify finance verifies your manual EFT payment. Requesting an invoice or submitting payment proof does not activate access.',
+      'The paid term begins after Property Listify finance verifies your manual EFT payment. Requesting an invoice or selecting “I’ve paid” does not activate access.',
   },
   {
     question: 'What happens when the 90 days end?',
@@ -351,8 +351,8 @@ export default function AdvertiseAgentJourneyPreviewPage() {
             <div className="mt-7 flex items-start gap-3 rounded-2xl border border-blue-100 bg-[#f3f6fb] px-5 py-4 text-sm leading-6 text-slate-700">
               <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#0f3d7c]" aria-hidden="true" />
               <p>
-                Profiles and drafts can be prepared privately. Public listings require approved
-                commercial activation and normal review. Launch Access does not guarantee search
+                You can prepare your profile before activation. Listings require active access,
+                profile approval and review. Launch Access does not guarantee search
                 priority, traffic, enquiries, leads or sales.
               </p>
             </div>

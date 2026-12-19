@@ -175,6 +175,20 @@ function enquiryPrice(property: NonNullable<Lead['property']>) {
   return withRentalPeriod(price, property.listingType);
 }
 
+function isOwnerProspect(lead: Lead) {
+  const stage = getPipelineStageForLeadStatus(lead.status);
+  return !lead.property && !lead.land && !lead.commercial &&
+    (stage === 'new' || stage === 'contacted') &&
+    (lead.profileIntent === 'sell' || lead.profileIntent === 'let');
+}
+
+// Completion stores an outcome in nextAction. Only a pending reminder has a future action.
+function contactAction(lead: Lead) {
+  if (!lead.nextFollowUp || !lead.nextAction) return 'Try again or use another channel';
+  // Scheduling allows longer notes than a contact log. Never silently cut one down for submission.
+  return lead.nextAction.length <= 255 ? lead.nextAction : '';
+}
+
 function getLeadNextMove(lead: Lead) {
   const stage = getPipelineStageForLeadStatus(lead.status);
 
@@ -188,8 +202,16 @@ function getLeadNextMove(lead: Lead) {
     };
   }
 
-  if ((stage === 'new' || stage === 'contacted') &&
-      (lead.profileIntent === 'sell' || lead.profileIntent === 'let')) {
+  if (isOwnerProspect(lead)) {
+    if (lead.nextFollowUp) {
+      return {
+        eyebrow: 'Owner enquiry',
+        title: 'Keep the agreed callback',
+        description: 'Check the reminder and record the outcome when you have spoken.',
+        action: 'followUp',
+        actionLabel: 'Review follow-up',
+      };
+    }
     const call = stage === 'new' && Boolean(lead.phone);
     return {
       eyebrow: 'Owner enquiry',
@@ -353,11 +375,12 @@ export function LeadPipeline({ className, propertyId, selectedLeadId, transactio
         enabled: !!selectedLead?.id,
       },
     );
+  const ownerProspect = selectedLead && isOwnerProspect(selectedLead);
   const { data: offerReadiness, isLoading: offerReadinessLoading } =
     trpc.agent.getLeadOfferReadiness.useQuery(
       { leadId: selectedLead?.id ?? 0 },
       {
-        enabled: !!selectedLead?.id,
+        enabled: !!selectedLead?.id && !ownerProspect,
       },
     );
 
@@ -435,12 +458,12 @@ export function LeadPipeline({ className, propertyId, selectedLeadId, transactio
         setNewActivityNote('');
         setContactNextFollowUp('');
         const nextFollowUp = input.nextFollowUp;
+        setSelectedLead(current =>
+          current?.id === input.leadId
+            ? { ...current, nextFollowUp: nextFollowUp ?? current.nextFollowUp, nextAction: input.nextAction }
+            : current,
+        );
         if (nextFollowUp !== undefined) {
-          setSelectedLead(current =>
-            current?.id === input.leadId
-              ? { ...current, nextFollowUp, nextAction: input.nextAction }
-              : current,
-          );
           setFollowUpForm({ nextFollowUp: toDateTimeLocal(nextFollowUp), note: '' });
         }
       }
@@ -466,12 +489,19 @@ export function LeadPipeline({ className, propertyId, selectedLeadId, transactio
   const setLeadFollowUpMutation = trpc.agent.setLeadFollowUp.useMutation({
     onSuccess: (result, input) => {
       toast.success('Follow-up scheduled');
-      if (selectedLead?.id === input.leadId)
+      if (selectedLead?.id === input.leadId) {
+        const scheduled = {
+          ...selectedLead,
+          nextFollowUp: result.nextFollowUp,
+          nextAction: input.note || (selectedLead.nextFollowUp && selectedLead.nextAction) || null,
+        };
         setFollowUpForm({ nextFollowUp: toDateTimeLocal(result.nextFollowUp), note: '' });
+        setContactNextAction(value =>
+          value === contactAction(selectedLead) ? contactAction(scheduled) : value,
+        );
+        setSelectedLead(current => current?.id === input.leadId ? scheduled : current);
+      }
       void utils.agent.getLeadActivities.invalidate({ leadId: input.leadId });
-      setSelectedLead(current =>
-        current?.id === input.leadId ? { ...current, nextFollowUp: result.nextFollowUp } : current,
-      );
       void utils.agent.getLeadsPipeline.invalidate();
       void utils.agent.getMyFollowUps.invalidate();
       void utils.agent.getActivationMilestones.invalidate();
@@ -488,7 +518,10 @@ export function LeadPipeline({ className, propertyId, selectedLeadId, transactio
           ? { ...current, nextFollowUp: null, nextAction: input.note }
           : current,
       );
-      if (selectedLead?.id === input.leadId) setFollowUpForm({ nextFollowUp: '', note: '' });
+      if (selectedLead?.id === input.leadId) {
+        setFollowUpForm({ nextFollowUp: '', note: '' });
+        setContactNextAction(value => value === contactAction(selectedLead) ? '' : value);
+      }
       await Promise.all([
         utils.agent.getLeadActivities.invalidate({ leadId: input.leadId }),
         utils.agent.getLeadsPipeline.invalidate(),
@@ -586,7 +619,7 @@ export function LeadPipeline({ className, propertyId, selectedLeadId, transactio
     setSelectedLead(lead);
     setContactChannel('call');
     setContactOutcome('no_answer');
-    setContactNextAction('Try again or use another channel');
+    setContactNextAction(contactAction(lead));
     setContactNextFollowUp('');
     setNewActivityNote('');
     setFollowUpForm({ nextFollowUp: toDateTimeLocal(lead.nextFollowUp), note: '' });
@@ -1133,6 +1166,14 @@ export function LeadPipeline({ className, propertyId, selectedLeadId, transactio
                   </div>
                 </div>
 
+                {selectedLead.nextFollowUp && selectedLead.nextAction &&
+                  !['converted', 'lost', 'closed'].includes(selectedLead.status) ? (
+                  <div className="relative mt-4 rounded-xl bg-blue-50 p-4 text-sm text-blue-950">
+                    <p className="font-semibold">Next action</p>
+                    <p className="mt-1 break-words">{selectedLead.nextAction}</p>
+                  </div>
+                ) : null}
+
                 {selectedLead.commercial ? (
                   <div className="relative mt-5 flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/80 p-4 text-sm">
                     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-emerald-700 shadow-sm">
@@ -1241,7 +1282,7 @@ export function LeadPipeline({ className, propertyId, selectedLeadId, transactio
                         </p>
                         <h3 className="mt-1 font-semibold text-slate-950">Lead timeline</h3>
                       </div>
-                      {!selectedLead.commercial ? (
+                      {!selectedLead.commercial && !ownerProspect ? (
                         <Button
                           variant="outline"
                           size="sm"
@@ -1566,55 +1607,57 @@ export function LeadPipeline({ className, propertyId, selectedLeadId, transactio
                     </div>
                   </section>
 
-                  <section
-                    id={`lead-readiness-${selectedLead.id}`}
-                    className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">
-                          Deal checks
-                        </p>
-                        <h3 className="mt-1 font-semibold text-slate-950">Offer readiness</h3>
-                      </div>
-                      {offerReadinessLoading ? (
-                        <span className="text-xs font-semibold text-slate-500">Checking…</span>
-                      ) : selectedOfferCanMove ? (
-                        <span className="text-xs font-semibold text-emerald-700">
-                          Ready to offer
-                        </span>
-                      ) : (
-                        <span className="text-xs font-semibold text-amber-700">In progress</span>
-                      )}
-                    </div>
-                    <OfferReadinessChecklist
-                      listingType={selectedLead.property?.listingType}
-                      readiness={selectedOfferReadiness}
-                      canMoveToOffer={selectedOfferCanMove}
-                      blockers={selectedOfferBlockers}
-                      isLoading={offerReadinessLoading}
-                      isSaving={setLeadOfferReadinessMutation.isPending}
-                      onToggle={key => toggleReadinessItem(selectedLead.id, key)}
-                    />
-                    {selectedLeadStage?.id !== 'offer' && selectedLeadStage?.id !== 'closed' ? (
-                      <Button
-                        className="mt-4 w-full"
-                        disabled={
-                          !selectedOfferCanMove ||
-                          offerReadinessLoading ||
-                          setLeadOfferReadinessMutation.isPending
-                        }
-                        onClick={() => moveLeadToStage(selectedLead, 'offer')}
-                      >
-                        {!selectedOfferCanMove ? (
-                          <Lock className="mr-2 h-4 w-4" />
+                  {!ownerProspect ? (
+                    <section
+                      id={`lead-readiness-${selectedLead.id}`}
+                      className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+                            Deal checks
+                          </p>
+                          <h3 className="mt-1 font-semibold text-slate-950">Offer readiness</h3>
+                        </div>
+                        {offerReadinessLoading ? (
+                          <span className="text-xs font-semibold text-slate-500">Checking…</span>
+                        ) : selectedOfferCanMove ? (
+                          <span className="text-xs font-semibold text-emerald-700">
+                            Ready to offer
+                          </span>
                         ) : (
-                          <ArrowRight className="mr-2 h-4 w-4" />
+                          <span className="text-xs font-semibold text-amber-700">In progress</span>
                         )}
-                        Move to Offer
-                      </Button>
-                    ) : null}
-                  </section>
+                      </div>
+                      <OfferReadinessChecklist
+                        listingType={selectedLead.property?.listingType}
+                        readiness={selectedOfferReadiness}
+                        canMoveToOffer={selectedOfferCanMove}
+                        blockers={selectedOfferBlockers}
+                        isLoading={offerReadinessLoading}
+                        isSaving={setLeadOfferReadinessMutation.isPending}
+                        onToggle={key => toggleReadinessItem(selectedLead.id, key)}
+                      />
+                      {selectedLeadStage?.id !== 'offer' && selectedLeadStage?.id !== 'closed' ? (
+                        <Button
+                          className="mt-4 w-full"
+                          disabled={
+                            !selectedOfferCanMove ||
+                            offerReadinessLoading ||
+                            setLeadOfferReadinessMutation.isPending
+                          }
+                          onClick={() => moveLeadToStage(selectedLead, 'offer')}
+                        >
+                          {!selectedOfferCanMove ? (
+                            <Lock className="mr-2 h-4 w-4" />
+                          ) : (
+                            <ArrowRight className="mr-2 h-4 w-4" />
+                          )}
+                          Move to Offer
+                        </Button>
+                      ) : null}
+                    </section>
+                  ) : null}
 
                   <details className="group overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                     <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-5 [&::-webkit-details-marker]:hidden">

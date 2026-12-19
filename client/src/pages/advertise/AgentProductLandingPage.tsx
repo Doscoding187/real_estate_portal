@@ -40,6 +40,7 @@ import {
   getCommercialTermPresentation,
 } from '@/lib/commercialCatalog';
 import { getAccountAuthHref } from '@/lib/publicNavigation';
+import { cn } from '@/lib/utils';
 import { COMMERCIAL_HERO_CLASS } from './commercialHero';
 
 const AGENT_ACCOUNT_START_HREF = getAccountAuthHref('register', '/agent/select-package', {
@@ -71,9 +72,9 @@ const AGENT_CAPABILITIES: readonly AgentCapability[] = [
   },
   {
     label: 'Enquiries',
-    title: 'Keep interest connected to the property.',
+    title: 'Know why someone got in touch.',
     description:
-      'See what a prospect is asking about so the next conversation starts with useful context.',
+      'See the property behind a listing enquiry or the message sent through your profile.',
     href: '/agent/leads',
     icon: Inbox,
     matches: ['lead', 'enquir'],
@@ -82,7 +83,7 @@ const AGENT_CAPABILITIES: readonly AgentCapability[] = [
     label: 'Follow-up',
     title: 'Know what needs attention next.',
     description:
-      'Use supported activity and productivity views to keep the work after the enquiry visible.',
+      'Record a contact attempt, set a reminder and return to the conversation when it is due.',
     href: '/agent/productivity',
     icon: BellRing,
     matches: [],
@@ -91,48 +92,30 @@ const AGENT_CAPABILITIES: readonly AgentCapability[] = [
     label: 'Agent profile',
     title: 'Build a professional Property Listify presence.',
     description:
-      'Connect your public Agent identity to the inventory and work you bring to the marketplace.',
+      'Share one link with your service areas, specialisations and available properties.',
     href: '/agent/settings',
     icon: UserRound,
     matches: ['profile', 'directory'],
-  },
-  {
-    label: 'Analytics',
-    title: 'See more of what is happening.',
-    description:
-      'Use the supported analytics and reporting views to learn what is moving across your work.',
-    href: '/agent/analytics',
-    icon: BarChart3,
-    matches: ['analytic', 'report'],
-  },
-  {
-    label: 'Earnings',
-    title: 'Keep commissions in view.',
-    description:
-      'Track commissions, payout state and exportable earnings records alongside the rest of your agent work.',
-    href: '/agent/earnings',
-    icon: CircleDollarSign,
-    matches: ['commission', 'earning'],
   },
 ];
 
 const JOURNEY_STEPS = [
   {
-    label: 'List',
-    title: 'Publish and manage inventory',
-    description: 'Keep the properties behind your business organised and visible.',
+    label: 'Introduce yourself',
+    title: 'Share your profile',
+    description: 'Give local clients a way to reach you even before you have a listing.',
     icon: ListChecks,
   },
   {
     label: 'Get discovered',
-    title: 'Participate in normal discovery',
-    description: 'Your listings become part of Property Listify discovery surfaces.',
+    title: 'Publish your properties',
+    description: 'Submit homes for review. Approved properties can appear in search.',
     icon: MapPin,
   },
   {
     label: 'Receive enquiries',
     title: 'Bring interest back with context',
-    description: 'Know which property prompted the conversation where supported.',
+    description: 'See whether the client came through a property or your profile.',
     icon: MessageSquareText,
   },
   {
@@ -144,7 +127,7 @@ const JOURNEY_STEPS = [
   {
     label: 'Progress the opportunity',
     title: 'Move the relationship forward',
-    description: 'Use the supported workflow for viewings, offers and continued follow-up.',
+    description: 'Review your notes and agree the next step with the client.',
     icon: Workflow,
   },
 ] as const;
@@ -153,7 +136,7 @@ const FAQS = [
   {
     question: 'What is Agent Launch Access?',
     answer:
-      'Agent Launch Access is a paid, once-off introductory term that gives you 90 days of the strongest supported Agent workspace available in Property Listify. It is designed to give you enough time to use the product against real inventory and business activity.',
+      'One payment gives you 90 days to manage sale and rental listings, receive online enquiries and track follow-ups. Your profile must meet the approval and publication requirements. Each listing goes through review.',
   },
   {
     question: 'Is the Launch Access price monthly?',
@@ -374,6 +357,7 @@ function LaunchAccessCard({ product }: { product?: CommercialProduct }) {
       </div>
 
       <div className="mt-8 space-y-4">
+        <p className="font-semibold text-slate-800">Plan features</p>
         {product.benefits.map(benefit => (
           <div key={benefit} className="flex items-start gap-2.5 text-sm leading-6 text-slate-700">
             <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center text-[var(--brand-blue)]">
@@ -474,7 +458,7 @@ export function AgentCommercialLandingPage() {
       <EnhancedNavbar />
 
       <main id="main-content">
-        <section data-commercial-hero="true" className={COMMERCIAL_HERO_CLASS}>
+        <section data-commercial-hero="true" className={cn(COMMERCIAL_HERO_CLASS, 'xl:h-auto')}>
           <div
             className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_78%_18%,rgba(0,92,168,0.28),transparent_34%)]"
             aria-hidden="true"
@@ -497,9 +481,9 @@ export function AgentCommercialLandingPage() {
                   Run your listings, enquiries and follow-ups from one place.
                 </h1>
                 <p className="mt-7 max-w-xl text-lg leading-8 text-slate-300 sm:text-xl sm:leading-9">
-                  Property Listify helps bring the work around every listing into one connected
-                  Agent workspace — from managing inventory and participating in discovery to
-                  keeping property interest and the next action in view.
+                  Share your approved profile and show the areas you cover. With enquiry access,
+                  sellers and landlords can enquire before you list a property. Buyers and tenants
+                  can enquire about homes you publish for sale or rent.
                 </p>
                 <div className="mt-9 flex flex-wrap gap-3">
                   <a
@@ -559,9 +543,8 @@ export function AgentCommercialLandingPage() {
               eyebrow="The agent work"
               title="There is more work behind every listing than publishing it."
             >
-              Property Listify is designed around the connected flow that follows: inventory,
-              discovery, enquiries, follow-up and the opportunity that may come from the next
-              conversation.
+              Start with an owner looking for advice or someone looking for a home.
+              Keep the enquiry, contact history and next action together.
             </SectionIntro>
             <AgentWorkflow />
           </div>
@@ -589,7 +572,7 @@ export function AgentCommercialLandingPage() {
                   icon: BellRing,
                   eyebrow: 'Common challenge',
                   title: 'Keep follow-up visible',
-                  text: 'The opportunity often lives between enquiry, response, viewing and the next action. Keep that work easier to see.',
+                  text: 'Save a callback when someone is busy. Return to the original message when you call again.',
                 },
                 {
                   icon: ClipboardCheck,
@@ -600,8 +583,8 @@ export function AgentCommercialLandingPage() {
                 {
                   icon: BarChart3,
                   eyebrow: 'Common challenge',
-                  title: 'See the business picture',
-                  text: 'Where supported, activity and analytics views help you understand more than whether a listing is online.',
+                  title: 'Check what moved forward',
+                  text: 'Review contact notes to see who replied and which conversations still need attention.',
                 },
               ].map(item => {
                 const Icon = item.icon;
@@ -652,7 +635,7 @@ export function AgentCommercialLandingPage() {
             <div className="mt-12">
               <AgentWorkspacePreview />
             </div>
-            <div className="mt-12 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            <div className="mt-12 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
               {AGENT_CAPABILITIES.map(capability => {
                 const included = product
                   ? hasMatchingBenefit(product, capability.matches) ||
@@ -761,15 +744,15 @@ export function AgentCommercialLandingPage() {
                 </SectionIntro>
                 <div className="mt-8 grid gap-4 sm:grid-cols-2">
                   <a
-                    href="/agent/analytics"
+                    href="/agent/productivity"
                     className="flex h-full flex-col rounded-2xl border border-slate-200 bg-slate-50 p-6 transition hover:border-blue-200 hover:bg-white"
                   >
                     <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-[var(--brand-blue)] shadow-sm">
                       <BarChart3 className="h-5 w-5" aria-hidden="true" />
                     </span>
-                    <h3 className="mt-4 font-bold text-slate-950">Analytics and reporting</h3>
+                    <h3 className="mt-4 font-bold text-slate-950">Follow-up queue</h3>
                     <p className="mt-3 flex-1 text-sm leading-7 text-slate-600">
-                      Understand supported listing and enquiry activity across your Agent workspace.
+                      Check which callbacks are due and record the outcome of each one.
                     </p>
                   </a>
                   <a
@@ -781,7 +764,7 @@ export function AgentCommercialLandingPage() {
                     </span>
                     <h3 className="mt-4 font-bold text-slate-950">Lead pipeline</h3>
                     <p className="mt-3 flex-1 text-sm leading-7 text-slate-600">
-                      Work every enquiry with stages, notes, follow-ups and viewing scheduling.
+                      Review each enquiry, add notes and update its stage as the conversation progresses.
                     </p>
                   </a>
                 </div>
@@ -801,7 +784,7 @@ export function AgentCommercialLandingPage() {
                 <div className="mt-8 space-y-3">
                   {[
                     'Activity across your work',
-                    'Listing and enquiry reporting',
+                    'Contact history and outcomes',
                     'Pipeline and follow-up visibility',
                   ].map(item => (
                     <div
@@ -831,12 +814,11 @@ export function AgentCommercialLandingPage() {
                   90-Day Launch Access
                 </p>
                 <h2 className="mt-5 font-serif text-4xl font-semibold leading-tight tracking-[-0.04em] text-slate-950 md:text-6xl">
-                  Experience the complete supported Agent workspace.
+                  See what 90 days of follow-up brings.
                 </h2>
                 <p className="mt-6 max-w-xl text-lg leading-8 text-slate-600">
-                  Launch Access is intentionally broad. It gives you enough time to load real
-                  inventory, use the supported Agent tools and decide whether Property Listify
-                  belongs in your business before normal long-term products are introduced.
+                  Check which enquiries led to conversations, which callbacks you kept and
+                  whether the service earned a place in your business.
                 </p>
                 <div className="mt-9 space-y-4 text-sm leading-7 text-slate-700">
                   <div className="flex items-start gap-3">
@@ -924,7 +906,7 @@ function AgentPreparationLandingPage({
     <div className="min-h-screen bg-[var(--surface)] text-slate-950">
       <SEOHead
         title="Set up your agent profile | Property Listify"
-        description="Create your Property Listify agent account, complete your professional profile and prepare private listing drafts. Publishing is not open yet."
+        description="Create your Property Listify agent account, add your service areas and prepare your professional profile. Publishing is not open yet."
         canonicalUrl="/advertise/sell/agents"
       />
       <EnhancedNavbar />
@@ -950,12 +932,11 @@ function AgentPreparationLandingPage({
                   For independent property agents
                 </p>
                 <h1 className="mt-6 font-serif text-5xl font-semibold leading-[1.03] tracking-[-0.05em] text-white sm:text-6xl lg:text-7xl">
-                  Set up your agent profile and prepare your listings.
+                  Set up your professional agent profile.
                 </h1>
                 <p className="mt-7 max-w-2xl text-lg leading-8 text-slate-300 sm:text-xl sm:leading-9">
-                  Create and verify your account, complete your professional profile and the areas
-                  you cover, then create, save and return to private listing drafts. Publishing is
-                  not open yet.
+                  Verify your email, introduce yourself and tell prospective clients where you
+                  work and which property services you offer.
                 </p>
                 <div className="mt-9 flex flex-wrap gap-3">
                   <a
@@ -975,7 +956,10 @@ function AgentPreparationLandingPage({
               </div>
 
               <div className="relative rounded-[30px] border border-white/15 bg-white/10 p-6 shadow-[0_28px_80px_rgba(15,23,42,0.24)] backdrop-blur sm:p-8">
-                <CommercialActivationNotice {...PUBLIC_PUBLISHING_NOTICE} />
+                <CommercialActivationNotice
+                  title={PUBLIC_PUBLISHING_NOTICE.title}
+                  message="You can prepare your profile now. Creating a listing requires active access and an approved profile."
+                />
               </div>
             </div>
           </div>
@@ -984,8 +968,7 @@ function AgentPreparationLandingPage({
         <section className="border-b border-slate-200 bg-white py-24 md:py-32">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <SectionIntro eyebrow="Get ready" title="What you can do today.">
-              You can set up your profile and organise your listings privately. This does not
-              publish anything or start a paid plan.
+              Setting up your profile does not start a paid plan or publish a property.
             </SectionIntro>
             <div className="mt-12 grid gap-5 md:grid-cols-2 xl:grid-cols-4">
               {[
@@ -997,17 +980,17 @@ function AgentPreparationLandingPage({
                 {
                   icon: UserRound,
                   title: 'Complete your professional profile',
-                  text: 'Add your profile information and the areas you cover.',
+                  text: 'Add a photo, contact details and a short introduction.',
                 },
                 {
                   icon: ListChecks,
-                  title: 'Prepare private listing drafts',
-                  text: 'Create, save, reopen and continue working on inventory without making it public.',
+                  title: 'Describe your market',
+                  text: 'Choose your service areas and specialisations.',
                 },
                 {
                   icon: ClipboardCheck,
-                  title: 'Be ready for publishing',
-                  text: 'Add the details we will need when publishing opens.',
+                  title: 'Prepare for review',
+                  text: 'Check your details before submitting your profile for approval.',
                 },
               ].map(item => {
                 const Icon = item.icon;
@@ -1040,8 +1023,8 @@ function AgentPreparationLandingPage({
                 Publishing opens later.
               </h2>
               <p className="mt-5 max-w-3xl text-base leading-8 text-slate-700">
-                Your drafts stay private. Publishing your listings and receiving enquiries through
-                Property Listify are not open yet.
+                Paid plans are unavailable here. Once you have access and meet the profile
+                requirements, you can create a listing and submit it for review.
               </p>
               <a
                 href={AGENT_PREPARATION_START_HREF}
