@@ -1,3 +1,5 @@
+import { loadProfileIntents } from './services/agentProfileIntent';
+import type { ProfileIntent } from '../shared/agentProfileIntent';
 import { router } from './_core/trpc';
 import { agentProcedure, publicProcedure } from './_core/trpc';
 import { z } from 'zod';
@@ -1054,6 +1056,7 @@ export const agentRouter = router({
         db,
         commercialLeadContextCandidateIds(leadsList.map(({ lead }) => lead)),
       );
+      const profileIntents = await loadProfileIntents(db, leadsList.map(({ lead }) => lead));
       const deliverySnapshots = await getLeadDeliverySnapshotsForLeadIds({
         database: db,
         leadIds: leadsList.map(({ lead }) => lead.id),
@@ -1061,6 +1064,7 @@ export const agentRouter = router({
 
       // Define Output Type
       interface LeadPipelineItem {
+        profileIntent?: ProfileIntent;
         id: number;
         name: string;
         email: string;
@@ -1146,6 +1150,7 @@ export const agentRouter = router({
           phone: lead.phone,
           message: lead.message,
           status: lead.status,
+          profileIntent: profileIntents.get(lead.id),
           source: lead.leadSource || lead.source || 'web',
           consent: {
             capturedAt: lead.consentCapturedAt || null,
@@ -1737,9 +1742,11 @@ export const agentRouter = router({
         db,
         commercialLeadContextCandidateIds(leadsList.map(({ lead }) => lead)),
       );
+      const profileIntents = await loadProfileIntents(db, leadsList.map(({ lead }) => lead));
 
       return leadsList.map(({ lead, property }) => ({
         ...lead,
+        profileIntent: profileIntents.get(lead.id),
         property: property
           ? {
               id: property.id,
@@ -1795,8 +1802,10 @@ export const agentRouter = router({
         db,
         commercialLeadContextCandidateIds(followUps.map(({ lead }) => lead)),
       );
+      const profileIntents = await loadProfileIntents(db, followUps.map(({ lead }) => lead));
 
       return followUps.map(({ lead, property }) => ({
+        profileIntent: profileIntents.get(lead.id),
         id: lead.id,
         name: lead.name,
         email: lead.email,

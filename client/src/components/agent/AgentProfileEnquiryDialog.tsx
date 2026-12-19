@@ -1,3 +1,4 @@
+import { isProfileIntent, type ProfileIntent } from '@shared/agentProfileIntent';
 import { useEffect, useId, useState } from 'react';
 import { CheckCircle2, Loader2, Send } from 'lucide-react';
 import { toast } from 'sonner';
@@ -31,6 +32,7 @@ type AgentProfileEnquiryDialogProps = {
   presentation?: 'dialog' | 'inline';
   /** Editable starting message, e.g. carried from a directory journey intent. */
   initialMessage?: string;
+  initialIntent?: ProfileIntent;
   /** Lead provenance carried through existing supported fields. */
   sourceSurface?: string;
   leadSource?: string;
@@ -41,6 +43,7 @@ type AgentProfileEnquiryForm = {
   email: string;
   phone: string;
   message: string;
+  profileIntent?: ProfileIntent;
   consentAccepted: boolean;
   website: string;
 };
@@ -66,6 +69,7 @@ export function AgentProfileEnquiryDialog({
   onSubmitted,
   presentation = 'dialog',
   initialMessage,
+  initialIntent,
   sourceSurface = 'agent_profile_enquiry',
   leadSource = 'agent_profile',
 }: AgentProfileEnquiryDialogProps) {
@@ -81,7 +85,7 @@ export function AgentProfileEnquiryDialog({
 
   useEffect(() => {
     if (!open) return;
-    setForm({ ...emptyForm(), message: initialMessage ?? '' });
+    setForm({ ...emptyForm(), message: initialMessage ?? '', profileIntent: initialIntent });
     setCaptureRequestId(createLeadCaptureRequestId());
     setAcknowledgement(null);
     setSubmissionError(null);
@@ -155,6 +159,7 @@ export function AgentProfileEnquiryDialog({
       email: form.email.trim(),
       phone: form.phone.trim(),
       message: form.message.trim(),
+      profileIntent: form.profileIntent,
       leadType: 'inquiry',
       source: 'agent_profile',
       sourceSurface,
@@ -259,6 +264,30 @@ export function AgentProfileEnquiryDialog({
                 autoComplete="email"
                 required
               />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor={`${fieldPrefix}-purpose`}>Enquiry purpose</Label>
+              <select
+                id={`${fieldPrefix}-purpose`}
+                className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                value={form.profileIntent ?? ''}
+                onChange={event => {
+                  const value = event.target.value;
+                  setForm(current => ({
+                    ...current,
+                    profileIntent: isProfileIntent(value) ? value : undefined,
+                    // Discard a conflicting suggestion, never the visitor's own words.
+                    message: current.message === initialMessage ? '' : current.message,
+                  }));
+                }}
+              >
+                <option value="">General enquiry</option>
+                <option value="buy">Buy a property</option>
+                <option value="sell">Sell my property</option>
+                <option value="rent">Find a property to rent</option>
+                <option value="let">Let out my property</option>
+              </select>
             </div>
 
             <div className="space-y-2">

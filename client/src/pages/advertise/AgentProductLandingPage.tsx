@@ -163,7 +163,7 @@ const FAQS = [
   {
     question: 'When do my 90 days begin?',
     answer:
-      'Your 90 days begin only after Property Listify finance verifies your manual EFT payment. Requesting an invoice or uploading payment proof does not activate access.',
+      'Your 90 days begin only after Property Listify finance verifies your manual EFT payment. Requesting an invoice or sending a payment notice does not activate access.',
   },
   {
     question: 'How many active listings can I manage?',
@@ -183,7 +183,7 @@ const FAQS = [
   {
     question: 'How do I pay?',
     answer:
-      'Request an invoice, pay by manual EFT and submit the payment proof through the supported assisted process. Finance verification is the activation authority.',
+      'Request an invoice and pay by manual EFT using the reference on your invoice. Select “I’ve paid” to notify us. Access starts when our finance team confirms the payment.',
   },
   {
     question: 'Can I speak to Property Listify first?',
@@ -397,7 +397,7 @@ function LaunchAccessCard({ product }: { product?: CommercialProduct }) {
       <div className="mt-8 rounded-2xl bg-slate-50 px-5 py-5 text-sm leading-6 text-slate-600">
         <p className="font-semibold text-slate-800">How activation works</p>
         <p className="mt-2">
-          Request an invoice, pay by manual EFT and submit proof. Finance verification starts the
+          Request an invoice, pay by manual EFT and select “I’ve paid”. Finance verification starts the
           {` ${term.label.toLowerCase()}`} period.{' '}
           {term.renewalLabel || 'There is no automatic renewal.'}
         </p>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { agenda, filterPipeline, matchesTransactionFilter, transactionType } from './workspace';
-import { authoredTransactionType } from './workspace';
+import { authoredTransactionType, leadContext } from './workspace';
 
 describe('workspace transaction filter', () => {
   it('uses only canonical listing type and keeps unclassified records selectable', () => {
@@ -22,6 +22,19 @@ describe('workspace transaction filter', () => {
     expect(filterPipeline(pipeline, 'sale').new).toEqual([sale]);
     expect(filterPipeline(pipeline, 'rent').new).toEqual([rent]);
     expect(filterPipeline(pipeline, 'unknown').new).toEqual([unknown]);
+  });
+
+  it.each([
+    ['buy', 'Buyer', 'sale'], ['sell', 'Seller', 'sale'],
+    ['rent', 'Tenant', 'rent'], ['let', 'Landlord', 'rent'],
+  ] as const)('keeps %s in the correct queue after a callback', (profileIntent, role, transaction) => {
+    const lead = { profileIntent, source: 'agent_discovery', property: null } as never;
+    const general = { source: 'agent_profile', message: 'I want to sell' } as never;
+    const pipeline = { contacted: [lead, general] };
+    expect(leadContext(lead)).toBe(role + ' · Agent discovery');
+    expect(leadContext(general)).toBe('Public profile enquiry');
+    expect(filterPipeline(pipeline, transaction).contacted).toEqual([lead]);
+    expect(filterPipeline(pipeline, 'unknown').contacted).toEqual([general]);
   });
 
   it('resolves a showing by its public property ID even when a private listing shares that ID', () => {

@@ -95,21 +95,11 @@ describeWithDb('agent dashboard showings smoke', () => {
     }
   }, 30_000);
 
-  it('routes a general enquiry to its agent and books one viewing after follow-up', async () => {
-    const db = await getDb();
-    expect(db).toBeTruthy();
-
-    const suffix = Date.now();
-    const email = `agent-dashboard-smoke-${suffix}@example.com`;
-    const buyerEmail = `agent-dashboard-buyer-${suffix}@example.com`;
-    const buyerName = `Smoke Buyer ${suffix}`;
-    // This is a "today" dashboard fixture, not a future-showing fixture.
-    // Keeping it at local noon avoids crossing the next-day boundary when CI
-    // happens to start this test shortly before midnight.
-    const scheduledAt = new Date();
-    scheduledAt.setHours(12, 0, 0, 0);
-    const showingNotes = 'Smoke-test showing for migrated schema';
-
+  async function createPaidAgents(
+    db: NonNullable<Awaited<ReturnType<typeof getDb>>>,
+    suffix: number,
+    email: string,
+  ) {
     const [userInsert] = await db!.execute(sql`
       INSERT INTO users (email, name, role, emailVerified)
       VALUES (${email}, ${`Smoke Agent ${suffix}`}, ${'agent'}, ${1})
@@ -180,6 +170,107 @@ describeWithDb('agent dashboard showings smoke', () => {
     `);
     createdOtherAgentId = Number((otherAgentInsert as any).insertId);
 
+    return otherEmail;
+  }
+
+  it.each(['buy', 'sell', 'rent', 'let'] as const)(
+    'retains %s on a fresh CRM read after a call with no listings and two paid agents',
+    async profileIntent => {
+      const db = await getDb();
+      const suffix = Date.now();
+      const email = `agent-purpose-${suffix}@example.com`;
+      const otherEmail = await createPaidAgents(db!, suffix, email);
+      const ip = '192.0.2.' + ({ buy: 42, sell: 43, rent: 44, let: 45 } as const)[profileIntent];
+      const visitor = leadsRouter.createCaller({
+        req: { headers: {}, ip },
+        res: {},
+        user: null,
+        requestId: String(suffix),
+      } as any);
+      const enquiry = {
+        agentId: createdAgentId!,
+        profileIntent,
+        name: 'Profile visitor',
+        email: `visitor-${suffix}@example.com`,
+        phone: '+27 82 123 4567',
+        message: 'Please call after lunch.',
+        source: 'agent_profile',
+        sourceSurface: 'agent_discovery',
+        leadSource: 'agent_discovery',
+        captureRequestId: `agent-profile-intent-${suffix}`,
+        consent: {
+          accepted: true as const,
+          version: 'launch-privacy-1',
+          source: 'agent_profile_enquiry_dialog',
+        },
+      };
+      const captured = await visitor.create(enquiry);
+      createdLeadId = captured.leadId;
+      expect((await visitor.create(enquiry)).leadId).toBe(createdLeadId);
+      await expect(visitor.create({ ...enquiry, profileIntent: undefined })).rejects.toMatchObject({
+        code: 'CONFLICT',
+      });
+      const caller = (id: number, email: string) =>
+        agentRouter.createCaller({
+          user: { id, role: 'agent', email },
+          req: { headers: {} },
+          res: {},
+          requestId: String(suffix),
+        } as any);
+      const other = caller(createdOtherUserId!, otherEmail);
+      const call = {
+        leadId: captured.leadId,
+        channel: 'call' as const,
+        outcome: 'reached' as const,
+        summary: 'Discussed requirements',
+        nextAction: 'Call back after lunch',
+        nextFollowUp: new Date(Date.now() + 3600000).toISOString(),
+      };
+      expect((await other.getLeadsPipeline({})).new).toEqual([]);
+      await expect(other.recordLeadContactAttempt(call)).rejects.toMatchObject({
+        code: 'NOT_FOUND',
+      });
+      await caller(createdUserId!, email).recordLeadContactAttempt(call);
+      const reopened = caller(createdUserId!, email);
+      expect((await reopened.getLeadsPipeline({})).new).toMatchObject([
+        {
+          id: createdLeadId,
+          profileIntent,
+          property: null,
+          message: enquiry.message,
+          source: 'agent_discovery',
+          nextAction: call.nextAction,
+        },
+      ]);
+      expect(await reopened.getMyFollowUps({ limit: 10 })).toMatchObject([
+        {
+          id: createdLeadId,
+          profileIntent,
+          property: null,
+          nextFollowUp: toDbTimestamp(new Date(call.nextFollowUp)),
+        },
+      ]);
+    },
+    30_000,
+  );
+
+  it('routes a general enquiry to its agent and books one viewing after follow-up', async () => {
+    const db = await getDb();
+    expect(db).toBeTruthy();
+
+    const suffix = Date.now();
+    const email = `agent-dashboard-smoke-${suffix}@example.com`;
+    const buyerEmail = `agent-dashboard-buyer-${suffix}@example.com`;
+    const buyerName = `Smoke Buyer ${suffix}`;
+    // This is a "today" dashboard fixture, not a future-showing fixture.
+    // Keeping it at local noon avoids crossing the next-day boundary when CI
+    // happens to start this test shortly before midnight.
+    const scheduledAt = new Date();
+    scheduledAt.setHours(12, 0, 0, 0);
+    const showingNotes = 'Smoke-test showing for migrated schema';
+
+    const otherEmail = await createPaidAgents(db!, suffix, email);
+    if (!createdAgentId || !createdUserId) throw new Error('Paid agent fixture missing');
     const [buyerUserInsert] = await db!.execute(sql`
       INSERT INTO users (email, name, role, emailVerified)
       VALUES (${buyerEmail}, ${buyerName}, ${'visitor'}, ${1})
@@ -454,6 +545,7 @@ describeWithDb('agent dashboard showings smoke', () => {
       commissionsPending: 45000,
     });
 
+    if (!createdShowingId) throw new Error('The confirmed viewing has no ID');
     const updateResult = await caller.updateShowingStatus({
       showingId: createdShowingId,
       status: 'completed',

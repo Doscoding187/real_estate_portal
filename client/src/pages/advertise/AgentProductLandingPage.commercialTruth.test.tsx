@@ -164,6 +164,8 @@ describe('public Agent product landing page', () => {
     render(<AgentCommercialLandingPage />);
 
     expect(screen.getAllByText('R499').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/select “I’ve paid”/i).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/uploading payment proof|submit (the payment )?proof/i)).toBeNull();
     expect(screen.getAllByText('90 days').length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Active Listings: 50/i).length).toBeGreaterThan(0);
     expect(screen.getByRole('link', { name: /Get Agent Launch Access/i })).toHaveAttribute(

@@ -1,3 +1,4 @@
+import { PROFILE_INTENT_LABELS } from '@shared/agentProfileIntent';
 import type { RouterOutputs } from '@/lib/trpc';
 import { calendarDayKey, calendarDayHref, calendarTimestamp } from '@/lib/agentCalendar';
 import type { agentListingProgress } from '@/lib/agentListingProgress';
@@ -41,12 +42,19 @@ export function authoredTransactionType(action: unknown) {
   return action === 'sell' ? 'sale' : transactionType(action === 'rent' ? action : null);
 }
 
+export function leadTransaction(lead: Lead) {
+  if (lead.property) return transactionType(lead.property.listingType);
+  if (lead.profileIntent === 'buy' || lead.profileIntent === 'sell') return 'sale';
+  if (lead.profileIntent === 'rent' || lead.profileIntent === 'let') return 'rent';
+  return 'unknown';
+}
+
 export function filterPipeline(pipeline: Pipeline, filter: TransactionFilter) {
   return Object.fromEntries(
     stages.map(stage => [
       stage,
       (pipeline[stage] ?? []).filter(lead =>
-        matchesTransactionFilter(lead.property?.listingType, filter),
+        matchesTransactionFilter(leadTransaction(lead), filter),
       ),
     ]),
   ) as Record<Stage, Lead[]>;
@@ -72,6 +80,10 @@ export function conversationHref(id: number) {
 }
 
 export function leadContext(lead: Lead) {
+  if (!lead.property && lead.profileIntent) {
+    const source = lead.source === 'agent_discovery' ? 'Agent discovery' : 'Public profile';
+    return PROFILE_INTENT_LABELS[lead.profileIntent] + ' · ' + source;
+  }
   if (!lead.property && lead.source === 'agent_discovery') return 'Agent discovery enquiry';
   if (lead.property?.listingType === 'rent') return 'Rental · ' + lead.property.title;
   return (

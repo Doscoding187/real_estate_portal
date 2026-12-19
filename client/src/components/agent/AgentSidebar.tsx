@@ -1,7 +1,7 @@
 import { productivitySection } from '@/lib/agentCalendar';
 import { useLocation, useSearch } from 'wouter';
 import { workspaceHref, workspaceTransaction } from './WorkspaceTransaction';
-import { matchesTransactionFilter } from './today/workspace';
+import { leadTransaction, matchesTransactionFilter } from './today/workspace';
 import { useAuth } from '@/_core/hooks/useAuth';
 import { useAgentOnboardingStatus } from '@/hooks/useAgentOnboardingStatus';
 import { isAgentPlanEntitled } from '@/lib/agentJourney';
@@ -74,7 +74,7 @@ export function AgentSidebar({ mode = 'desktop' }: SidebarProps) {
   const activeLeadCount =
     operationalDataEnabled && !leadsFailed
       ? pipelineData?.new.filter(
-          lead => lead.status === 'new' && matchesTransactionFilter(lead.property?.listingType, transaction),
+          lead => lead.status === 'new' && matchesTransactionFilter(leadTransaction(lead), transaction),
         ).length
       : undefined;
 

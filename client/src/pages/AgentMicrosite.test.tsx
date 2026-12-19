@@ -109,6 +109,7 @@ vi.mock('@/lib/seo', () => ({
 import AgentMicrosite from './AgentMicrosite';
 
 const baseProfile = {
+  acceptingEnquiries: true,
   id: 42,
   firstName: 'Jane',
   lastName: 'Agent',
@@ -217,6 +218,18 @@ describe('AgentMicrosite public web presence', () => {
     expect(email.getAttribute('href')).toBe('mailto:jane@example.com');
   });
 
+  it.each([false, undefined])('withholds both enquiry forms unless eligible (%s)', acceptingEnquiries => {
+    profileResult.current = {
+      data: { ...baseProfile, acceptingEnquiries }, isLoading: false, isError: false,
+    };
+    window.history.pushState({}, '', '/agents/jane-agent?contact=1&intent=sell');
+    render(<AgentMicrosite />);
+    expect(screen.queryByTestId('agent-profile-enquiry-inline')).toBeNull();
+    expect(screen.queryByTestId('agent-profile-enquiry-dialog')).toBeNull();
+    expect(screen.getByTestId('send-profile-enquiry')).toBeDisabled();
+    expect(screen.getByText(/not accepting online enquiries/i)).toBeVisible();
+  });
+
   it('captures a consent-aware profile enquiry for the selected agent CRM', () => {
     profileResult.current = { data: baseProfile as never, isLoading: false, isError: false };
 
@@ -285,6 +298,8 @@ describe('AgentMicrosite public web presence', () => {
     expect(message.value).toContain(request);
     expect(message.value).toContain('Centurion');
     expect(message.value).toContain(spec);
+    expect(within(dialog).getByLabelText(/Enquiry purpose/)).toHaveValue(intent);
+    fireEvent.change(message, { target: { value: 'Please call after lunch.' } });
     expect(trackMutate).toHaveBeenCalledWith(
       expect.objectContaining({
         properties: expect.objectContaining({ surface: 'directory' }),
@@ -306,7 +321,8 @@ describe('AgentMicrosite public web presence', () => {
     expect(createLeadMutate).toHaveBeenCalledWith(
       expect.objectContaining({
         agentId: 42,
-        message: expect.stringContaining(request),
+        message: 'Please call after lunch.',
+        profileIntent: intent,
         sourceSurface: 'agent_discovery',
         leadSource: 'agent_discovery',
       }),
@@ -325,6 +341,7 @@ describe('AgentMicrosite public web presence', () => {
       /How can Jane Agent help/i,
     ) as HTMLTextAreaElement;
     expect(message.value).toContain('sell my property');
+    expect(within(dialog).getByLabelText(/Enquiry purpose/)).toHaveValue('sell');
   });
 
   it('shows an honest zero-listings state when the agent has no published properties', () => {

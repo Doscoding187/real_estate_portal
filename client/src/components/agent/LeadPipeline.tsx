@@ -1,5 +1,5 @@
 import { isExplicitRentListing, withRentalPeriod } from '@/lib/rentPresentation';
-import { leadContext, matchesTransactionFilter, type Lead, type TransactionFilter } from './today/workspace';
+import { leadContext, leadTransaction, matchesTransactionFilter, type Lead, type TransactionFilter } from './today/workspace';
 import { ConversationList } from './ConversationList';
 import { WorkspaceRetry } from './WorkspaceHeader';
 import { calendarTimestamp } from '@/lib/agentCalendar';
@@ -115,6 +115,7 @@ const SOURCE_OPTIONS = [
   { value: 'web', label: 'Web' },
   { value: 'property_detail', label: 'Property Detail' },
   { value: 'agent_profile', label: 'Agent Profile' },
+  { value: 'agent_discovery', label: 'Agent Discovery' },
   { value: 'development_detail', label: 'Development Detail' },
   { value: 'demand', label: 'Demand' },
   { value: 'demand_engine', label: 'Demand Engine' },
@@ -125,6 +126,7 @@ const SOURCE_LABELS: Record<string, string> = {
   web: 'Web',
   property_detail: 'Property Detail',
   agent_profile: 'Agent Profile',
+  agent_discovery: 'Agent Discovery',
   development_detail: 'Development Detail',
   demand: 'Demand',
   demand_engine: 'Demand Engine',
@@ -186,12 +188,24 @@ function getLeadNextMove(lead: Lead) {
     };
   }
 
+  if ((stage === 'new' || stage === 'contacted') &&
+      (lead.profileIntent === 'sell' || lead.profileIntent === 'let')) {
+    const call = stage === 'new' && Boolean(lead.phone);
+    return {
+      eyebrow: 'Owner enquiry',
+      title: lead.profileIntent === 'sell' ? 'Discuss the sale' : 'Discuss letting the property',
+      description: 'Confirm the property, timing and a suitable time for a valuation.',
+      action: call ? 'phone' : 'followUp',
+      actionLabel: call ? 'Call owner' : 'Set follow-up',
+    };
+  }
+
   switch (stage) {
     case 'new':
       return {
         eyebrow: 'First response',
         title: 'Make contact while interest is fresh',
-        description: isExplicitRentListing(lead.property?.listingType)
+        description: leadTransaction(lead) === 'rent'
           ? 'Confirm the monthly budget and move-in date, then record the next step.'
           : 'Confirm what the client needs, then record the outcome and next step.',
         action: lead.phone ? 'phone' : 'followUp',
@@ -540,7 +554,7 @@ export function LeadPipeline({ className, propertyId, selectedLeadId, transactio
     const query = searchQuery.trim().toLowerCase();
     return leads.filter(
       lead =>
-        matchesTransactionFilter(lead.property?.listingType, transaction) &&
+        matchesTransactionFilter(leadTransaction(lead), transaction) &&
         (!query || [lead.name, lead.email, leadContext(lead), lead.commercial?.assetName, lead.commercial?.spaceIdentifier]
           .some(value => value?.toLowerCase().includes(query))),
     );
@@ -1075,7 +1089,7 @@ export function LeadPipeline({ className, propertyId, selectedLeadId, transactio
                           {selectedLead.name || 'Unnamed lead'}
                         </DialogTitle>
                         <DialogDescription className="mt-1.5">
-                          {SOURCE_LABELS[selectedLead.source || ''] || selectedLead.source || 'Web'}{' '}
+                          {selectedLead.profileIntent ? leadContext(selectedLead) : SOURCE_LABELS[selectedLead.source || ''] || selectedLead.source || 'Web'}{' '}
                           enquiry · received {formatLeadCardDate(selectedLead.createdAt)}
                         </DialogDescription>
                       </div>
@@ -1877,7 +1891,7 @@ function LeadCard({
               </div>
             ) : (
               <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-500">
-                No property linked yet
+                {lead.profileIntent ? leadContext(lead) : 'No property linked yet'}
               </div>
             )}
 
