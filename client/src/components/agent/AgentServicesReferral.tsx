@@ -1,6 +1,6 @@
 import { Link } from 'wouter';
 import { ArrowRight, Camera, ClipboardCheck, Truck } from 'lucide-react';
-import { buildServiceCategoryPath } from '@/features/services/catalog';
+import { buildServiceCategoryPath, buildServiceDirectoryPath } from '@/features/services/catalog';
 import { isJourneyRouteHeld } from '@/lib/publicNavigation';
 
 type AgentServicesReferralProps = {
@@ -87,6 +87,14 @@ export function AgentServicesReferralPanel({
   className?: string;
 }) {
   if (isJourneyRouteHeld('services')) return null;
+  const directoryHref = buildServiceDirectoryPath({
+    sourceSurface: 'agent_dashboard',
+    intentStage: 'agent_dashboard',
+    reasonKey: 'agent_listing_preparation',
+    listingId: listingId ?? undefined,
+    propertyId: propertyId ?? undefined,
+    canonicalPlaceId: canonicalPlaceId ?? undefined,
+  });
   return (
     <section className={`rounded-2xl border border-[#D8EDE7] bg-[#EDF8F6] p-5 ${className}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -122,7 +130,7 @@ export function AgentServicesReferralPanel({
         />
       </div>
       <Link
-        href="/services"
+        href={directoryHref}
         className="mt-3 inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#168363]"
       >
         Browse the full services directory

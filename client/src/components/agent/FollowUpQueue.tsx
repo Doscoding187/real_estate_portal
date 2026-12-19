@@ -6,12 +6,19 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { trpc } from '@/lib/trpc';
 import { calendarDayKey } from '@/lib/agentCalendar';
-import { clockTime, conversationHref, inbox, leadContext } from './today/workspace';
+import { clockTime, conversationHref, inbox, leadContext, type TransactionFilter } from './today/workspace';
+import { workspaceHref } from './WorkspaceTransaction';
 import { heading, panel, shortcut } from './today/styles';
 
 type Queue = ReturnType<typeof inbox>;
-export function FollowUpQueue({ mail, now }: { mail: Queue; now: Date }) {
-  const [, navigate] = useLocation();
+export function FollowUpQueue({ mail, now, transaction = 'all', scheduled = mail.scheduled }: {
+  mail: Queue;
+  now: Date;
+  transaction?: TransactionFilter;
+  scheduled?: Queue['scheduled'];
+}) {
+  const [path, navigate] = useLocation();
+  const crm = workspaceHref('/agent/leads', transaction);
   const utils = trpc.useUtils();
   const [draft, setDraft] = useState<{ id: number; expected: string; note: string } | null>(null);
   const [problem, setProblem] = useState('');
@@ -46,7 +53,7 @@ export function FollowUpQueue({ mail, now }: { mail: Queue; now: Date }) {
   ];
   const changed =
     draft &&
-    !mail.scheduled.some(
+    !scheduled.some(
       row => row.lead.id === draft.id && row.at.toISOString() === draft.expected,
     );
   return (
@@ -61,14 +68,22 @@ export function FollowUpQueue({ mail, now }: { mail: Queue; now: Date }) {
             </Button>
           </div>
         )}
+        {draft && !changed && !mail.scheduled.some(row => row.lead.id === draft.id) && (
+          <div className="rounded-xl border border-slate-200 bg-white p-4 text-sm" role="status">
+            Your follow-up outcome is still open.
+            <Button className="ml-2" variant="outline" onClick={() => navigate(path + '?tab=tasks')}>
+              Return to outcome
+            </Button>
+          </div>
+        )}
         {!mail.due.length && (
           <section className={panel + ' p-6'}>
             <CheckCheck className="mb-3 text-emerald-600" />
-            <h2 className={heading}>No follow-ups due today</h2>
+            <h2 className={heading}>{transaction === 'all' ? 'No follow-ups due today' : 'No follow-ups due today in this filter'}</h2>
             <p className="mt-1 text-sm text-slate-600">
               Schedule a next step from a conversation in Leads &amp; CRM.
             </p>
-            <button className={shortcut} onClick={() => navigate('/agent/leads')}>
+            <button className={shortcut} onClick={() => navigate(crm)}>
               Open leads <ArrowUpRight size={15} />
             </button>
           </section>
@@ -99,7 +114,7 @@ export function FollowUpQueue({ mail, now }: { mail: Queue; now: Date }) {
                       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
                         <div className="min-w-0 flex-1 basis-44">
                           <button
-                            onClick={() => navigate(conversationHref(lead.id))}
+                            onClick={() => navigate(workspaceHref(conversationHref(lead.id), transaction))}
                             className="break-words text-left text-[15px] font-semibold text-slate-950 hover:text-primary hover:underline"
                           >
                             {lead.name || 'Open conversation'}{' '}
@@ -201,7 +216,7 @@ export function FollowUpQueue({ mail, now }: { mail: Queue; now: Date }) {
             <button
               key={lead.id}
               className="block w-full break-words py-3 text-left text-sm font-semibold text-slate-900 hover:text-primary"
-              onClick={() => navigate(conversationHref(lead.id))}
+              onClick={() => navigate(workspaceHref(conversationHref(lead.id), transaction))}
             >
               {lead.name}
               <span className="mt-1 block text-xs font-normal text-slate-600">
@@ -210,7 +225,7 @@ export function FollowUpQueue({ mail, now }: { mail: Queue; now: Date }) {
             </button>
           ))}
         </div>
-        <button className={shortcut} onClick={() => navigate('/agent/leads')}>
+        <button className={shortcut} onClick={() => navigate(crm)}>
           View all leads <ArrowUpRight size={15} />
         </button>
       </aside>

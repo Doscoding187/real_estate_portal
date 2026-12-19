@@ -224,6 +224,13 @@ export function buildServiceCategoryPath(
   return `/services/${toServiceCategorySlug(category)}${query ? `?${query}` : ''}`;
 }
 
+export function buildServiceDirectoryPath(context: ServiceJourneyContext = {}) {
+  const params = new URLSearchParams();
+  setServiceJourneyContext(params, context);
+  const query = params.toString();
+  return `/services${query ? `?${query}` : ''}`;
+}
+
 export function buildServiceLocationPath(
   category: ServiceCategory,
   canonicalPlaceId: string | null | undefined,

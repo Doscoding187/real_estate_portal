@@ -1,5 +1,7 @@
 import { productivitySection } from '@/lib/agentCalendar';
 import { useLocation, useSearch } from 'wouter';
+import { workspaceHref, workspaceTransaction } from './WorkspaceTransaction';
+import { matchesTransactionFilter } from './today/workspace';
 import { useAuth } from '@/_core/hooks/useAuth';
 import { useAgentOnboardingStatus } from '@/hooks/useAgentOnboardingStatus';
 import { isAgentPlanEntitled } from '@/lib/agentJourney';
@@ -49,13 +51,15 @@ const MANAGE_LINKS = [
 
 export function AgentSidebar({ mode = 'desktop' }: SidebarProps) {
   const [location, setLocation] = useLocation();
+  const search = useSearch();
+  const transaction = workspaceTransaction(search);
   const { user, logout } = useAuth();
   const { status, isLoading: statusLoading, error: statusError } = useAgentOnboardingStatus();
   const operationalDataEnabled =
     user?.role === 'agent' && !statusLoading && !statusError && isAgentPlanEntitled(status);
 
   const { data: stats, isError: statsFailed } = trpc.agent.getDashboardStats.useQuery(undefined, {
-    enabled: operationalDataEnabled,
+    enabled: operationalDataEnabled && transaction === 'all',
     retry: false,
   });
 
@@ -69,7 +73,9 @@ export function AgentSidebar({ mode = 'desktop' }: SidebarProps) {
 
   const activeLeadCount =
     operationalDataEnabled && !leadsFailed
-      ? pipelineData?.new.filter(lead => lead.status === 'new').length
+      ? pipelineData?.new.filter(
+          lead => lead.status === 'new' && matchesTransactionFilter(lead.property?.listingType, transaction),
+        ).length
       : undefined;
 
   const initials = user?.name
@@ -81,7 +87,7 @@ export function AgentSidebar({ mode = 'desktop' }: SidebarProps) {
         .slice(0, 2)
     : 'AG';
 
-  const search = useSearch();
+  const navigate = (href: string) => setLocation(workspaceHref(href, transaction));
   const currentPath =
     location === '/agent/productivity'
       ? location + '?tab=' + productivitySection(search)
@@ -104,7 +110,9 @@ export function AgentSidebar({ mode = 'desktop' }: SidebarProps) {
       href: '/agent/listings',
       icon: Building2,
       badge:
-        operationalDataEnabled && !statsFailed ? stats?.activeListings || undefined : undefined,
+        operationalDataEnabled && transaction === 'all' && !statsFailed
+          ? stats?.activeListings || undefined
+          : undefined,
     },
     { label: 'Shared Living', href: '/shared-living/list', icon: Home },
     { label: 'Seller Growth', href: '/agent/canvassing', icon: MapPinned },
@@ -138,13 +146,13 @@ export function AgentSidebar({ mode = 'desktop' }: SidebarProps) {
             title="Workspace"
             items={operateLinks}
             currentPath={currentPath}
-            onNavigate={setLocation}
+            onNavigate={navigate}
           />
           <SidebarSection
             title="Property"
             items={listings}
             currentPath={currentPath}
-            onNavigate={setLocation}
+            onNavigate={navigate}
             className="mt-5"
           />
           <SidebarSection

@@ -222,7 +222,6 @@ describe('AgentLeads', () => {
     expect(screen.queryByText('Lead pipeline')).not.toBeInTheDocument();
     for (const mock of [
       getLeadResponseSummaryQueryMock,
-      getDashboardStatsQueryMock,
       getLeadsPipelineQueryMock,
       getNotificationsQueryMock,
     ]) {
@@ -231,6 +230,7 @@ describe('AgentLeads', () => {
         expect(call[1]).toEqual(expect.objectContaining({ enabled: false }));
       }
     }
+    expect(getDashboardStatsQueryMock).not.toHaveBeenCalled();
   });
 
   it('locks leads for a verified, non-entitled agent and opens the plan dialog', async () => {

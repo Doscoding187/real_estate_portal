@@ -17,6 +17,8 @@ import {
   type ListingTab,
 } from '@/components/agent/listingWorkspace';
 import { panel } from '@/components/agent/today/styles';
+import { WorkspaceTransaction, workspaceHref, workspaceTransaction } from '@/components/agent/WorkspaceTransaction';
+import { isLiveProperty, matchesTransactionFilter, type TransactionFilter, workspaceInventoryLimit } from '@/components/agent/today/workspace';
 import {
   Search,
   Users,
@@ -70,6 +72,7 @@ type SortOrder = 'newest' | 'oldest' | 'title' | 'price_low' | 'price_high';
 export default function AgentListings() {
   const [, setLocation] = useLocation();
   const search = useSearch();
+  const transaction = workspaceTransaction(search);
   const activeTab = listingTabFromSearch(search);
   const focusId =
     activeTab === 'pending' || activeTab === 'rejected' ? reviewTargetId(search) : null;
@@ -152,7 +155,7 @@ export default function AgentListings() {
                   Land listing
                 </Button>
               )}
-              <Button onClick={() => setLocation('/agent/leads')}>
+              <Button onClick={() => setLocation(workspaceHref('/agent/leads', transaction))}>
                 <Users size={16} />
                 Leads &amp; CRM
               </Button>
@@ -162,6 +165,7 @@ export default function AgentListings() {
                 {publishBlock.description}
               </p>
             )}
+            {activeTab !== 'land' && !focusId && <WorkspaceTransaction />}
             <nav
               aria-label="Listing status"
               className={cn(panel, 'grid grid-cols-12 gap-1 p-1.5 xl:flex')}
@@ -179,7 +183,7 @@ export default function AgentListings() {
                         ? 'col-span-4'
                         : 'col-span-3',
                     )}
-                    onClick={() => setLocation('/agent/listings?tab=' + key)}
+                    onClick={() => setLocation(workspaceHref('/agent/listings?tab=' + key, transaction))}
                   >
                     {label}
                   </button>
@@ -195,6 +199,7 @@ export default function AgentListings() {
                 start={startListing}
                 startLabel={publishBlock?.label ?? 'Create listing'}
                 publishBlock={publishBlock}
+                transaction={transaction}
               />
             )}
             <AgentServicesReferralPanel />
@@ -213,12 +218,14 @@ function Inventory({
   start,
   startLabel,
   publishBlock,
+  transaction,
 }: {
   activeTab: Exclude<ListingTab, 'land'>;
   focusId: number | null;
   start: () => void;
   startLabel: string;
   publishBlock: ReturnType<typeof getPublishBlock>;
+  transaction: TransactionFilter;
 }) {
   const [, setLocation] = useLocation();
   const [searchQuery, setSearchQuery] = useState('');
@@ -230,11 +237,11 @@ function Inventory({
   const isDraftOrPending = !!status;
   const publicStatus = activeTab === 'let' ? 'rented' : activeTab;
   const properties = trpc.agent.getMyListings.useQuery(
-    { status: publicStatus, limit: 50 },
+    { status: publicStatus, limit: workspaceInventoryLimit },
     { enabled: !status, retry: false },
   );
   const authored = trpc.listing.myListings.useQuery(
-    { status, limit: 50 },
+    { status, limit: workspaceInventoryLimit },
     { enabled: !!status, retry: false },
   );
   const pipeline = trpc.agent.getLeadsPipeline.useQuery(
@@ -288,7 +295,7 @@ function Inventory({
     : (properties.data ?? [])
         .filter(row =>
           activeTab === 'active'
-            ? ['available', 'published'].includes(row.status)
+            ? isLiveProperty(row.status)
             : row.status === publicStatus,
         )
         .map(row => propertyInventoryRow(row, counts));
@@ -296,20 +303,24 @@ function Inventory({
   const sortedListings = listings.filter(row =>
     focusId != null
       ? row.listingId === focusId
-      : [row.title, row.address, row.suburb, row.city].some(value =>
+      : matchesTransactionFilter(row.listingType, transaction) && [row.title, row.address, row.suburb, row.city].some(value =>
           value?.toLowerCase().includes(query),
         ),
   );
   if (sortOrder === 'oldest') sortedListings.reverse();
   if (sortOrder === 'title') sortedListings.sort((a, b) => a.title.localeCompare(b.title));
   if (sortOrder === 'price_low' || sortOrder === 'price_high') {
-    sortedListings.sort((a, b) => (a.price - b.price) * (sortOrder === 'price_low' ? 1 : -1));
+    sortedListings.sort((a, b) =>
+      String(a.listingType ?? '').localeCompare(String(b.listingType ?? '')) ||
+      (a.price - b.price) * (sortOrder === 'price_low' ? 1 : -1),
+    );
   }
   const pageCount = Math.max(1, Math.ceil(sortedListings.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
   const pageListings = sortedListings.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const loadedCount = inventory.data?.length ?? 0;
-  useEffect(() => setPage(1), [searchQuery, sortOrder]);
+  const bounded = loadedCount >= workspaceInventoryLimit;
+  useEffect(() => setPage(1), [searchQuery, sortOrder, transaction]);
 
   if (inventory.isError)
     return <WorkspaceRetry label="listings" retry={() => void inventory.refetch()} />;
@@ -318,7 +329,7 @@ function Inventory({
     <>
       {focusId ? (
         <div>
-          <Button variant="outline" onClick={() => setLocation('/agent/listings?tab=' + activeTab)}>
+          <Button variant="outline" onClick={() => setLocation(workspaceHref('/agent/listings?tab=' + activeTab, transaction))}>
             <ArrowLeft size={15} />
             Show all {activeTab === 'pending' ? 'in review' : 'needing changes'}
           </Button>
@@ -343,8 +354,8 @@ function Inventory({
               <SelectItem value="newest">Newest first</SelectItem>
               <SelectItem value="oldest">Oldest first</SelectItem>
               <SelectItem value="title">Title A–Z</SelectItem>
-              <SelectItem value="price_low">Price: low to high</SelectItem>
-              <SelectItem value="price_high">Price: high to low</SelectItem>
+              <SelectItem value="price_low">Price within type: low to high</SelectItem>
+              <SelectItem value="price_high">Price within type: high to low</SelectItem>
             </SelectContent>
           </Select>
           <div
@@ -394,15 +405,15 @@ function Inventory({
             </p>
           </div>
         )}
-        {!isLoading && !focusId && (sortedListings.length > 0 || loadedCount >= 50) && (
+        {!isLoading && !focusId && (sortedListings.length > 0 || bounded) && (
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
             <p role="status">
               {sortedListings.length === 0
-                ? '0 listings'
-                : `Showing ${(currentPage - 1) * PAGE_SIZE + 1}–${Math.min(currentPage * PAGE_SIZE, sortedListings.length)} of ${sortedListings.length} ${loadedCount >= 50 ? 'loaded ' : ''}listings`}
+                ? '0 matching loaded listings'
+                : `Showing ${(currentPage - 1) * PAGE_SIZE + 1}–${Math.min(currentPage * PAGE_SIZE, sortedListings.length)} of ${sortedListings.length} ${bounded ? 'loaded ' : ''}listings`}
             </p>
-            {loadedCount >= 50 && (
-              <p>Latest 50 records loaded · search and sort apply to these records.</p>
+            {bounded && (
+              <p>Latest {workspaceInventoryLimit} records loaded · filters apply to these records.</p>
             )}
           </div>
         )}
@@ -433,8 +444,11 @@ function Inventory({
         ) : sortedListings.length === 0 ? (
           <ListingEmptyState
             tab={activeTab}
-            searching={!!query}
-            clear={() => setSearchQuery('')}
+            searching={!!query || transaction !== 'all'}
+            clear={() => {
+              setSearchQuery('');
+              if (transaction !== 'all') setLocation('/agent/listings?tab=' + activeTab);
+            }}
             start={start}
             startLabel={startLabel}
           />

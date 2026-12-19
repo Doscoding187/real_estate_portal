@@ -10,7 +10,8 @@ import {
 } from 'lucide-react';
 import { followAgentJourneyHref } from '@/lib/agentPlanGate';
 import { cn } from '@/lib/utils';
-import type { Priority } from './workspace';
+import type { Priority, TransactionFilter } from './workspace';
+import { workspaceHref } from '../WorkspaceTransaction';
 
 const kinds = {
   Enquiries: [MessageSquare, 'bg-blue-50 text-blue-700'],
@@ -25,10 +26,12 @@ export function Priorities({
   rows,
   enabled,
   unavailable,
+  transaction = 'all',
 }: {
   rows: Priority[];
   enabled: boolean;
   unavailable: boolean;
+  transaction?: TransactionFilter;
 }) {
   const [, navigate] = useLocation();
   const [filter, setFilter] = useState('All');
@@ -42,7 +45,7 @@ export function Priorities({
       <div className="flex items-center justify-between gap-2">
         <h2 className={heading}>Your priorities</h2>
         {enabled && (
-          <Link href="/agent/productivity?tab=tasks" className={shortcut}>
+          <Link href={workspaceHref('/agent/productivity?tab=tasks', transaction)} className={shortcut}>
             All tasks <ArrowRight size={15} />
           </Link>
         )}
@@ -82,7 +85,7 @@ export function Priorities({
         <p role="status" className="py-5 text-sm text-slate-600">
           {unavailable
             ? 'Some work is unavailable. Retry the affected sections.'
-            : 'Checking for work…'}
+            : transaction === 'all' ? 'Checking for work…' : 'No priorities match this filter.'}
         </p>
       )}
       <ul className="divide-y divide-slate-100">

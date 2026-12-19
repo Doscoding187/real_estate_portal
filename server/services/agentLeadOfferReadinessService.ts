@@ -27,12 +27,12 @@ const OFFER_READINESS_CHECKS: Array<{
   },
   {
     key: 'feedbackLogged',
-    missingMessage: 'Log the buyer feedback before sending an offer.',
-    completedLabel: 'Buyer feedback logged',
+    missingMessage: 'Log client feedback before sending an offer.',
+    completedLabel: 'Client feedback logged',
   },
   {
     key: 'affordabilityConfirmed',
-    missingMessage: 'Confirm buyer affordability or qualification before sending an offer.',
+    missingMessage: 'Confirm client qualification before sending an offer.',
     completedLabel: 'Affordability or qualification confirmed',
   },
 ];
