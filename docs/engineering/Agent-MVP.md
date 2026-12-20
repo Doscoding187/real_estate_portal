@@ -1,6 +1,6 @@
 # Agent Operating Engine — MVP Journey (living report)
 
-_Last updated 2026-12-20 · Agent-first launch on hold · Local candidate 4a9aee982 · Stored acceptance pending_
+_Last updated 2026-12-20 · Agent-first launch on hold · Local candidate 8bf3a302 · Persisted acceptance passed within recorded scope_
 
 This file is the authoritative engineering record for the Agent MVP
 workstream. It is synchronized to the founder's Obsidian vault
@@ -13,6 +13,16 @@ milestones; never edit the vault copy independently.
 A real estate agent can discover Property Listify, register, verify,
 complete onboarding, buy R499 Launch Access (90 days, manual EFT today;
 Ozow primary once approved), publish listings, and receive/manage enquiries.
+
+## 20 December 2026 · Integrated acceptance result
+
+**Ready for founder inspection. Hold public marketing, paid intake and production launch.** Tested the exact migrated combined target `listify_wt_agent_convergence_20261219_619bd206f2a7` at 0222. Edward's scope covered the approved legal bundle, national Places, commercial foundation, reviewer, synthetic Search-to-Lead scenario and governed journey writes and cleanup. The approved legal bundle `property-listify-legal-2026-11-07.1` was installed and verified within its window. Canonical Places (nine provinces), the R499 Agent Launch Access foundation, reviewer and scenario all verified. The contained scenario verifier required `NODE_ENV=test APP_ENV=test`; the development-mode invocation refused and the test-mode rerun passed. Search-to-Lead readiness passed before and after acceptance.
+
+- **Mixed-market browser — 2/2.** `pnpm test:browser:authority -- --config=playwright.b04-independent-agent.config.ts`. Registration and legal consent, controlled verification, onboarding and approval, R499 EFT notice and reviewed 90-day activation, sale and rental submission and review, searchable public listings, attributed buyer and tenant leads, replay, stored CRM actions and rental viewing, public Let withdrawal, expiry and retained history. A second case switched between accounts in the same browser and verified the unpaid draft gate and no carryover. The browser also used a mobile viewport for rental authoring. Email was captured locally, bank receipt and term expiry were controlled, and media used the local adapter.
+- **Sales-only and rental-only persisted API — 2/2.** `integration.agent-launch-journey` uses the existing canonical plan with synthetic active terms, explicit single-market profile focus and authorised test cleanup. Verified publication and agent discovery, buy/rent property capture, notification, callback completion, scheduled viewing, expiry, Sold/Let and withdrawal against both stored listing and public projection. Browser checkout was exercised in the mixed-market case.
+- **Four no-stock relationships and general — 5/5.** `agent.dashboard-showings.smoke` verified buyer, seller, tenant and landlord purpose, original message, referral surface, replay rejection on changed purpose, owned CRM read, callbacks and second paid-agent denial. The general control reached a viewing. Both suites ran through `SKIP_DB_INIT=1 pnpm test:authority` with no migration initialization.
+- **P1 closed at `8bf3a302`.** First B04 failed after reopening a complete rental draft. Hydration included legacy sale pricing columns, which caused publish validation to disable Next. Restore the selected intent's pricing from the existing pricing contract. The 27 persistence tests, six pricing contract tests and both rerun browser cases passed. Focused ESLint reported zero errors and 333 warnings. Whole-project CI and founder inspection remain pending.
+- **Evidence boundaries.** Separate end-to-end browser checkout for each single-market focus and typed seller/landlord submission through the public browser form were outside the browser run. The latter purpose and custody were proven through the persisted API. Live provider delivery, real bank settlement, public production traffic and a paying customer remain unverified. No open P0 or P1 application defect was reproduced by the final scoped run. D-007, shared release and commercial GO remain required before paid opening.
 
 ## 20 December 2026 · Integrated acceptance preflight
 
