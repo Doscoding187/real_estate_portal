@@ -10,14 +10,11 @@ import { eq } from 'drizzle-orm';
 
 import {
   agents,
-  billableAccounts,
   leads,
   listingAnalytics,
   listingApprovalQueue,
   listingMedia,
   listings,
-  planEntitlements,
-  plans,
   properties,
   showings,
   subscriptions,
@@ -29,6 +26,7 @@ import { appRouter } from '../routers';
 import { assertListingPublicationEntitled } from '../services/listingPublicationEntitlementService';
 import { capturePublicLead } from '../services/publicLeadCaptureService';
 import { findAgentsServingPlace } from '../services/agentPublicProfileService';
+import { grantAgentLaunchAccess } from '../test-utils/paidAgentFixture';
 
 dotenv.config({ path: path.resolve(process.cwd(), '.env.local'), override: false });
 
@@ -45,8 +43,6 @@ const created = {
   propertyId: 0,
   leadId: 0,
   showingId: 0,
-  planId: 0,
-  planEntitlementId: 0,
   subscriptionId: 0,
 };
 
@@ -78,12 +74,8 @@ afterEach(async () => {
   if (created.subscriptionId) {
     await db.delete(subscriptions).where(eq(subscriptions.id, created.subscriptionId));
   }
-  if (created.planEntitlementId) {
-    await db.delete(planEntitlements).where(eq(planEntitlements.id, created.planEntitlementId));
-  }
   if (created.agentId) await db.delete(agents).where(eq(agents.id, created.agentId));
   if (created.userId) await db.delete(users).where(eq(users.id, created.userId));
-  if (created.planId) await db.delete(plans).where(eq(plans.id, created.planId));
 
   Object.assign(created, {
     userId: 0,
@@ -92,8 +84,6 @@ afterEach(async () => {
     propertyId: 0,
     leadId: 0,
     showingId: 0,
-    planId: 0,
-    planEntitlementId: 0,
     subscriptionId: 0,
   });
 });
@@ -116,11 +106,6 @@ describeWithDb('independent agent launch journey (publish → receive)', () => {
     } as any);
     created.userId = insertId(userResult);
     expect(created.userId).toBeGreaterThan(0);
-    await db
-      .insert(billableAccounts)
-      .values({ accountKind: 'agent', userId: created.userId })
-      .onDuplicateKeyUpdate({ set: { accountKind: 'agent' } });
-
     const [agentResult] = await db.insert(agents).values({
       userId: created.userId,
       firstName: 'Amina',
@@ -145,62 +130,14 @@ describeWithDb('independent agent launch journey (publish → receive)', () => {
       slug: `amina-journey-${suffix}`.replace(/[^a-z0-9-]/g, '-'),
       bio: 'Launch journey fixture agent.',
       profileImage: 'https://cdn.example.com/journey-agent.jpg',
-      focus: rental ? 'rentals' : 'both',
+      focus: rental ? 'rentals' : 'sales',
       propertyTypes: 'house, apartment',
       profileCompletionScore: 85,
     } as any);
     created.agentId = insertId(agentResult);
 
-    const [planResult] = await db.insert(plans).values({
-      name: 'agent_launch_access',
-      displayName: 'Agent Launch Journey Test Plan',
-      description: 'Canonical agent publication fixture.',
-      segment: 'agent',
-      price: 49_900,
-      priceMonthly: 0,
-      currency: 'ZAR',
-      interval: 'month',
-      trialDays: 0,
-      features: JSON.stringify(['Agent listing management']),
-      limits: JSON.stringify({ max_active_listings: 50 }),
-      isActive: 1,
-      isPopular: 0,
-      sortOrder: 999,
-      metadata: JSON.stringify({
-        commercial_product_key: 'agent_launch_access',
-        commercial_term_kind: 'paid_launch_access',
-        commercial_term_duration_days: 90,
-        commercial_requires_verified_payment: true,
-        commercial_auto_renews: false,
-      }),
-    } as any);
-    created.planId = insertId(planResult);
-
-    const [entitlementResult] = await db.insert(planEntitlements).values({
-      planId: created.planId,
-      featureKey: 'max_active_listings',
-      valueJson: 50,
-    } as any);
-    created.planEntitlementId = insertId(entitlementResult);
-
-    const now = new Date();
-    const [subscriptionResult] = await db.insert(subscriptions).values({
-      ownerType: 'agent',
-      ownerId: created.userId,
-      billableAccountId: (
-        await db
-          .select({ id: billableAccounts.id })
-          .from(billableAccounts)
-          .where(eq(billableAccounts.userId, created.userId))
-          .limit(1)
-      )[0]?.id,
-      planId: created.planId,
-      status: 'active',
-      currentPeriodStart: toMySqlTimestamp(now),
-      currentPeriodEnd: toMySqlTimestamp(new Date(now.getTime() + 86_400_000)),
-      cancelAtPeriodEnd: 0,
-    } as any);
-    created.subscriptionId = insertId(subscriptionResult);
+    created.subscriptionId = await grantAgentLaunchAccess(db, created.userId);
+    expect(created.subscriptionId).toBeGreaterThan(0);
 
     created.listingId = await createListing({
       userId: created.userId,
@@ -433,5 +370,21 @@ describeWithDb('independent agent launch journey (publish → receive)', () => {
     await expect(
       agentCaller.agent.getLeadActivities({ leadId: created.leadId }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN', message: 'Leads unlock with Launch Access.' });
+
+    const listingStatus = () =>
+      db.select({ status: listings.status }).from(listings).where(eq(listings.id, created.listingId));
+    const projectionStatus = () =>
+      db.select({ status: properties.status }).from(properties).where(eq(properties.id, created.propertyId));
+    await agentCaller.listing.setLifecycle({
+      id: created.listingId,
+      change: rental ? 'let' : 'sold',
+    });
+    const completedStatus = rental ? 'rented' : 'sold';
+    expect(await listingStatus()).toEqual([{ status: completedStatus }]);
+    expect(await projectionStatus()).toEqual([{ status: completedStatus }]);
+
+    await agentCaller.listing.setLifecycle({ id: created.listingId, change: 'unpublish' });
+    expect(await listingStatus()).toEqual([{ status: 'archived' }]);
+    expect(await projectionStatus()).toEqual([{ status: 'archived' }]);
   }, 60_000);
 });
