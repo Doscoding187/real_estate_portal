@@ -427,7 +427,7 @@ export default function AdvertiseAgentJourneyPreviewPage() {
               </div>
             </div>
             <div className="relative min-w-0 xl:mr-[calc(-1*max(0px,calc((100vw-96rem)/2+1rem)))] xl:translate-x-24 xl:w-[calc(100%+max(0px,calc((100vw-96rem)/2+1rem)))]">
-              <AgentWorkspacePreview compact />
+              <AgentWorkspacePreview />
               <p className="mt-3 text-center text-xs leading-5 text-slate-500">
                 Illustrative workspace view. Example activity is not live market data or a promise
                 of results.

@@ -38,7 +38,7 @@ function WorkspacePreview({ role }: { role: WorkspaceRole }) {
     case 'developer':
       return <DeveloperWorkspacePreview compact />;
     default:
-      return <AgentWorkspacePreview compact />;
+      return <AgentWorkspacePreview />;
   }
 }
 
