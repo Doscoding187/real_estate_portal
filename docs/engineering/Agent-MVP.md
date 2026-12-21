@@ -1,6 +1,6 @@
 # Agent Operating Engine — MVP Journey (living report)
 
-_Last updated 2026-12-21 · Commercial NO-GO · Local candidate f7421810 · Approval-first billing and B04 passed_
+_Last updated 2026-12-21 · Commercial NO-GO · PR #838 · Integration review in progress_
 
 This file is the authoritative engineering record for the Agent MVP
 workstream. It is synchronized to the founder's Obsidian vault
@@ -14,9 +14,32 @@ A real estate agent can discover Property Listify, register, verify,
 complete onboarding, buy R499 Launch Access (90 days, manual EFT today;
 Ozow primary once approved), publish listings, and receive/manage enquiries.
 
-## 21 December 2026 · Agent-first commercial candidate
+## 21 December 2026 · Integration review
 
-**GO for founder inspection. NO-GO for paid invitations or spend.** Local application `f7421810` on `release/agent-launch-20261221` in `/mnt/data/task-worktrees/agent-launch-20261221`. No product PR, push, deployment or commercial activation. The [Central Launch Register](../architecture/launch-readiness-and-product-convergence/03-launch-register.md) owns remaining release evidence. The [first-customer procedure](../architecture/launch-readiness-and-product-convergence/19-first-customer-operating-procedure.md) records actual stop-sale behaviour.
+**[PR #838](https://github.com/Doscoding187/real_estate_portal/pull/838) against #837 · Commercial NO-GO.** Edward approved integration review of `59bc212d`. Repository TypeScript identified two Agent preview callers passing an ignored prop. `39fe1dcf` removed only those arguments. No Agency product, billing behaviour, schema or acceptance fixture changed after local acceptance. The branch is pushed, open for review and unmerged. Agency remains closed at `6646f63e`. No production operation or paid invitation.
+
+**Local gates.** `pnpm run lint:tsnocheck-baseline`, `pnpm run lint:check` (0 errors, 19,304 warnings), `pnpm run type-check` and `git diff --check` passed. The SQL and hook warnings in touched files refer to unchanged lines. No material defect established by the warnings or the recovered Redis teardown timeout. 129 checkout, policy and preflight tests and 12 preview tests passed. A database-free startup probe confirmed that toggling the process environment alone in either direction left the effective policy unchanged until reinitialisation. It admitted two Agent IDs when open and allowed settlement admission while paused. Reuse S4 and B04 below.
+
+**GitHub.** [Initial CI](https://github.com/Doscoding187/real_estate_portal/actions/runs/50838777004) passed the database, geography, lint, place, image and application builds. Unit & Integration stopped on an outdated bare Services URL assertion. The test now checks the same-origin directory path and the three Agent attribution fields. 233 tests passed locally across 21 related client files. Require successful checks on the revised PR before integration.
+
+### Edward’s inspection on the reviewed build
+
+Use isolated synthetic accounts and separate Agent, reviewer and prospect sessions. Keep the real shopfront and customer funds out of this inspection. Record the build, redacted references, times and any blocking mismatch. The local [B04 script](../../e2e/b04/independent-agent-paid-mvp.spec.ts) supplies the repeatable journey. Include one return for correction during manual inspection.
+
+1. Start at `/advertise/sell/agents`. Confirm R499 once off, 90 days from verified payment, registration consent and email verification. Save a partial profile, then complete and explicitly submit it. Only submission should enter `/admin/agent-approvals`.
+2. Return a specific correction. Confirm a clear next step on the dashboard and `/agent/select-package`, no new invoice, and a working resubmission. Approve and check that publication remains locked.
+3. Read the terms, request one correctly priced reference and check it survives reload. A payment notice leaves access pending. In `/admin/finance` reconcile the controlled receipt. Check one activation, correct dates, receipt and no duplicate term.
+4. Submit a listing from `/listings/create`, review and find it in public search. Send a prospect enquiry and confirm the correct owner and listing in `/agent/leads`. Schedule a callback, sign in again and verify it persists and another agent cannot see it.
+
+### Controlled first sale and D-008 handoff
+
+- D-008 remains paused at `98d2d492`. Its current Caddy file forwards API traffic without an invitation gate. After separate authorisation, prove access isolation for the controlled exercise and denial from outside, including direct API access. Keep paid intake closed if isolation cannot be demonstrated. Use the merged build, fresh schema through 0223, worker, provider and recovery requirements in the [launch register](../architecture/launch-readiness-and-product-convergence/03-launch-register.md).
+- For a separately authorised first customer, start paused with only `agent_launch_access` enabled and recorded release and approval references. In a staffed window confirm the only eligible verified, approved independent owner is the intended agent and hold additional approvals. If other eligible owners exist, require proven access restriction or stay paused. Invitations, legacy owner lists and old deadlines provide no enforcement. Never revoke existing approvals to simulate isolation.
+- Only after paid GO, allow issuance under supervision. Re-pause immediately after one reference or on timeout, lost coverage or any discrepancy. The operator screen is read-only. Explicitly set `PAID_MVP_SALES_PAUSED=true` via the authorised release process and recreate every serving API instance with the updated environment. Drain old instances and reconcile in-flight references. Environment edits alone leave the startup snapshot unchanged. Verify the build, release, Agent-only selection, approval reference in operator status, and effective pause. Prove refusal of new requests via REST and tRPC with an eligible synthetic account under controlled acceptance. Check an existing invoice remains payable, Finance can settle, paid access and public discovery continue. Hold suspect settlements manually. Verify the pause again after rollback or restart. No timer closes intake.
+
+## 21 December 2026 · Agent-first commercial candidate before integration review
+
+**GO for founder inspection. NO-GO for paid invitations or spend.** Local application `f7421810` on `release/agent-launch-20261221` in `/mnt/data/task-worktrees/agent-launch-20261221`. At this checkpoint there was no product PR, push, deployment or commercial activation. The [Central Launch Register](../architecture/launch-readiness-and-product-convergence/03-launch-register.md) owns remaining release evidence. The [first-customer procedure](../architecture/launch-readiness-and-product-convergence/19-first-customer-operating-procedure.md) records actual stop-sale behaviour.
 
 **Provenance.** GitHub [#837](https://github.com/Doscoding187/real_estate_portal/pull/837) and remote-tracking main agree at `6646f63e`, including [#817](https://github.com/Doscoding187/real_estate_portal/pull/817), [#825](https://github.com/Doscoding187/real_estate_portal/pull/825), [#826](https://github.com/Doscoding187/real_estate_portal/pull/826) and [#827](https://github.com/Doscoding187/real_estate_portal/pull/827). Local merge `19b998d3` includes the accepted Agent landing at `5b535392`. Checkpoint `f24a991b` preserves all 53 pending review-flow files, compared byte-for-byte with the earlier Agent worktree. The fresh rehearsal used that existing 0223 migration unchanged. Agency remains closed.
 
@@ -29,7 +52,7 @@ Ozow primary once approved), publish listings, and receive/manage enquiries.
 | Customer journey | `pnpm test:browser:authority -- --config=playwright.b04-independent-agent.config.ts` passed 2/2. Landing, registration, consent, captured verification, explicit submission, blocked checkout plus direct HTTP 409 with valid purchase payload, professional approval without activation, invoice, notice with no term dates, verified payment and 90 days. Sale and rental publication, search, property contacts, CRM follow-up, Let, expiry and same-browser isolation passed. Local Redis timed out and reconnected during teardown. Retain 20 December single-market and direct-profile evidence within its earlier scope. |
 | Focused checks | Database-free Vitest runs passed 246 and 140 cases with overlap. Focused TypeScript diagnostics on 21 files passed. ESLint reported 0 errors and 248 warnings including 3 unmatched Playwright files. `pnpm run lint:tsnocheck-baseline` and `git diff --check` passed. Full repository lint, type-check, build, all-suite CI and hosted acceptance remain outstanding. |
 
-**Next decision.** Edward reviews the UI and Agent-only release scope before integration. D-008 at `98d2d492` stays paused. APP-022 supersedes Azure recovery. The production API is unavailable. Synthetic legal copy, captured mail and controlled EFT inputs do not establish real delivery or bank settlement. No protected database was accessed. Do not invite or take money until hosted acceptance and separate B18 approval.
+**Commercial hold.** Edward retains the final journey and Agent-only release decision. D-008 at `98d2d492` stays paused. APP-022 supersedes Azure recovery. The production API is unavailable. Synthetic legal copy, captured mail and controlled EFT inputs do not establish real delivery or bank settlement. No protected database was accessed. Do not invite or take money until hosted acceptance and separate B18 approval.
 
 ## 21 December 2026 · Explicit professional review
 

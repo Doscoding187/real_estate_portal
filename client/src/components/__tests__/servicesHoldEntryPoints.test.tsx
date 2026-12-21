@@ -42,10 +42,15 @@ describe('consumer Services entry points after the public release', () => {
 
   it('shows the agent services referral panel and single referral links', () => {
     const panel = render(<AgentServicesReferralPanel />);
-    expect(panel.getByRole('link', { name: /browse the full services directory/i })).toHaveAttribute(
-      'href',
-      '/services',
-    );
+    const directory = panel.getByRole('link', { name: /browse the full services directory/i });
+    const href = new URL(directory.getAttribute('href') || '', 'https://property-listify.test');
+    expect(href.origin).toBe('https://property-listify.test');
+    expect(href.pathname).toBe('/services');
+    expect(Object.fromEntries(href.searchParams)).toEqual({
+      intentStage: 'agent_dashboard',
+      sourceSurface: 'agent_dashboard',
+      reasonKey: 'agent_listing_preparation',
+    });
     const single = render(<AgentServicesReferral category="moving" />);
     expect(
       within(single.container).getByRole('link', { name: /find moving providers/i }),
