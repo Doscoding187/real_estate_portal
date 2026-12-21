@@ -1,3 +1,4 @@
+import { PROFILE_INTENTS } from '../shared/agentProfileIntent';
 import { z } from 'zod';
 import { router, protectedProcedure, publicProcedure } from './_core/trpc';
 import { TRPCError } from '@trpc/server';
@@ -92,6 +93,7 @@ export const leadsRouter = router({
           cataloguePublisherId: z.number().int().positive().optional(),
           agencyId: z.number().int().positive().optional(),
           agentId: z.number().int().positive().optional(),
+          profileIntent: z.enum(PROFILE_INTENTS).optional(),
           unitId: z.string().max(PUBLIC_LEAD_INPUT_LIMITS.unitId).trim().optional(),
           unitName: z.string().max(PUBLIC_LEAD_INPUT_LIMITS.unitName).trim().optional(),
           unitPriceFrom: z.number().nonnegative().optional(),

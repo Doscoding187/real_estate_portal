@@ -63,7 +63,7 @@ export const COMMERCIAL_ACTIVATION_STATE = {
   mode: 'preparation_only',
   enabledProductKeys: [] as readonly PaidMvpLaunchAccessProductKey[],
   message:
-    'Commercial activation is not available yet. Complete your profile and prepare private drafts; publishing becomes available after approved commercial activation.',
+    'Commercial activation is not available yet. Complete your profile now. Publishing requires active access and approval.',
 } as const;
 
 export type CommercialActivationMode = typeof COMMERCIAL_ACTIVATION_STATE.mode;

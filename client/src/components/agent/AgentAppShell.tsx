@@ -7,10 +7,12 @@ import { AgentTopNav } from '@/components/agent/AgentTopNav';
 import { AgentPlanGateLayer } from '@/components/agent/AgentPlanGateLayer';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
+import { workspaceHref, workspaceTransaction } from './WorkspaceTransaction';
 
 export function AgentAppShell({ children }: { children: ReactNode }) {
   const [path] = useLocation();
   const search = useSearch();
+  const transaction = workspaceTransaction(search);
   const inTasks = path === '/agent/productivity' && productivitySection(search) === 'tasks';
   const tabs = [
     { title: 'Today', href: '/agent/dashboard', icon: Home },
@@ -48,7 +50,7 @@ export function AgentAppShell({ children }: { children: ReactNode }) {
             {tabs.map(({ title, href, icon: Icon }) => (
               <Link
                 key={href}
-                href={href}
+                href={workspaceHref(href, transaction)}
                 aria-current={path === href.split('?')[0] ? 'page' : undefined}
                 className="flex flex-col items-center gap-1 py-3 text-[11px] font-medium text-slate-600 aria-[current=page]:text-primary"
               >

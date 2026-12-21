@@ -18,7 +18,7 @@ export function ConversationList({
     return (
       <div className={cn(panel, 'p-8 text-center text-sm text-slate-600')}>
         {filtered
-          ? 'No conversations match. Try a different search or source.'
+          ? 'No conversations match the current filters.'
           : 'Your first enquiry will appear here. Share your profile or a published listing to start a conversation.'}
       </div>
     );

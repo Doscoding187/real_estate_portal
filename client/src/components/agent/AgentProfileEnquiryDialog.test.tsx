@@ -111,6 +111,22 @@ describe('agent profile inline enquiry', () => {
       }),
     );
   });
+  it('lets a visitor correct or clear a suggested purpose without losing edited copy', () => {
+    render(<AgentProfileEnquiryDialog agentId={42} agentName="Jane" presentation="inline"
+      initialMessage="Find a rental" initialIntent="rent" open onOpenChange={() => {}} />);
+    const form = screen.getByTestId('agent-profile-enquiry-inline');
+    const purpose = within(form).getByLabelText('Enquiry purpose');
+    fireEvent.change(purpose, { target: { value: 'let' } });
+    expect(within(form).getByLabelText(/Message/)).toHaveValue('');
+    fill(form);
+    fireEvent.change(purpose, { target: { value: '' } });
+    fireEvent.click(within(form).getByLabelText(/I agree to be contacted/));
+    fireEvent.submit(form.querySelector('form')!);
+    expect(mutation).toHaveBeenCalledWith(expect.objectContaining({
+      profileIntent: undefined, message: 'Please tell me more about your current listings.',
+    }));
+  });
+
   it('retains entered details and the same capture request after a failed attempt', () => {
     render(
       <AgentProfileEnquiryDialog

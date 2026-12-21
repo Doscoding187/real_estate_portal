@@ -218,7 +218,7 @@ export default function AgentSettings() {
       ? journeyAction.description
       : agentLaunchAccessAvailable
         ? 'Start Agent Launch Access to publish inventory and receive enquiries.'
-        : 'Complete your professional presence and prepare private inventory. Commercial activation and publishing remain unavailable until the approved activation path opens.';
+        : 'Complete your profile and service areas. Creating listings requires active access and profile approval.';
   const trialEndsAt = status?.entitlements?.trialStatusDetail?.trialEndsAt
     ? new Date(status.entitlements.trialStatusDetail.trialEndsAt)
     : status?.trialEndsAt

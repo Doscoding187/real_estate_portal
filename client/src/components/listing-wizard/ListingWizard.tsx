@@ -349,42 +349,31 @@ const ListingWizard: React.FC = () => {
       store.setTitle(listing.title);
       store.setDescription(listing.description);
 
-      // Set pricing
+      // Stored rows can contain legacy columns for both intents. Hydrate
+      // only the fields the selected pricing form can edit and submit.
       const pricing: any = {};
       const sourcePricing = listing.pricing || listing;
-      if (sourcePricing.askingPrice !== null && sourcePricing.askingPrice !== undefined)
-        pricing.askingPrice = Number(sourcePricing.askingPrice);
-      if (sourcePricing.monthlyRent !== null && sourcePricing.monthlyRent !== undefined)
-        pricing.monthlyRent = Number(sourcePricing.monthlyRent);
-      if (sourcePricing.deposit !== null && sourcePricing.deposit !== undefined)
-        pricing.deposit = Number(sourcePricing.deposit);
-      if (
-        sourcePricing.transferCostEstimate !== null &&
-        sourcePricing.transferCostEstimate !== undefined
-      )
-        pricing.transferCostEstimate = Number(sourcePricing.transferCostEstimate);
-      if (sourcePricing.startingBid !== null && sourcePricing.startingBid !== undefined)
-        pricing.startingBid = Number(sourcePricing.startingBid);
-      if (sourcePricing.reservePrice !== null && sourcePricing.reservePrice !== undefined)
-        pricing.reservePrice = Number(sourcePricing.reservePrice);
-      if (sourcePricing.auctionDateTime)
-        pricing.auctionDateTime = new Date(sourcePricing.auctionDateTime);
-      if (sourcePricing.auctionTermsDocumentUrl)
-        pricing.auctionTermsDocumentUrl = sourcePricing.auctionTermsDocumentUrl;
-      if (sourcePricing.negotiable !== undefined)
-        pricing.negotiable = Boolean(sourcePricing.negotiable);
-
       const pricingContract = buildPricingContract(
         listing.action,
         sourcePricing,
         listing.propertyDetails,
       );
       if (pricingContract?.intent === 'sale') {
+        pricing.askingPrice = pricingContract.askingPrice;
         pricing.negotiability = pricingContract.negotiability;
         pricing.recurringCosts = pricingContract.recurringCosts;
-      }
-      if (pricingContract?.intent === 'rent') {
+        if (sourcePricing.transferCostEstimate != null)
+          pricing.transferCostEstimate = Number(sourcePricing.transferCostEstimate);
+      } else if (pricingContract?.intent === 'rent') {
+        pricing.monthlyRent = pricingContract.monthlyRent;
         pricing.depositFact = pricingContract.deposit;
+      } else if (listing.action === 'auction') {
+        if (sourcePricing.startingBid != null) pricing.startingBid = Number(sourcePricing.startingBid);
+        if (sourcePricing.reservePrice != null) pricing.reservePrice = Number(sourcePricing.reservePrice);
+        if (sourcePricing.auctionDateTime)
+          pricing.auctionDateTime = new Date(sourcePricing.auctionDateTime);
+        if (sourcePricing.auctionTermsDocumentUrl)
+          pricing.auctionTermsDocumentUrl = sourcePricing.auctionTermsDocumentUrl;
       }
 
       store.setPricing(pricing);

@@ -378,6 +378,8 @@ describe('Agent pre-payment preparation', () => {
     render(<AgentPackageSelection />);
 
     expect(screen.getByTestId('agent-package-preparation')).toBeInTheDocument();
+    expect(screen.queryByText(/private inventory|private drafts/i)).toBeNull();
+    expect(screen.getByText(/Creating a listing requires active access/i)).toBeInTheDocument();
     expect(
       screen.getByRole('heading', {
         name: 'Prepare your Agent workspace before commercial activation.',

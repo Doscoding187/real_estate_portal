@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { OfferReadinessChecklist } from './OfferReadinessChecklist';
 const incomplete = { viewingCompleted: true, feedbackLogged: true, affordabilityConfirmed: false };
 const base = {
+  listingType: 'sale',
   readiness: incomplete,
   canMoveToOffer: false,
   blockers: ['Confirm buyer affordability or qualification before sending an offer.'],
@@ -73,4 +74,22 @@ describe('offer readiness guidance', () => {
     expect(screen.getByText(/lead meets the requirements/)).toBeInTheDocument();
     expect(screen.queryByText('Why Move to Offer is unavailable')).not.toBeInTheDocument();
   });
+});
+
+it('uses rental requirements without changing the persisted qualification key', () => {
+  const onToggle = vi.fn();
+  render(
+    <OfferReadinessChecklist {...base} listingType="rent" blockers={[]} onToggle={onToggle} />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: /Rental budget and timing/ }));
+  expect(onToggle).toHaveBeenCalledWith('affordabilityConfirmed');
+  expect(screen.getByText(/move-in date and lease length/)).toBeInTheDocument();
+  expect(screen.getByText(/does not create a lease/)).toBeInTheDocument();
+  expect(screen.queryByText(/buyer|payment approach|confirm a sale/i)).toBeNull();
+});
+
+it('does not assume a general profile enquiry is a buyer or tenant', () => {
+  render(<OfferReadinessChecklist {...base} listingType={undefined} blockers={[]} />);
+  expect(screen.getByRole('button', { name: /Client feedback/ })).toBeInTheDocument();
+  expect(screen.queryByText(/buyer|tenant|payment approach/i)).toBeNull();
 });

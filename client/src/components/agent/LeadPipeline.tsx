@@ -1,4 +1,5 @@
-// @ts-nocheck
+import { isExplicitRentListing, withRentalPeriod } from '@/lib/rentPresentation';
+import { leadContext, leadTransaction, matchesTransactionFilter, type Lead, type TransactionFilter } from './today/workspace';
 import { ConversationList } from './ConversationList';
 import { WorkspaceRetry } from './WorkspaceHeader';
 import { calendarTimestamp } from '@/lib/agentCalendar';
@@ -60,61 +61,6 @@ import {
   type AgentLeadOfferReadiness,
 } from '@shared/agentLeadOfferReadiness';
 
-interface Lead {
-  id: number;
-  name: string;
-  email: string;
-  phone: string | null;
-  status: string;
-  message: string | null;
-  source: string | null;
-  consent?: {
-    capturedAt: string | null;
-    version: string | null;
-    source: string | null;
-  };
-  delivery?: {
-    status: string;
-    attempts: unknown;
-    lastAttemptAt: string | null;
-    lastError: string | null;
-  };
-  notes?: string | null;
-  nextAction?: string | null;
-  nextFollowUp?: string | null;
-  createdAt: string;
-  property?: {
-    id: number;
-    title: string;
-    city: string;
-    price: number;
-  } | null;
-  land?: {
-    listingId: number;
-    title: string;
-    city: string | null;
-    price: number;
-    href: string;
-  } | null;
-  commercial?: {
-    listingId: number;
-    listingSlug: string;
-    listingTitle: string;
-    commercialAssetId: number;
-    assetName: string;
-    commercialSpaceId: number;
-    spaceIdentifier: string;
-    commercialAvailabilityId: number;
-    useType: string;
-    rentableAreaM2: number | null;
-    usableAreaM2: number | null;
-    availabilityState: string;
-    transactionType: 'lease';
-    city: string | null;
-    province: string | null;
-  } | null;
-}
-
 interface PipelineColumnState {
   id: string;
   title: string;
@@ -130,7 +76,7 @@ const PIPELINE_STAGES = [
   { id: 'won', title: 'Won', color: 'bg-green-500' },
   { id: 'closed', title: 'Closed', color: 'bg-slate-500' },
   { id: 'lost', title: 'Lost', color: 'bg-rose-500' },
-];
+] as const;
 
 type PipelineStageId = (typeof PIPELINE_STAGES)[number]['id'];
 
@@ -169,6 +115,7 @@ const SOURCE_OPTIONS = [
   { value: 'web', label: 'Web' },
   { value: 'property_detail', label: 'Property Detail' },
   { value: 'agent_profile', label: 'Agent Profile' },
+  { value: 'agent_discovery', label: 'Agent Discovery' },
   { value: 'development_detail', label: 'Development Detail' },
   { value: 'demand', label: 'Demand' },
   { value: 'demand_engine', label: 'Demand Engine' },
@@ -179,6 +126,7 @@ const SOURCE_LABELS: Record<string, string> = {
   web: 'Web',
   property_detail: 'Property Detail',
   agent_profile: 'Agent Profile',
+  agent_discovery: 'Agent Discovery',
   development_detail: 'Development Detail',
   demand: 'Demand',
   demand_engine: 'Demand Engine',
@@ -193,14 +141,15 @@ function getLeadAgeDays(lead: Lead) {
   return Math.max(0, Math.floor((Date.now() - created.getTime()) / 86_400_000));
 }
 
-function parseDatabaseTimestamp(value: string) {
+function parseDatabaseTimestamp(value: string | Date) {
+  if (value instanceof Date) return value;
   const normalized = value.includes('T') ? value : value.replace(' ', 'T');
   return /(?:Z|[+-]\d{2}:?\d{2})$/.test(normalized)
     ? new Date(normalized)
     : new Date(`${normalized}Z`);
 }
 
-function toDateTimeLocal(value?: string | null) {
+function toDateTimeLocal(value?: string | Date | null) {
   if (!value) return '';
   const date = parseDatabaseTimestamp(value);
   if (Number.isNaN(date.getTime())) return '';
@@ -221,6 +170,25 @@ function getLeadInitials(name: string | null | undefined) {
   return initials || 'L';
 }
 
+function enquiryPrice(property: NonNullable<Lead['property']>) {
+  const price = property.price > 0 ? 'R' + property.price.toLocaleString('en-ZA') : 'Price on request';
+  return withRentalPeriod(price, property.listingType);
+}
+
+function isOwnerProspect(lead: Lead) {
+  const stage = getPipelineStageForLeadStatus(lead.status);
+  return !lead.property && !lead.land && !lead.commercial &&
+    (stage === 'new' || stage === 'contacted') &&
+    (lead.profileIntent === 'sell' || lead.profileIntent === 'let');
+}
+
+// Completion stores an outcome in nextAction. Only a pending reminder has a future action.
+function contactAction(lead: Lead) {
+  if (!lead.nextFollowUp || !lead.nextAction) return 'Try again or use another channel';
+  // Scheduling allows longer notes than a contact log. Never silently cut one down for submission.
+  return lead.nextAction.length <= 255 ? lead.nextAction : '';
+}
+
 function getLeadNextMove(lead: Lead) {
   const stage = getPipelineStageForLeadStatus(lead.status);
 
@@ -234,14 +202,36 @@ function getLeadNextMove(lead: Lead) {
     };
   }
 
+  if (isOwnerProspect(lead)) {
+    if (lead.nextFollowUp) {
+      return {
+        eyebrow: 'Owner enquiry',
+        title: 'Keep the agreed callback',
+        description: 'Check the reminder and record the outcome when you have spoken.',
+        action: 'followUp',
+        actionLabel: 'Review follow-up',
+      };
+    }
+    const call = stage === 'new' && Boolean(lead.phone);
+    return {
+      eyebrow: 'Owner enquiry',
+      title: lead.profileIntent === 'sell' ? 'Discuss the sale' : 'Discuss letting the property',
+      description: 'Confirm the property, timing and a suitable time for a valuation.',
+      action: call ? 'phone' : 'followUp',
+      actionLabel: call ? 'Call owner' : 'Set follow-up',
+    };
+  }
+
   switch (stage) {
     case 'new':
       return {
         eyebrow: 'First response',
         title: 'Make contact while interest is fresh',
-        description: 'Use the buyer’s contact details, then record the real outcome and next step.',
+        description: leadTransaction(lead) === 'rent'
+          ? 'Confirm the monthly budget and move-in date, then record the next step.'
+          : 'Confirm what the client needs, then record the outcome and next step.',
         action: lead.phone ? 'phone' : 'followUp',
-        actionLabel: lead.phone ? 'Call buyer' : 'Set follow-up',
+        actionLabel: lead.phone ? 'Call client' : 'Set follow-up',
       };
     case 'contacted':
       return {
@@ -326,9 +316,10 @@ interface LeadPipelineProps {
   className?: string;
   propertyId?: number;
   selectedLeadId?: number;
+  transaction?: TransactionFilter;
 }
 
-export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipelineProps) {
+export function LeadPipeline({ className, propertyId, selectedLeadId, transaction = 'all' }: LeadPipelineProps) {
   const [pipeline, setPipeline] = useState<Record<string, PipelineColumnState>>({
     new: { id: 'new', title: 'New Leads', leads: [], color: 'bg-blue-500' },
     contacted: { id: 'contacted', title: 'Connected', leads: [], color: 'bg-teal-500' },
@@ -384,11 +375,12 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
         enabled: !!selectedLead?.id,
       },
     );
+  const ownerProspect = selectedLead && isOwnerProspect(selectedLead);
   const { data: offerReadiness, isLoading: offerReadinessLoading } =
     trpc.agent.getLeadOfferReadiness.useQuery(
       { leadId: selectedLead?.id ?? 0 },
       {
-        enabled: !!selectedLead?.id,
+        enabled: !!selectedLead?.id && !ownerProspect,
       },
     );
 
@@ -465,13 +457,14 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
       if (selectedLead?.id === input.leadId) {
         setNewActivityNote('');
         setContactNextFollowUp('');
-        if (input.nextFollowUp) {
-          setSelectedLead(current =>
-            current?.id === input.leadId
-              ? { ...current, nextFollowUp: input.nextFollowUp, nextAction: input.nextAction }
-              : current,
-          );
-          setFollowUpForm({ nextFollowUp: toDateTimeLocal(input.nextFollowUp), note: '' });
+        const nextFollowUp = input.nextFollowUp;
+        setSelectedLead(current =>
+          current?.id === input.leadId
+            ? { ...current, nextFollowUp: nextFollowUp ?? current.nextFollowUp, nextAction: input.nextAction }
+            : current,
+        );
+        if (nextFollowUp !== undefined) {
+          setFollowUpForm({ nextFollowUp: toDateTimeLocal(nextFollowUp), note: '' });
         }
       }
       await Promise.all([
@@ -496,12 +489,19 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
   const setLeadFollowUpMutation = trpc.agent.setLeadFollowUp.useMutation({
     onSuccess: (result, input) => {
       toast.success('Follow-up scheduled');
-      if (selectedLead?.id === input.leadId)
+      if (selectedLead?.id === input.leadId) {
+        const scheduled = {
+          ...selectedLead,
+          nextFollowUp: result.nextFollowUp,
+          nextAction: input.note || (selectedLead.nextFollowUp && selectedLead.nextAction) || null,
+        };
         setFollowUpForm({ nextFollowUp: toDateTimeLocal(result.nextFollowUp), note: '' });
+        setContactNextAction(value =>
+          value === contactAction(selectedLead) ? contactAction(scheduled) : value,
+        );
+        setSelectedLead(current => current?.id === input.leadId ? scheduled : current);
+      }
       void utils.agent.getLeadActivities.invalidate({ leadId: input.leadId });
-      setSelectedLead(current =>
-        current?.id === input.leadId ? { ...current, nextFollowUp: result.nextFollowUp } : current,
-      );
       void utils.agent.getLeadsPipeline.invalidate();
       void utils.agent.getMyFollowUps.invalidate();
       void utils.agent.getActivationMilestones.invalidate();
@@ -518,7 +518,10 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
           ? { ...current, nextFollowUp: null, nextAction: input.note }
           : current,
       );
-      if (selectedLead?.id === input.leadId) setFollowUpForm({ nextFollowUp: '', note: '' });
+      if (selectedLead?.id === input.leadId) {
+        setFollowUpForm({ nextFollowUp: '', note: '' });
+        setContactNextAction(value => value === contactAction(selectedLead) ? '' : value);
+      }
       await Promise.all([
         utils.agent.getLeadActivities.invalidate({ leadId: input.leadId }),
         utils.agent.getLeadsPipeline.invalidate(),
@@ -581,16 +584,12 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
   }, [pipelineData]);
 
   const filteredLeads = (leads: Lead[]) => {
-    if (!searchQuery) return leads;
+    const query = searchQuery.trim().toLowerCase();
     return leads.filter(
       lead =>
-        lead.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        lead.email?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        lead.property?.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        lead.land?.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        lead.commercial?.listingTitle?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        lead.commercial?.assetName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        lead.commercial?.spaceIdentifier?.toLowerCase().includes(searchQuery.toLowerCase()),
+        matchesTransactionFilter(leadTransaction(lead), transaction) &&
+        (!query || [lead.name, lead.email, leadContext(lead), lead.commercial?.assetName, lead.commercial?.spaceIdentifier]
+          .some(value => value?.toLowerCase().includes(query))),
     );
   };
 
@@ -620,7 +619,7 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
     setSelectedLead(lead);
     setContactChannel('call');
     setContactOutcome('no_answer');
-    setContactNextAction('Try again or use another channel');
+    setContactNextAction(contactAction(lead));
     setContactNextFollowUp('');
     setNewActivityNote('');
     setFollowUpForm({ nextFollowUp: toDateTimeLocal(lead.nextFollowUp), note: '' });
@@ -756,7 +755,7 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
         targetStage === 'offer'
           ? 'Moved to offer after recorded readiness checks were completed'
           : targetStage === 'contacted'
-            ? 'Moved to Connected after a two-way buyer conversation'
+            ? 'Moved to Connected after a two-way conversation'
             : `Moved to ${targetStage}`,
     });
   };
@@ -847,7 +846,7 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
       {/* Header */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex w-fit items-center gap-1 rounded-xl bg-slate-200/60 p-1">
-          {['List', 'Board'].map(view => (
+          {(['List', 'Board'] as const).map(view => (
             <button
               key={view}
               aria-pressed={display === view}
@@ -917,7 +916,7 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
         )}
       {display === 'List' ? (
         <ConversationList
-          filtered={Boolean(searchQuery || selectedSource || propertyId)}
+          filtered={Boolean(searchQuery || selectedSource || propertyId || transaction !== 'all')}
           groups={PIPELINE_STAGES.map(stage => ({
             ...stage,
             leads: filteredLeads(pipeline[stage.id].leads),
@@ -927,7 +926,7 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
       ) : (
         <div className="flex flex-col gap-1">
           <p className="text-xs text-slate-500">
-            Record outreach outcomes separately. Move a lead to Connected only after a buyer replies
+            Record outreach outcomes separately. Move a lead to Connected only after a client replies
             or a two-way conversation happens. Use the grip to change stages; Lost requires a
             reason.
           </p>
@@ -1072,7 +1071,7 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
                 onClick={() =>
                   bookShowingMutation.mutate({
                     listingId: Number(bookingForm.listingId),
-                    visitorName: leadToSchedule?.name || 'Prospective buyer',
+                    visitorName: leadToSchedule?.name || 'Visitor',
                     scheduledAt: new Date(bookingForm.scheduledAt).toISOString(),
                     durationMinutes: Number(bookingForm.durationMinutes || 30),
                     notes: bookingForm.notes.trim() || undefined,
@@ -1123,7 +1122,7 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
                           {selectedLead.name || 'Unnamed lead'}
                         </DialogTitle>
                         <DialogDescription className="mt-1.5">
-                          {SOURCE_LABELS[selectedLead.source || ''] || selectedLead.source || 'Web'}{' '}
+                          {selectedLead.profileIntent ? leadContext(selectedLead) : SOURCE_LABELS[selectedLead.source || ''] || selectedLead.source || 'Web'}{' '}
                           enquiry · received {formatLeadCardDate(selectedLead.createdAt)}
                         </DialogDescription>
                       </div>
@@ -1167,6 +1166,14 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
                   </div>
                 </div>
 
+                {selectedLead.nextFollowUp && selectedLead.nextAction &&
+                  !['converted', 'lost', 'closed'].includes(selectedLead.status) ? (
+                  <div className="relative mt-4 rounded-xl bg-blue-50 p-4 text-sm text-blue-950">
+                    <p className="font-semibold">Next action</p>
+                    <p className="mt-1 break-words">{selectedLead.nextAction}</p>
+                  </div>
+                ) : null}
+
                 {selectedLead.commercial ? (
                   <div className="relative mt-5 flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/80 p-4 text-sm">
                     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-emerald-700 shadow-sm">
@@ -1209,7 +1216,7 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
                           {selectedLead.property.city}
                         </span>
                         <span className="font-medium text-slate-700">
-                          R{selectedLead.property.price.toLocaleString()}
+                          {enquiryPrice(selectedLead.property)}
                         </span>
                       </div>
                     </div>
@@ -1256,7 +1263,7 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
                 {selectedLead.message ? (
                   <div className="relative mt-4 border-l-2 border-[var(--primary)] pl-4">
                     <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">
-                      Buyer message
+                      Client message
                     </p>
                     <p className="mt-1 text-sm leading-6 text-slate-700">
                       “{propertyEnquiryMessageText(selectedLead.message)}”
@@ -1275,7 +1282,7 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
                         </p>
                         <h3 className="mt-1 font-semibold text-slate-950">Lead timeline</h3>
                       </div>
-                      {!selectedLead.commercial ? (
+                      {!selectedLead.commercial && !ownerProspect ? (
                         <Button
                           variant="outline"
                           size="sm"
@@ -1373,7 +1380,9 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
                       className="mt-4 min-h-28 border-slate-200 bg-slate-50/60 focus-visible:bg-white"
                       value={newActivityNote}
                       onChange={e => setNewActivityNote(e.target.value)}
-                      placeholder="What happened? Record the buyer response, no answer, voicemail, or other useful context."
+                      placeholder={isExplicitRentListing(selectedLead.property?.listingType)
+                        ? 'Record the tenant’s budget, move-in date, preferred lease length and next step.'
+                        : 'Record the client response, no answer, voicemail or other useful context.'}
                     />
                     <div className="grid gap-3 sm:grid-cols-2">
                       <select
@@ -1411,14 +1420,14 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
                         ))}
                       </select>
                       <Input
-                        aria-label="Next buyer action"
+                        aria-label="Next client action"
                         maxLength={255}
                         value={contactNextAction}
                         onChange={event => setContactNextAction(event.target.value)}
                         placeholder="What should happen next?"
                       />
                       <Input
-                        aria-label="Next buyer follow-up date"
+                        aria-label="Next client follow-up date"
                         type="datetime-local"
                         value={contactNextFollowUp}
                         onChange={event => setContactNextFollowUp(event.target.value)}
@@ -1578,15 +1587,16 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
                             !calendarTimestamp(selectedLead.nextFollowUp) ||
                             !followUpForm.note.trim()
                           }
-                          onClick={() =>
+                          onClick={() => {
+                            const due = calendarTimestamp(selectedLead.nextFollowUp);
+                            const note = followUpForm.note.trim();
+                            if (!due || !note) return;
                             completeLeadFollowUpMutation.mutate({
                               leadId: selectedLead.id,
-                              expectedNextFollowUp: calendarTimestamp(
-                                selectedLead.nextFollowUp,
-                              ).toISOString(),
-                              note: followUpForm.note.trim() || undefined,
-                            })
-                          }
+                              expectedNextFollowUp: due.toISOString(),
+                              note,
+                            });
+                          }}
                         >
                           <CheckCircle2 className="mr-2 h-4 w-4" />
                           {completeLeadFollowUpMutation.isPending
@@ -1597,54 +1607,57 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
                     </div>
                   </section>
 
-                  <section
-                    id={`lead-readiness-${selectedLead.id}`}
-                    className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">
-                          Deal checks
-                        </p>
-                        <h3 className="mt-1 font-semibold text-slate-950">Offer readiness</h3>
-                      </div>
-                      {offerReadinessLoading ? (
-                        <span className="text-xs font-semibold text-slate-500">Checking…</span>
-                      ) : selectedOfferCanMove ? (
-                        <span className="text-xs font-semibold text-emerald-700">
-                          Ready to offer
-                        </span>
-                      ) : (
-                        <span className="text-xs font-semibold text-amber-700">In progress</span>
-                      )}
-                    </div>
-                    <OfferReadinessChecklist
-                      readiness={selectedOfferReadiness}
-                      canMoveToOffer={selectedOfferCanMove}
-                      blockers={selectedOfferBlockers}
-                      isLoading={offerReadinessLoading}
-                      isSaving={setLeadOfferReadinessMutation.isPending}
-                      onToggle={key => toggleReadinessItem(selectedLead.id, key)}
-                    />
-                    {selectedLeadStage?.id !== 'offer' && selectedLeadStage?.id !== 'closed' ? (
-                      <Button
-                        className="mt-4 w-full"
-                        disabled={
-                          !selectedOfferCanMove ||
-                          offerReadinessLoading ||
-                          setLeadOfferReadinessMutation.isPending
-                        }
-                        onClick={() => moveLeadToStage(selectedLead, 'offer')}
-                      >
-                        {!selectedOfferCanMove ? (
-                          <Lock className="mr-2 h-4 w-4" />
+                  {!ownerProspect ? (
+                    <section
+                      id={`lead-readiness-${selectedLead.id}`}
+                      className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+                            Deal checks
+                          </p>
+                          <h3 className="mt-1 font-semibold text-slate-950">Offer readiness</h3>
+                        </div>
+                        {offerReadinessLoading ? (
+                          <span className="text-xs font-semibold text-slate-500">Checking…</span>
+                        ) : selectedOfferCanMove ? (
+                          <span className="text-xs font-semibold text-emerald-700">
+                            Ready to offer
+                          </span>
                         ) : (
-                          <ArrowRight className="mr-2 h-4 w-4" />
+                          <span className="text-xs font-semibold text-amber-700">In progress</span>
                         )}
-                        Move to Offer
-                      </Button>
-                    ) : null}
-                  </section>
+                      </div>
+                      <OfferReadinessChecklist
+                        listingType={selectedLead.property?.listingType}
+                        readiness={selectedOfferReadiness}
+                        canMoveToOffer={selectedOfferCanMove}
+                        blockers={selectedOfferBlockers}
+                        isLoading={offerReadinessLoading}
+                        isSaving={setLeadOfferReadinessMutation.isPending}
+                        onToggle={key => toggleReadinessItem(selectedLead.id, key)}
+                      />
+                      {selectedLeadStage?.id !== 'offer' && selectedLeadStage?.id !== 'closed' ? (
+                        <Button
+                          className="mt-4 w-full"
+                          disabled={
+                            !selectedOfferCanMove ||
+                            offerReadinessLoading ||
+                            setLeadOfferReadinessMutation.isPending
+                          }
+                          onClick={() => moveLeadToStage(selectedLead, 'offer')}
+                        >
+                          {!selectedOfferCanMove ? (
+                            <Lock className="mr-2 h-4 w-4" />
+                          ) : (
+                            <ArrowRight className="mr-2 h-4 w-4" />
+                          )}
+                          Move to Offer
+                        </Button>
+                      ) : null}
+                    </section>
+                  ) : null}
 
                   <details className="group overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                     <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-5 [&::-webkit-details-marker]:hidden">
@@ -1707,7 +1720,7 @@ export function LeadPipeline({ className, propertyId, selectedLeadId }: LeadPipe
   );
 }
 
-function formatLeadCardDate(value: string) {
+function formatLeadCardDate(value: string | Date) {
   const date = parseDatabaseTimestamp(value);
   if (Number.isNaN(date.getTime())) return 'Recently';
 
@@ -1791,13 +1804,12 @@ function LeadCard({
 }) {
   const followUp = calendarTimestamp(lead.nextFollowUp);
   const ageDays = getLeadAgeDays(lead);
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useDraggable({
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: `lead-${lead.id}`,
     data: { lead, stageId },
   });
   const style = {
     transform: CSS.Transform.toString(transform),
-    transition,
   };
 
   const sourceLabel = lead.source ? SOURCE_LABELS[lead.source] || lead.source : 'Web';
@@ -1890,7 +1902,7 @@ function LeadCard({
                     {lead.property.title}
                   </p>
                   <p className="mt-0.5 truncate text-slate-500">
-                    {[lead.property.city, `R${lead.property.price.toLocaleString()}`]
+                    {[lead.property.city, enquiryPrice(lead.property)]
                       .filter(Boolean)
                       .join(' · ')}
                   </p>
@@ -1922,7 +1934,7 @@ function LeadCard({
               </div>
             ) : (
               <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-500">
-                No property linked yet
+                {lead.profileIntent ? leadContext(lead) : 'No property linked yet'}
               </div>
             )}
 

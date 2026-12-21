@@ -2,27 +2,21 @@ import React from 'react';
 import {
   ArrowDown,
   ArrowRight,
-  BarChart3,
   BellRing,
-  BriefcaseBusiness,
   Check,
   CircleDollarSign,
-  ClipboardCheck,
-  Clock3,
   Inbox,
   ListChecks,
   MapPin,
   MessageSquareText,
-  PhoneCall,
-  Route,
   Search,
   ShieldCheck,
   UserRound,
   Workflow,
 } from 'lucide-react';
-import { EnhancedNavbar } from '@/components/EnhancedNavbar';
 import { Footer } from '@/components/Footer';
 import { SEOHead } from '@/components/advertise/SEOHead';
+import { CommercialLandingNavigation } from '@/components/advertise/CommercialLandingNavigation';
 import {
   CommercialActivationNotice,
   PUBLIC_PUBLISHING_NOTICE,
@@ -40,7 +34,6 @@ import {
   getCommercialTermPresentation,
 } from '@/lib/commercialCatalog';
 import { getAccountAuthHref } from '@/lib/publicNavigation';
-import { COMMERCIAL_HERO_CLASS } from './commercialHero';
 
 const AGENT_ACCOUNT_START_HREF = getAccountAuthHref('register', '/agent/select-package', {
   registerRole: 'agent',
@@ -71,9 +64,9 @@ const AGENT_CAPABILITIES: readonly AgentCapability[] = [
   },
   {
     label: 'Enquiries',
-    title: 'Keep interest connected to the property.',
+    title: 'Know why someone got in touch.',
     description:
-      'See what a prospect is asking about so the next conversation starts with useful context.',
+      'See the property behind a listing enquiry or the message sent through your profile.',
     href: '/agent/leads',
     icon: Inbox,
     matches: ['lead', 'enquir'],
@@ -82,7 +75,7 @@ const AGENT_CAPABILITIES: readonly AgentCapability[] = [
     label: 'Follow-up',
     title: 'Know what needs attention next.',
     description:
-      'Use supported activity and productivity views to keep the work after the enquiry visible.',
+      'Record a contact attempt, set a reminder and return to the conversation when it is due.',
     href: '/agent/productivity',
     icon: BellRing,
     matches: [],
@@ -91,48 +84,30 @@ const AGENT_CAPABILITIES: readonly AgentCapability[] = [
     label: 'Agent profile',
     title: 'Build a professional Property Listify presence.',
     description:
-      'Connect your public Agent identity to the inventory and work you bring to the marketplace.',
+      'Share one link with your service areas, specialisations and available properties.',
     href: '/agent/settings',
     icon: UserRound,
     matches: ['profile', 'directory'],
-  },
-  {
-    label: 'Analytics',
-    title: 'See more of what is happening.',
-    description:
-      'Use the supported analytics and reporting views to learn what is moving across your work.',
-    href: '/agent/analytics',
-    icon: BarChart3,
-    matches: ['analytic', 'report'],
-  },
-  {
-    label: 'Earnings',
-    title: 'Keep commissions in view.',
-    description:
-      'Track commissions, payout state and exportable earnings records alongside the rest of your agent work.',
-    href: '/agent/earnings',
-    icon: CircleDollarSign,
-    matches: ['commission', 'earning'],
   },
 ];
 
 const JOURNEY_STEPS = [
   {
-    label: 'List',
-    title: 'Publish and manage inventory',
-    description: 'Keep the properties behind your business organised and visible.',
+    label: 'Introduce yourself',
+    title: 'Share your profile',
+    description: 'Give local clients a way to reach you even before you have a listing.',
     icon: ListChecks,
   },
   {
     label: 'Get discovered',
-    title: 'Participate in normal discovery',
-    description: 'Your listings become part of Property Listify discovery surfaces.',
+    title: 'Publish your properties',
+    description: 'Submit homes for review. Approved properties can appear in search.',
     icon: MapPin,
   },
   {
     label: 'Receive enquiries',
     title: 'Bring interest back with context',
-    description: 'Know which property prompted the conversation where supported.',
+    description: 'See whether the client came through a property or your profile.',
     icon: MessageSquareText,
   },
   {
@@ -144,31 +119,26 @@ const JOURNEY_STEPS = [
   {
     label: 'Progress the opportunity',
     title: 'Move the relationship forward',
-    description: 'Use the supported workflow for viewings, offers and continued follow-up.',
+    description: 'Review your notes and agree the next step with the client.',
     icon: Workflow,
   },
 ] as const;
 
 const FAQS = [
   {
-    question: 'What is Agent Launch Access?',
+    question: 'What is included in Agent Launch Access?',
     answer:
-      'Agent Launch Access is a paid, once-off introductory term that gives you 90 days of the strongest supported Agent workspace available in Property Listify. It is designed to give you enough time to use the product against real inventory and business activity.',
-  },
-  {
-    question: 'Is the Launch Access price monthly?',
-    answer:
-      'No. The catalog price is for the complete 90-day Launch Access period. It is not a monthly subscription and it does not become a permanent locked-in renewal price.',
+      'The current product card lists the supported Agent workspace capabilities and limits. Profile approval, listing review and normal publication rules still apply.',
   },
   {
     question: 'When do my 90 days begin?',
     answer:
-      'Your 90 days begin only after Property Listify finance verifies your manual EFT payment. Requesting an invoice or uploading payment proof does not activate access.',
+      'Your 90 days begin only after Property Listify finance verifies your manual EFT payment. Requesting an invoice or sending a payment notice does not activate access.',
   },
   {
-    question: 'How many active listings can I manage?',
+    question: 'How do I pay?',
     answer:
-      'The current Agent Launch Access safeguard is up to 50 active listings. Normal ownership, profile, verification, publication-quality and anti-abuse rules still apply.',
+      'Request an invoice, pay by manual EFT using its reference, then select “I’ve paid” to notify finance. Access starts only after payment is verified.',
   },
   {
     question: 'Can Property Listify guarantee enquiries, leads or sales?',
@@ -176,19 +146,9 @@ const FAQS = [
       'No. Property Listify provides the product, discovery surfaces and supported enquiry workflows. Demand depends on your inventory, pricing, location and buyer behaviour, so we do not promise a specific result.',
   },
   {
-    question: 'What happens after 90 days?',
+    question: 'Will access renew automatically?',
     answer:
-      'Launch Access expires without automatic renewal. A future normal Agent commercial product will be required for continued access after the launch period; its price and structure are not being promised here.',
-  },
-  {
-    question: 'How do I pay?',
-    answer:
-      'Request an invoice, pay by manual EFT and submit the payment proof through the supported assisted process. Finance verification is the activation authority.',
-  },
-  {
-    question: 'Can I speak to Property Listify first?',
-    answer:
-      'Yes. Use the Contact Property Listify route if you want to ask questions or have an assisted conversation before requesting Launch Access.',
+      'No. The current offer does not renew automatically. Any future product, price or access period would need to be presented and accepted separately.',
   },
 ] as const;
 
@@ -298,7 +258,37 @@ function CapabilityCard({
   );
 }
 
-function LaunchAccessCard({ product }: { product?: CommercialProduct }) {
+function LaunchAccessCard({
+  product,
+  loading = false,
+}: {
+  product?: CommercialProduct;
+  loading?: boolean;
+}) {
+  if (loading) {
+    return (
+      <div
+        data-testid="agent-launch-access-loading-card"
+        role="status"
+        className="rounded-[30px] border border-blue-100 bg-white p-7 shadow-[0_24px_65px_rgba(0,92,168,0.08)] md:p-9"
+      >
+        <p className="text-xs font-bold uppercase tracking-[0.18em] text-[var(--brand-blue)]">
+          Agent Launch Access
+        </p>
+        <h3 className="mt-4 text-3xl font-bold tracking-[-0.03em] text-slate-950">
+          Checking the current offer
+        </h3>
+        <p className="mt-4 text-sm leading-7 text-slate-600">
+          Price, term and limits appear only after the current product catalogue is verified.
+        </p>
+        <div className="mt-8 space-y-3" aria-hidden="true">
+          <div className="h-12 animate-pulse rounded-xl bg-slate-100" />
+          <div className="h-12 animate-pulse rounded-xl bg-slate-100" />
+        </div>
+      </div>
+    );
+  }
+
   if (!product) {
     return (
       <div
@@ -374,6 +364,7 @@ function LaunchAccessCard({ product }: { product?: CommercialProduct }) {
       </div>
 
       <div className="mt-8 space-y-4">
+        <p className="font-semibold text-slate-800">Plan features</p>
         {product.benefits.map(benefit => (
           <div key={benefit} className="flex items-start gap-2.5 text-sm leading-6 text-slate-700">
             <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center text-[var(--brand-blue)]">
@@ -397,7 +388,7 @@ function LaunchAccessCard({ product }: { product?: CommercialProduct }) {
       <div className="mt-8 rounded-2xl bg-slate-50 px-5 py-5 text-sm leading-6 text-slate-600">
         <p className="font-semibold text-slate-800">How activation works</p>
         <p className="mt-2">
-          Request an invoice, pay by manual EFT and submit proof. Finance verification starts the
+          Request an invoice, pay by manual EFT and select “I’ve paid”. Finance verification starts the
           {` ${term.label.toLowerCase()}`} period.{' '}
           {term.renewalLabel || 'There is no automatic renewal.'}
         </p>
@@ -424,7 +415,7 @@ function LaunchAccessCard({ product }: { product?: CommercialProduct }) {
 
 function FaqSection() {
   return (
-    <section id="agent-faq" className="border-t border-slate-200 bg-white py-24 md:py-32">
+    <section id="agent-faq" className="scroll-mt-20 border-t border-slate-200 bg-white py-24 md:py-32">
       <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
         <SectionIntro
           align="center"
@@ -455,617 +446,711 @@ function FaqSection() {
   );
 }
 
+
+const AGENT_COMMERCIAL_NAVIGATION = [
+  { label: 'For Agents', href: '#top' },
+  { label: 'Client Acquisition', href: '#clients' },
+  { label: 'Workspace', href: '#agent-workspace' },
+  { label: 'Pricing', href: '#launch-access' },
+  { label: 'FAQs', href: '#agent-faq' },
+] as const;
+
+const CLIENT_OPPORTUNITIES = [
+  {
+    title: 'Buyers',
+    image: '/images/agent-acquisition/buyers-520.webp',
+    alt: 'Detached South African home beneath a flowering tree',
+    description:
+      'Prospective buyers can ask the listing agent about an approved sale property.',
+    action: 'Browse homes for sale',
+    href: '/property-for-sale',
+  },
+  {
+    title: 'Sellers',
+    image: '/images/agent-acquisition/sellers-520.webp',
+    alt: 'Modern home with a landscaped pool courtyard',
+    description:
+      'Owners can find an approved agent profile and ask about selling before a property is listed.',
+    action: 'Find an agent',
+    href: '/agents',
+  },
+  {
+    title: 'Tenants',
+    image: '/images/agent-acquisition/tenants-520.webp',
+    alt: 'Bright apartment living room opening onto a balcony',
+    description:
+      'Renters can enquire with the listing agent about an approved rental property.',
+    action: 'Browse homes to rent',
+    href: '/property-to-rent',
+  },
+  {
+    title: 'Landlords',
+    image: '/images/agent-acquisition/landlords-520.webp',
+    alt: 'Contemporary apartment building among mature trees',
+    description:
+      'Owners can find an approved agent profile and ask about letting before a property is listed.',
+    action: 'Find an agent',
+    href: '/agents',
+  },
+] as const;
+
+type AgentLandingMode = 'open' | 'loading' | 'closed' | 'unavailable';
+
+function AgentAcquisitionHero({
+  mode,
+  product,
+}: {
+  mode: AgentLandingMode;
+  product?: CommercialProduct;
+}) {
+  const price = product ? getCommercialPricePresentation(product) : null;
+  const term = product ? getCommercialTermPresentation(product) : null;
+  const limit = product?.limits.max_active_listings;
+  const isOpen = mode === 'open';
+  const primaryHref = isOpen ? AGENT_ACCOUNT_START_HREF : AGENT_PREPARATION_START_HREF;
+  const primaryLabel =
+    isOpen && price ? 'Get started for ' + price.label : isOpen ? 'Create your Agent account' : 'Set up your agent profile';
+
+  return (
+    <section
+      id="top"
+      data-commercial-hero="true"
+      className="scroll-mt-20 relative overflow-hidden bg-[#f7fafc]"
+    >
+      <div className="z-10 mx-auto grid max-w-7xl items-center gap-0 px-4 sm:px-6 lg:min-h-[555px] lg:grid-cols-[.96fr_1.04fr] lg:px-8">
+        <div className="relative z-20 py-12 sm:py-16 lg:py-20 lg:pr-10 xl:py-24">
+          <p className="flex items-center gap-3 text-xs font-bold uppercase tracking-[0.18em] text-[var(--brand-blue)] sm:text-sm">
+            <span className="h-0.5 w-7 bg-[var(--brand-blue)]" aria-hidden="true" />
+            For independent property agents
+          </p>
+          <h1 className="mt-5 max-w-2xl text-4xl font-extrabold leading-[1.04] tracking-[-0.055em] text-slate-950 sm:text-5xl md:text-6xl">
+            Grow your property business with{' '}
+            <span className="text-[var(--brand-blue)]">Property Listify.</span>
+          </h1>
+          <p className="mt-6 max-w-xl text-base leading-7 text-slate-700 sm:text-lg sm:leading-8">
+            Give buyers, sellers, tenants and landlords a clear way to find and contact you.
+            Bring your professional profile, property marketing and daily follow-up into one place.
+          </p>
+          <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+            <a
+              href={primaryHref}
+              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[var(--conversion)] px-5 py-3 text-sm font-bold text-white shadow-md shadow-orange-900/15 transition hover:bg-[var(--conversion-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-2"
+            >
+              {primaryLabel}
+              <ArrowRight className="size-4" aria-hidden="true" />
+            </a>
+            <a
+              href="#agent-workspace"
+              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-blue-200 bg-white px-5 py-3 text-sm font-bold text-slate-950 transition hover:border-[var(--brand-blue)] hover:text-[var(--brand-blue)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-blue)] focus-visible:ring-offset-2"
+            >
+              Explore the workspace
+              <ArrowDown className="size-4" aria-hidden="true" />
+            </a>
+          </div>
+
+          {product && price && term ? (
+            <div className="mt-6 flex flex-wrap gap-x-3 gap-y-2 text-xs font-semibold text-slate-700 sm:text-sm">
+              <span className="inline-flex items-center gap-1.5">
+                <CircleDollarSign className="size-4 text-[var(--brand-blue)]" aria-hidden="true" />
+                {price.label} once-off
+              </span>
+              <span aria-hidden="true" className="text-blue-300">•</span>
+              <span>{term.label}</span>
+              {limit !== undefined ? (
+                <>
+                  <span aria-hidden="true" className="text-blue-300">•</span>
+                  <span>Up to {formatLimit(limit)} active listings</span>
+                </>
+              ) : null}
+              <span aria-hidden="true" className="text-blue-300">•</span>
+              <span>No automatic renewal</span>
+            </div>
+          ) : (
+            <p className="mt-5 max-w-xl text-xs leading-5 text-slate-600">
+              {mode === 'open'
+                ? 'Current access details are shown only after the Agent offer is verified.'
+                : 'Profile, listing and enquiry access follow the current approval and activation rules.'}
+            </p>
+          )}
+        </div>
+
+        <div className="relative -mx-4 min-h-[285px] overflow-hidden sm:-mx-6 sm:min-h-[360px] lg:absolute lg:inset-y-0 lg:right-0 lg:z-0 lg:mx-0 lg:min-h-0 lg:w-[58%] xl:w-[55%]">
+          <picture>
+            <source
+              type="image/webp"
+              srcSet="/images/agent-acquisition/hero-768.webp 768w, /images/agent-acquisition/hero-1440.webp 1440w"
+              sizes="(max-width: 1023px) 100vw, 52vw"
+            />
+            <img
+              src="/images/agent-acquisition/hero-1440.webp"
+              alt="Independent property agent standing outside a contemporary Gauteng home"
+              className="absolute inset-0 size-full object-cover object-[66%_center]"
+              width="1440"
+              height="960"
+              loading="eager"
+              fetchPriority="high"
+              decoding="async"
+            />
+          </picture>
+          <div
+            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#f7fafc] via-transparent to-transparent lg:bg-none"
+            aria-hidden="true"
+          />
+          <div
+            className="pointer-events-none absolute inset-0 hidden lg:block"
+            style={{
+              backgroundImage:
+                'linear-gradient(90deg, #f7fafc 0%, rgba(247,250,252,.84) 14%, rgba(247,250,252,.28) 34%, transparent 58%)',
+            }}
+            aria-hidden="true"
+          />
+          <div className="absolute bottom-4 left-4 right-4 max-w-sm rounded-2xl border border-white/70 bg-white/95 p-4 shadow-xl backdrop-blur sm:bottom-6 sm:left-6 sm:right-auto sm:p-5">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-xs font-bold uppercase tracking-[0.12em] text-[var(--brand-blue)]">
+                Example profile enquiry
+              </p>
+              <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[10px] font-bold text-slate-600">
+                Illustrative
+              </span>
+            </div>
+            <p className="mt-2 text-sm font-semibold leading-6 text-slate-900 sm:text-base">
+              “Could you help me sell my home?”
+            </p>
+            <p className="mt-1 text-xs leading-5 text-slate-600">
+              Sample interface content, not a customer outcome.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function AgentAvailabilityNotice({
+  mode,
+  onRetry,
+}: {
+  mode: Exclude<AgentLandingMode, 'open'>;
+  onRetry?: () => void;
+}) {
+  if (mode === 'loading') {
+    return (
+      <div className="mx-auto max-w-7xl px-4 pt-5 sm:px-6 lg:px-8">
+        <div
+          role="status"
+          data-testid="agent-commercial-availability-loading"
+          className="flex items-center gap-3 rounded-2xl border border-blue-100 bg-white px-4 py-4 text-sm text-slate-700 shadow-sm"
+        >
+          <span className="size-4 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" aria-hidden="true" />
+          Checking current Agent Launch Access availability. Paid actions remain unavailable until it is verified.
+        </div>
+      </div>
+    );
+  }
+
+  if (mode === 'unavailable') {
+    return (
+      <div className="mx-auto max-w-7xl px-4 pt-5 sm:px-6 lg:px-8">
+        <div
+          role="alert"
+          data-testid="agent-commercial-availability-error"
+          className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-4 text-sm text-amber-950 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <p>Agent Launch Access could not be verified. Paid actions remain unavailable.</p>
+          <button
+            type="button"
+            className="min-h-10 self-start font-semibold underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-700 sm:self-auto"
+            onClick={onRetry}
+          >
+            Retry availability check
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 pt-5 sm:px-6 lg:px-8">
+      <CommercialActivationNotice
+        title={PUBLIC_PUBLISHING_NOTICE.title}
+        message="You can set up your Agent account and professional profile. Publishing and paid plans are not open here."
+      />
+    </div>
+  );
+}
+
+function ClientOpportunitySection({ accessOpen }: { accessOpen: boolean }) {
+  return (
+    <section id="clients" className="scroll-mt-20 bg-white py-16 sm:py-20 lg:py-24">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <SectionIntro
+          eyebrow="Client acquisition"
+          title="Four ways to meet your next client."
+          align="center"
+        >
+          {accessOpen
+            ? 'Connect your public profile and approved listings to the people looking to buy, sell, rent or let.'
+            : 'When profiles, listings and commercial access are approved, Property Listify connects the people looking to buy, sell, rent or let.'}
+        </SectionIntro>
+
+        <div className="mt-10 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {CLIENT_OPPORTUNITIES.map(opportunity => (
+            <article
+              key={opportunity.title}
+              className="group overflow-hidden rounded-2xl border border-blue-100 bg-white shadow-sm transition hover:-translate-y-1 hover:border-blue-300 hover:shadow-lg"
+            >
+              <div className="aspect-[1.62/1] overflow-hidden bg-blue-50">
+                <img
+                  src={opportunity.image}
+                  alt={opportunity.alt}
+                  width="520"
+                  height="520"
+                  loading="lazy"
+                  decoding="async"
+                  className="size-full object-cover transition duration-300 group-hover:scale-[1.03]"
+                />
+              </div>
+              <div className="p-5">
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="text-xl font-bold tracking-tight text-slate-950">{opportunity.title}</h3>
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-blue-50 text-lg text-[var(--brand-blue)]" aria-hidden="true">
+                    +
+                  </span>
+                </div>
+                <p className="mt-3 min-h-[3.5rem] text-sm leading-6 text-slate-600">
+                  {opportunity.description}
+                </p>
+                <a
+                  href={opportunity.href}
+                  className="mt-5 inline-flex min-h-10 items-center gap-2 text-sm font-bold text-[var(--brand-blue)] underline decoration-blue-200 underline-offset-4 transition hover:decoration-[var(--brand-blue)] focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-blue)]"
+                >
+                  {opportunity.action}
+                  <ArrowRight className="size-4" aria-hidden="true" />
+                </a>
+              </div>
+            </article>
+          ))}
+        </div>
+        <p className="mx-auto mt-6 max-w-4xl text-center text-xs leading-6 text-slate-500">
+          Direct profile enquiries depend on an approved public profile and active access. Listing
+          enquiries require an approved published property. Search is organic; placement and lead
+          volume are not guaranteed.
+        </p>
+      </div>
+    </section>
+  );
+}
+
+function AgentProfileShowcase() {
+  return (
+    <section id="agent-profile" className="bg-[#f2f8ff] py-16 sm:py-20 lg:py-24">
+      <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 sm:px-6 lg:grid-cols-[.9fr_1.1fr] lg:gap-16 lg:px-8">
+        <div>
+          <p className="flex items-center gap-3 text-xs font-bold uppercase tracking-[0.18em] text-[var(--brand-blue)]">
+            <span className="h-0.5 w-7 bg-[var(--brand-blue)]" aria-hidden="true" />
+            Your professional profile
+          </p>
+          <h2 className="mt-5 max-w-xl text-3xl font-extrabold leading-tight tracking-[-0.045em] text-slate-950 sm:text-4xl">
+            Give local clients a place to find you.
+          </h2>
+          <p className="mt-5 max-w-xl text-base leading-7 text-slate-700">
+            Share one public profile with your service areas, professional focus and approved
+            properties. Owners can start a sale or letting conversation before there is a listing.
+          </p>
+          <div className="mt-7 space-y-5">
+            <div className="flex gap-3">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-white text-[var(--brand-blue)] shadow-sm">
+                <MapPin className="size-5" aria-hidden="true" />
+              </span>
+              <div>
+                <h3 className="font-bold text-slate-950">Show where you work</h3>
+                <p className="mt-1 max-w-lg text-sm leading-6 text-slate-600">
+                  Choose canonical coverage areas and tell clients whether you handle sales,
+                  rentals or both.
+                </p>
+              </div>
+            </div>
+            <div className="flex gap-3">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-white text-[var(--brand-blue)] shadow-sm">
+                <HomeIcon className="size-5" aria-hidden="true" />
+              </span>
+              <div>
+                <h3 className="font-bold text-slate-950">Put approved listings in context</h3>
+                <p className="mt-1 max-w-lg text-sm leading-6 text-slate-600">
+                  Clients can see available properties and use the supported enquiry route.
+                </p>
+              </div>
+            </div>
+          </div>
+          <a
+            href="/agents"
+            className="mt-8 inline-flex min-h-11 items-center gap-2 rounded-xl border border-blue-200 bg-white px-4 py-3 text-sm font-bold text-slate-900 transition hover:border-[var(--brand-blue)] hover:text-[var(--brand-blue)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-blue)] focus-visible:ring-offset-2"
+          >
+            Explore public agent profiles
+            <ArrowRight className="size-4" aria-hidden="true" />
+          </a>
+        </div>
+
+        <figure className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+          <div className="relative h-48 overflow-hidden bg-slate-200 sm:h-56">
+            <img
+              src="/images/agent-acquisition/agent-profile-cover.webp"
+              alt=""
+              width="1440"
+              height="617"
+              loading="lazy"
+              decoding="async"
+              className="size-full object-cover object-[center_54%]"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/70 via-slate-950/10 to-transparent" aria-hidden="true" />
+            <span className="absolute left-4 top-4 rounded-full border border-white/80 bg-white/95 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.11em] text-slate-700 shadow-sm">
+              Illustrative Agent microsite
+            </span>
+            <div className="absolute inset-x-5 bottom-4 flex items-end justify-between gap-4 text-white sm:inset-x-6 sm:bottom-5">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-white/80">Property Practitioner</p>
+                <p className="mt-1 text-xl font-bold tracking-tight sm:text-2xl">Your name</p>
+                <p className="mt-1 flex items-center gap-1.5 text-xs font-medium text-white/90">
+                  <MapPin className="size-3.5" aria-hidden="true" />
+                  Your service areas
+                </p>
+              </div>
+              <span className="flex size-12 shrink-0 items-center justify-center rounded-full border border-white/70 bg-white/90 text-[var(--brand-blue)] shadow-sm" aria-label="Profile photo placeholder">
+                <UserRound className="size-6" aria-hidden="true" />
+              </span>
+            </div>
+          </div>
+          <div className="p-4 sm:p-5">
+            <p className="text-sm leading-6 text-slate-600">
+              Your professional introduction, areas of expertise and current properties appear here.
+            </p>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <span className="rounded-md bg-blue-50 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700">Your specialisations</span>
+              <span className="rounded-md bg-blue-50 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700">Sales or rentals</span>
+              <span className="rounded-md bg-slate-50 px-2.5 py-1.5 text-[11px] font-semibold text-slate-600">Available properties</span>
+            </div>
+            <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
+              <span className="inline-flex min-h-10 items-center rounded-lg bg-[var(--brand-blue)] px-4 text-xs font-bold text-white">Contact agent</span>
+              <span className="inline-flex min-h-10 items-center rounded-lg border border-slate-200 bg-white px-4 text-xs font-bold text-slate-700">WhatsApp, when configured</span>
+              <span className="text-[10px] leading-4 text-slate-500">Enquiry options follow profile and access rules.</span>
+            </div>
+          </div>
+        </figure>
+      </div>
+    </section>
+  );
+}
+
+function HomeIcon({ className }: { className?: string }) {
+  return <Search className={className} aria-hidden="true" />;
+}
+
+function AgentWorkspaceSection({ product }: { product?: CommercialProduct }) {
+  return (
+    <section id="agent-workspace" className="scroll-mt-20 bg-white py-16 sm:py-20 lg:py-24">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <SectionIntro eyebrow="Your daily workspace" title="From first enquiry to follow-up." align="center">
+          Keep listings, conversations and next actions close together as you work through your day.
+        </SectionIntro>
+        <figure className="mt-8 overflow-hidden rounded-2xl border border-slate-200 bg-[#f5f7fb] p-2 sm:mt-9 sm:p-3 lg:p-4">
+          <figcaption className="mb-4 flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-slate-600">
+            <span className="font-bold uppercase tracking-[0.1em] text-[var(--brand-blue)]">
+              Your dashboard workspace
+            </span>
+            <span>Illustrative screen; names, counts and appointments are sample data.</span>
+          </figcaption>
+          <AgentWorkspacePreview />
+        </figure>
+        <div className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {AGENT_CAPABILITIES.map(capability => {
+            const included = product
+              ? hasMatchingBenefit(product, capability.matches) || capability.matches.length === 0
+              : false;
+            return <CapabilityCard key={capability.label} capability={capability} included={included} />;
+          })}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function AgentListingJourneySection() {
+  return (
+    <section id="property-marketing" className="bg-[#f6faff] py-16 sm:py-20 lg:py-24">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <SectionIntro
+          eyebrow="Property marketing"
+          title="A clearer path from property details to a real enquiry."
+          align="center"
+        >
+          Submit each listing for review. Approved properties can appear in normal public discovery,
+          where buyers and tenants can contact the listed agent about that property.
+        </SectionIntro>
+        <AgentWorkflow />
+        <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+          <a
+            href={AGENT_ACCOUNT_START_HREF}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-blue)] px-5 py-3 text-sm font-bold text-white transition hover:bg-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-blue)] focus-visible:ring-offset-2"
+          >
+            Create your Agent account
+            <ArrowRight className="size-4" aria-hidden="true" />
+          </a>
+          <a
+            href="/explore"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-blue-200 bg-white px-5 py-3 text-sm font-bold text-slate-900 transition hover:border-[var(--brand-blue)] hover:text-[var(--brand-blue)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-blue)] focus-visible:ring-offset-2"
+          >
+            Explore public discovery
+            <ArrowRight className="size-4" aria-hidden="true" />
+          </a>
+        </div>
+        <p className="mx-auto mt-5 max-w-3xl text-center text-xs leading-5 text-slate-500">
+          Launch Access does not purchase sponsored placement or guarantee traffic, enquiries or sales.
+          Profile, listing, verification and anti-abuse rules continue to apply.
+        </p>
+      </div>
+    </section>
+  );
+}
+
 export function AgentCommercialLandingPage() {
   const catalog = useCommercialCatalog('agent');
   const product = catalog.data?.products.find(
     item => item.productKey === 'agent_launch_access' && item.term.kind === 'paid_launch_access',
   );
-  const price = product ? getCommercialPricePresentation(product) : null;
-  const term = product ? getCommercialTermPresentation(product) : null;
-  const listingLimit = product?.limits.max_active_listings;
 
   return (
-    <div className="min-h-screen bg-[var(--surface)] text-slate-950">
+    <div className="min-h-screen bg-white text-slate-950">
       <SEOHead
-        title="Property Listify for Agents | Listings, Enquiries & Follow-Up"
-        description="Property Listify helps South African property agents manage listings, enquiries and follow-up in one connected workspace. Explore 90-Day Agent Launch Access."
+        title="Property Listify for Agents | Grow Your Property Business"
+        description="Discover how Property Listify connects independent agents with buyers, sellers, tenants and landlords, while supporting listings, enquiries and follow-up."
         canonicalUrl="/advertise/sell/agents"
       />
-      <EnhancedNavbar />
+      <CommercialLandingNavigation
+        items={AGENT_COMMERCIAL_NAVIGATION}
+        navigationLabel="Agent commercial navigation"
+        signInHref={getAccountAuthHref('signin', '/agent/select-package')}
+        getStartedHref={AGENT_ACCOUNT_START_HREF}
+      />
 
       <main id="main-content">
-        <section data-commercial-hero="true" className={COMMERCIAL_HERO_CLASS}>
-          <div
-            className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_78%_18%,rgba(0,92,168,0.28),transparent_34%)]"
-            aria-hidden="true"
-          />
-          <div className="mx-auto max-w-screen-2xl px-4 pb-20 pt-10 sm:px-6 lg:px-8 lg:pb-32 lg:pt-14">
-            <a
-              href="/advertise"
-              className="inline-flex items-center gap-2 text-sm font-semibold text-slate-400 transition hover:text-white"
-            >
-              <ArrowRight className="h-4 w-4 rotate-180" aria-hidden="true" />
-              Back to Advertise
-            </a>
+        <AgentAcquisitionHero mode="open" product={product} />
 
-            <div className="mt-14 grid items-center gap-12 xl:grid-cols-[.82fr_1.18fr] xl:gap-14 2xl:gap-16">
-              <div className="relative z-10 max-w-2xl">
-                <p className="text-xs font-bold uppercase tracking-[0.22em] text-blue-300">
-                  For independent property agents
-                </p>
-                <h1 className="mt-6 font-serif text-5xl font-semibold leading-[1.03] tracking-[-0.05em] text-white sm:text-6xl lg:text-7xl">
-                  Run your listings, enquiries and follow-ups from one place.
-                </h1>
-                <p className="mt-7 max-w-xl text-lg leading-8 text-slate-300 sm:text-xl sm:leading-9">
-                  Property Listify helps bring the work around every listing into one connected
-                  Agent workspace — from managing inventory and participating in discovery to
-                  keeping property interest and the next action in view.
-                </p>
-                <div className="mt-9 flex flex-wrap gap-3">
-                  <a
-                    href={AGENT_ACCOUNT_START_HREF}
-                    className="inline-flex items-center gap-2 rounded-2xl bg-[var(--conversion)] px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-orange-950/25 transition hover:bg-[var(--conversion-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
-                  >
-                    Create your Agent account
-                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                  </a>
-                  <a
-                    href="/contact"
-                    className="inline-flex items-center gap-2 rounded-2xl border border-white/35 bg-white/10 px-5 py-3.5 text-sm font-bold text-white shadow-sm transition hover:border-white/60 hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
-                  >
-                    Contact Property Listify <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                  </a>
-                </div>
-                <a
-                  href="#agent-workspace"
-                  className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-slate-300 transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
-                >
-                  Explore the Agent workspace <ArrowDown className="h-4 w-4" aria-hidden="true" />
-                </a>
-                <div className="mt-8 flex flex-wrap gap-3 text-sm font-semibold text-slate-300">
-                  <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-4 py-2">
-                    <CircleDollarSign
-                      className="h-4 w-4 shrink-0 text-orange-300"
-                      aria-hidden="true"
-                    />
-                    <span>{price?.label || 'Catalog pricing'} once-off</span>
-                  </span>
-                  <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-4 py-2">
-                    <Clock3 className="h-4 w-4 shrink-0 text-blue-200" aria-hidden="true" />
-                    <span>{term?.label || '90 days'}</span>
-                  </span>
-                  <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-4 py-2">
-                    <ListChecks className="h-4 w-4 shrink-0 text-blue-200" aria-hidden="true" />
-                    <span>
-                      {listingLimit
-                        ? `Up to ${formatLimit(listingLimit)} active listings`
-                        : 'Supported Agent workspace'}
-                    </span>
-                  </span>
-                </div>
-              </div>
+        <ClientOpportunitySection accessOpen />
+        <AgentProfileShowcase />
+        <AgentWorkspaceSection product={product} />
+        <AgentListingJourneySection />
 
-              <div className="relative min-w-0 xl:mr-[calc(-1*max(0px,calc((100vw-96rem)/2+1rem)))] xl:translate-x-32 xl:w-[calc(100%+max(0px,calc((100vw-96rem)/2+1rem)))]">
-                <div className="absolute -right-12 -top-12 h-64 w-64 rounded-full bg-blue-500/20 blur-3xl" />
-                <AgentWorkspacePreview compact />
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section id="agent-workflow" className="border-b border-slate-200 bg-white py-24 md:py-32">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <SectionIntro
-              eyebrow="The agent work"
-              title="There is more work behind every listing than publishing it."
-            >
-              Property Listify is designed around the connected flow that follows: inventory,
-              discovery, enquiries, follow-up and the opportunity that may come from the next
-              conversation.
-            </SectionIntro>
-            <AgentWorkflow />
-          </div>
-        </section>
-
-        <section id="agent-problems" className="bg-[var(--surface)] py-24 md:py-32">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <SectionIntro
-              align="center"
-              eyebrow="Built around the work"
-              title="A clearer operating picture for the parts of the job that happen between listings."
-            >
-              The work is complex. Property Listify helps bring more of it into a connected flow
-              without pretending that the platform controls the market or the outcome.
-            </SectionIntro>
-            <div className="mt-12 overflow-hidden rounded-[28px] border border-slate-200 bg-white shadow-[0_20px_60px_rgba(15,23,42,0.06)]">
-              {[
-                {
-                  icon: MessageSquareText,
-                  eyebrow: 'Common challenge',
-                  title: 'Keep interest connected',
-                  text: 'Property context matters. See what a prospect is asking about before the next conversation where the workflow supports it.',
-                },
-                {
-                  icon: BellRing,
-                  eyebrow: 'Common challenge',
-                  title: 'Keep follow-up visible',
-                  text: 'The opportunity often lives between enquiry, response, viewing and the next action. Keep that work easier to see.',
-                },
-                {
-                  icon: ClipboardCheck,
-                  eyebrow: 'Common challenge',
-                  title: 'Know what needs attention',
-                  text: 'Use supported workspace and productivity views instead of reconstructing the day from disconnected messages and memory.',
-                },
-                {
-                  icon: BarChart3,
-                  eyebrow: 'Common challenge',
-                  title: 'See the business picture',
-                  text: 'Where supported, activity and analytics views help you understand more than whether a listing is online.',
-                },
-              ].map(item => {
-                const Icon = item.icon;
-                return (
-                  <article
-                    key={item.title}
-                    className="grid gap-4 border-b border-slate-200 p-6 last:border-b-0 md:grid-cols-[minmax(12rem,.65fr)_auto_minmax(0,1.35fr)] md:items-center md:gap-8 md:px-8 md:py-7"
-                  >
-                    <div className="flex items-center gap-4">
-                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-blue-50 text-[var(--brand-blue)]">
-                        <Icon className="h-5 w-5" aria-hidden="true" />
-                      </span>
-                      <div>
-                        <p className="text-[10px] font-bold uppercase tracking-[0.15em] text-slate-400">
-                          {item.eyebrow}
-                        </p>
-                        <h3 className="mt-1 text-lg font-bold leading-tight text-slate-950 md:text-xl">
-                          {item.title}
-                        </h3>
-                      </div>
-                    </div>
-                    <span className="mx-auto flex h-8 w-8 rotate-90 items-center justify-center rounded-full border border-blue-100 bg-blue-50 text-[var(--brand-blue)] md:mx-0 md:rotate-0">
-                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                    </span>
-                    <div className="flex items-start gap-3">
-                      <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-50 text-[var(--brand-blue)]">
-                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                      </span>
-                      <p className="text-sm leading-7 text-slate-600">{item.text}</p>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-
-        <section id="agent-workspace" className="border-y border-slate-200 bg-white py-24 md:py-32">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <SectionIntro
-              eyebrow="One connected workspace"
-              title="Tools for the work behind every listing."
-            >
-              The current Agent experience brings together the supported tools that help you
-              organise inventory, respond to interest, keep follow-up visible and understand
-              activity across your work.
-            </SectionIntro>
-            <div className="mt-12">
-              <AgentWorkspacePreview />
-            </div>
-            <div className="mt-12 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {AGENT_CAPABILITIES.map(capability => {
-                const included = product
-                  ? hasMatchingBenefit(product, capability.matches) ||
-                    capability.matches.length === 0
-                  : false;
-                return (
-                  <CapabilityCard
-                    key={capability.label}
-                    capability={capability}
-                    included={included}
-                  />
-                );
-              })}
-            </div>
-          </div>
-        </section>
-
-        <section id="agent-discovery" className="bg-[var(--surface)] py-24 md:py-32">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <SectionIntro
-              align="center"
-              eyebrow="From listing to opportunity"
-              title="Your listings do not sit in isolation."
-            >
-              They participate in normal Property Listify discovery, where property seekers can
-              encounter inventory and express interest through the supported platform journey.
-            </SectionIntro>
-
-            <div className="mt-12 grid gap-5 md:grid-cols-3">
-              <article className="flex h-full flex-col rounded-[26px] border border-slate-200 bg-white p-7 shadow-sm">
-                <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-50 text-[var(--brand-blue)]">
-                  <Search className="h-5 w-5" aria-hidden="true" />
-                </span>
-                <h3 className="mt-6 text-2xl font-bold text-slate-950">Normal discovery</h3>
-                <p className="mt-4 flex-1 text-sm leading-7 text-slate-600">
-                  Inventory can participate in the platform&apos;s organic search and discovery
-                  experiences according to normal product rules.
-                </p>
-                <a
-                  href="/explore"
-                  className="mt-7 inline-flex items-center gap-2 text-sm font-bold text-slate-950"
-                >
-                  Explore Property Listify <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </a>
-              </article>
-              <article className="flex h-full flex-col rounded-[26px] border border-slate-200 bg-white p-7 shadow-sm">
-                <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700">
-                  <Route className="h-5 w-5" aria-hidden="true" />
-                </span>
-                <h3 className="mt-6 text-2xl font-bold text-slate-950">Property context</h3>
-                <p className="mt-4 flex-1 text-sm leading-7 text-slate-600">
-                  The value of an enquiry is clearer when the Agent can see which listing or work
-                  context prompted the conversation.
-                </p>
-                <a
-                  href="/agent/leads"
-                  className="mt-7 inline-flex items-center gap-2 text-sm font-bold text-slate-950"
-                >
-                  See enquiry workspace <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </a>
-              </article>
-              <article className="flex h-full flex-col rounded-[26px] border border-slate-200 bg-white p-7 shadow-sm">
-                <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-orange-50 text-orange-700">
-                  <PhoneCall className="h-5 w-5" aria-hidden="true" />
-                </span>
-                <h3 className="mt-6 text-2xl font-bold text-slate-950">The next conversation</h3>
-                <p className="mt-4 flex-1 text-sm leading-7 text-slate-600">
-                  Property Listify helps keep the work after an enquiry visible where the current
-                  Agent workflow supports follow-up and activity.
-                </p>
-                <a
-                  href="/agent/productivity"
-                  className="mt-7 inline-flex items-center gap-2 text-sm font-bold text-slate-950"
-                >
-                  See productivity tools <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </a>
-              </article>
-            </div>
-
-            <div className="mt-8 flex items-start gap-3 rounded-2xl border border-blue-100 bg-blue-50 px-5 py-4 text-sm leading-6 text-blue-950">
-              <ShieldCheck
-                className="mt-0.5 h-5 w-5 shrink-0 text-[var(--brand-blue)]"
-                aria-hidden="true"
-              />
-              <p>
-                Launch Access does not buy search priority, sponsored placement, guaranteed traffic
-                or guaranteed leads. Search remains organic and product rules remain in force.
+        <section id="launch-access" className="scroll-mt-20 bg-[#f1f7fc] py-12 sm:py-16">
+          <div className="mx-auto grid max-w-7xl items-center gap-6 px-4 sm:px-6 lg:grid-cols-[.9fr_1.1fr] lg:gap-10 lg:px-8">
+            <div>
+              <p className="flex items-center gap-3 text-xs font-bold uppercase tracking-[0.18em] text-[var(--brand-blue)]">
+                <span className="h-0.5 w-7 bg-[var(--brand-blue)]" aria-hidden="true" />
+                Start with a clear process
               </p>
-            </div>
-          </div>
-        </section>
-
-        <section
-          id="agent-business-visibility"
-          className="border-t border-slate-200 bg-white py-24 md:py-32"
-        >
-          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="grid items-center gap-12 lg:grid-cols-[1fr_.9fr] lg:gap-20">
-              <div>
-                <SectionIntro
-                  eyebrow="Beyond publishing"
-                  title="See more of what is happening across your work."
-                >
-                  A listing being online is only the beginning. The supported Agent workspace also
-                  includes visibility into activity across your inventory and pipeline.
-                </SectionIntro>
-                <div className="mt-8 grid gap-4 sm:grid-cols-2">
-                  <a
-                    href="/agent/analytics"
-                    className="flex h-full flex-col rounded-2xl border border-slate-200 bg-slate-50 p-6 transition hover:border-blue-200 hover:bg-white"
-                  >
-                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-[var(--brand-blue)] shadow-sm">
-                      <BarChart3 className="h-5 w-5" aria-hidden="true" />
-                    </span>
-                    <h3 className="mt-4 font-bold text-slate-950">Analytics and reporting</h3>
-                    <p className="mt-3 flex-1 text-sm leading-7 text-slate-600">
-                      Understand supported listing and enquiry activity across your Agent workspace.
-                    </p>
-                  </a>
-                  <a
-                    href="/agent/leads"
-                    className="flex h-full flex-col rounded-2xl border border-slate-200 bg-slate-50 p-6 transition hover:border-blue-200 hover:bg-white"
-                  >
-                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-emerald-700 shadow-sm">
-                      <Workflow className="h-5 w-5" aria-hidden="true" />
-                    </span>
-                    <h3 className="mt-4 font-bold text-slate-950">Lead pipeline</h3>
-                    <p className="mt-3 flex-1 text-sm leading-7 text-slate-600">
-                      Work every enquiry with stages, notes, follow-ups and viewing scheduling.
-                    </p>
-                  </a>
-                </div>
-              </div>
-              <div className="rounded-[30px] border border-blue-100 bg-blue-50/70 p-7 text-slate-950 shadow-[0_24px_65px_rgba(0,92,168,0.08)]">
-                <div className="flex items-center gap-4">
-                  <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-[var(--brand-blue)] shadow-sm">
-                    <BarChart3 className="h-5 w-5" aria-hidden="true" />
-                  </span>
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--brand-blue)]">
-                      Supported workspace
-                    </p>
-                    <h3 className="mt-1 text-xl font-bold">Keep the working picture nearby.</h3>
-                  </div>
-                </div>
-                <div className="mt-8 space-y-3">
-                  {[
-                    'Activity across your work',
-                    'Listing and enquiry reporting',
-                    'Pipeline and follow-up visibility',
-                  ].map(item => (
-                    <div
-                      key={item}
-                      className="flex items-center gap-3 rounded-xl border border-blue-100 bg-white px-4 py-4 text-sm text-slate-700"
-                    >
-                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
-                        <Check className="h-4 w-4" aria-hidden="true" />
-                      </span>
-                      <span>{item}</span>
-                    </div>
-                  ))}
-                </div>
-                <p className="mt-6 text-xs leading-5 text-slate-600">
-                  What you can use depends on what is open at the time.
-                </p>
+              <h2 className="mt-5 max-w-xl text-3xl font-extrabold leading-tight tracking-[-0.045em] text-slate-950 sm:text-4xl">
+                From your profile to active access.
+              </h2>
+              <p className="mt-5 max-w-xl text-base leading-7 text-slate-700">
+                Follow the existing Agent onboarding and finance review steps. The card shows the
+                current catalogue offer, listing limit and access period.
+              </p>
+              <ol className="mt-6 grid gap-3 sm:grid-cols-3 lg:grid-cols-1">
+                {[
+                  ['01', 'Create and verify your account'],
+                  ['02', 'Complete your professional profile for review'],
+                  ['03', 'Request an invoice and pay by EFT'],
+                ].map(([step, label]) => (
+                  <li key={step} className="flex items-center gap-3 rounded-xl border border-slate-200/80 bg-white/80 px-3 py-3">
+                    <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-white text-xs font-bold text-[var(--brand-blue)] shadow-sm">{step}</span>
+                    <span className="text-sm font-semibold leading-5 text-slate-800">{label}</span>
+                  </li>
+                ))}
+              </ol>
+              <div className="mt-4 flex items-start gap-2 text-xs leading-5 text-slate-600">
+                <ShieldCheck className="mt-0.5 size-4 shrink-0 text-[var(--brand-blue)]" aria-hidden="true" />
+                Finance confirmation activates the access period. No payment is taken on this page.
               </div>
             </div>
-          </div>
-        </section>
-
-        <section id="launch-access" className="bg-blue-50/70 py-24 md:py-32">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="grid items-start gap-12 lg:grid-cols-[.9fr_1.1fr] lg:gap-20">
-              <div className="pt-4">
-                <p className="text-xs font-bold uppercase tracking-[0.2em] text-[var(--brand-blue)]">
-                  90-Day Launch Access
-                </p>
-                <h2 className="mt-5 font-serif text-4xl font-semibold leading-tight tracking-[-0.04em] text-slate-950 md:text-6xl">
-                  Experience the complete supported Agent workspace.
-                </h2>
-                <p className="mt-6 max-w-xl text-lg leading-8 text-slate-600">
-                  Launch Access is intentionally broad. It gives you enough time to load real
-                  inventory, use the supported Agent tools and decide whether Property Listify
-                  belongs in your business before normal long-term products are introduced.
-                </p>
-                <div className="mt-9 space-y-4 text-sm leading-7 text-slate-700">
-                  <div className="flex items-start gap-3">
-                    <Check
-                      className="mt-1 h-4 w-4 shrink-0 text-[var(--brand-blue)]"
-                      aria-hidden="true"
-                    />
-                    Once-off introductory access for the full fixed term.
-                  </div>
-                  <div className="flex items-start gap-3">
-                    <Check
-                      className="mt-1 h-4 w-4 shrink-0 text-[var(--brand-blue)]"
-                      aria-hidden="true"
-                    />
-                    Activation begins only after finance verifies manual EFT payment.
-                  </div>
-                  <div className="flex items-start gap-3">
-                    <Check
-                      className="mt-1 h-4 w-4 shrink-0 text-[var(--brand-blue)]"
-                      aria-hidden="true"
-                    />
-                    No automatic renewal and no promise of permanent launch pricing.
-                  </div>
-                </div>
-              </div>
-              <LaunchAccessCard product={product} />
-            </div>
-          </div>
-        </section>
-
-        <section className="border-t border-slate-200 bg-[var(--surface)] py-20 md:py-24">
-          <div className="mx-auto flex max-w-4xl flex-col items-center px-4 text-center sm:px-6 lg:px-8">
-            <BriefcaseBusiness className="h-7 w-7 text-[var(--brand-blue)]" aria-hidden="true" />
-            <h2 className="mt-5 text-3xl font-bold tracking-[-0.03em] text-slate-950 md:text-4xl">
-              Ready to make the Agent workspace yours?
-            </h2>
-            <p className="mt-4 max-w-2xl text-base leading-8 text-slate-600">
-              Create your Agent account first, then choose Launch Access, request your invoice and
-              complete the payment handoff that unlocks the supported workspace.
-            </p>
-            <div className="mt-7 flex flex-wrap justify-center gap-3">
-              <a
-                href={AGENT_ACCOUNT_START_HREF}
-                className="inline-flex items-center gap-2 rounded-2xl bg-[var(--conversion)] px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-orange-900/15 transition hover:bg-[var(--conversion-hover)]"
-              >
-                Create your Agent account <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </a>
-              <a
-                href="/contact"
-                className="inline-flex items-center gap-2 rounded-2xl border border-slate-300 bg-white px-5 py-3.5 text-sm font-bold text-slate-950 transition hover:border-slate-950"
-              >
-                Contact Property Listify <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </a>
-            </div>
+            <LaunchAccessCard product={product} loading={catalog.isLoading} />
           </div>
         </section>
 
         <FaqSection />
+
+        <section className="bg-white py-14 sm:py-16">
+          <div className="mx-auto flex max-w-5xl flex-col items-start justify-between gap-5 rounded-3xl border border-blue-100 bg-[#f3f8ff] px-5 py-7 sm:flex-row sm:items-center sm:px-8">
+            <div>
+              <h2 className="text-xl font-bold text-slate-950 sm:text-2xl">
+                Put your professional presence to work.
+              </h2>
+              <p className="mt-2 text-sm leading-6 text-slate-600">
+                Continue to Agent registration and review the current access option.
+              </p>
+            </div>
+            <a
+              href={AGENT_ACCOUNT_START_HREF}
+              className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bg-[var(--conversion)] px-5 py-3 text-sm font-bold text-white transition hover:bg-[var(--conversion-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-2"
+            >
+              Create your Agent account
+              <ArrowRight className="size-4" aria-hidden="true" />
+            </a>
+          </div>
+        </section>
       </main>
 
-      <script type="application/ld+json">
-        {JSON.stringify({
-          '@context': 'https://schema.org',
-          '@type': 'FAQPage',
-          mainEntity: FAQS.map(item => ({
-            '@type': 'Question',
-            name: item.question,
-            acceptedAnswer: { '@type': 'Answer', text: item.answer },
-          })),
-        })}
-      </script>
       <Footer />
     </div>
   );
 }
 
+function PreparationFaqSection() {
+  return (
+    <section id="agent-faq" className="scroll-mt-20 bg-white py-16 sm:py-20">
+      <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
+        <SectionIntro eyebrow="Agent questions" title="Clear answers before you begin." align="center">
+          Account creation and profile preparation do not start paid access or publish a property.
+        </SectionIntro>
+        <div className="mt-8 divide-y divide-blue-100 rounded-2xl border border-blue-100 bg-white px-5 sm:px-8">
+          <details className="py-5">
+            <summary className="cursor-pointer text-left font-bold text-slate-950">Can I set up a profile now?</summary>
+            <p className="mt-3 text-sm leading-6 text-slate-600">Yes. Create an Agent account, verify your email and complete your professional profile for review.</p>
+          </details>
+          <details className="py-5">
+            <summary className="cursor-pointer text-left font-bold text-slate-950">Can I publish a property now?</summary>
+            <p className="mt-3 text-sm leading-6 text-slate-600">Publishing requires active commercial access and an approved profile. Paid plans are currently unavailable here.</p>
+          </details>
+          <details className="py-5">
+            <summary className="cursor-pointer text-left font-bold text-slate-950">Are leads or sales guaranteed?</summary>
+            <p className="mt-3 text-sm leading-6 text-slate-600">No. Property Listify does not guarantee traffic, enquiries, sales or rental outcomes.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function PreparationAccessCard({
+  mode,
+}: {
+  mode: Exclude<AgentLandingMode, 'open'>;
+}) {
+  if (mode === 'loading') {
+    return (
+      <div
+        id="launch-access"
+        data-testid="agent-launch-access-loading-card"
+        role="status"
+        className="rounded-3xl border border-blue-100 bg-white p-6 shadow-sm sm:p-8"
+      >
+        <p className="text-xs font-bold uppercase tracking-[0.16em] text-[var(--brand-blue)]">
+          Agent Launch Access
+        </p>
+        <h2 className="mt-3 text-2xl font-bold text-slate-950">Checking current availability</h2>
+        <p className="mt-3 text-sm leading-6 text-slate-600">
+          No price or paid action is shown until the commercial authority responds.
+        </p>
+      </div>
+    );
+  }
+
+  if (mode === 'unavailable') {
+    return (
+      <div
+        id="launch-access"
+        data-testid="agent-launch-access-unavailable-card"
+        className="rounded-3xl border border-amber-200 bg-amber-50 p-6 sm:p-8"
+      >
+        <p className="text-xs font-bold uppercase tracking-[0.16em] text-amber-900">
+          Agent Launch Access
+        </p>
+        <h2 className="mt-3 text-2xl font-bold text-slate-950">Offer details are unavailable</h2>
+        <p className="mt-3 text-sm leading-6 text-slate-700">
+          We could not verify the current commercial details. Paid actions remain closed until the
+          approved availability and product catalogue can be checked.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      id="launch-access"
+      data-testid="agent-launch-access-closed-card"
+      className="rounded-3xl border border-amber-200 bg-white p-6 shadow-sm sm:p-8"
+    >
+      <p className="text-xs font-bold uppercase tracking-[0.16em] text-amber-900">
+        What is not open yet
+      </p>
+      <h2 className="mt-3 text-2xl font-bold text-slate-950">Publishing opens later.</h2>
+      <p className="mt-3 text-sm leading-6 text-slate-600">
+        Paid plans are unavailable here. You can set up your Agent profile, but listing publication
+        requires active access and an approved profile.
+      </p>
+      <a
+        href={AGENT_PREPARATION_START_HREF}
+        className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--conversion)] px-4 py-3 text-sm font-bold text-white transition hover:bg-[var(--conversion-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-2"
+      >
+        Set up your agent profile
+        <ArrowRight className="size-4" aria-hidden="true" />
+      </a>
+    </div>
+  );
+}
+
 function AgentPreparationLandingPage({
-  availabilityError,
+  mode,
   onRetry,
 }: {
-  availabilityError?: boolean;
+  mode: Exclude<AgentLandingMode, 'open'>;
   onRetry?: () => void;
 }) {
   return (
-    <div className="min-h-screen bg-[var(--surface)] text-slate-950">
+    <div className="min-h-screen bg-white text-slate-950">
       <SEOHead
-        title="Set up your agent profile | Property Listify"
-        description="Create your Property Listify agent account, complete your professional profile and prepare private listing drafts. Publishing is not open yet."
+        title="Property Listify for Agents | Professional Profile Setup"
+        description="Set up your professional Agent profile and prepare your Property Listify presence."
         canonicalUrl="/advertise/sell/agents"
       />
-      <EnhancedNavbar />
+      <CommercialLandingNavigation
+        items={AGENT_COMMERCIAL_NAVIGATION}
+        navigationLabel="Agent commercial navigation"
+        signInHref={getAccountAuthHref('signin', '/agent/setup')}
+        getStartedHref={AGENT_PREPARATION_START_HREF}
+        getStartedLabel="Set up profile"
+      />
 
       <main id="main-content">
-        <section data-commercial-hero="true" className={COMMERCIAL_HERO_CLASS}>
-          <div
-            className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_78%_18%,rgba(0,92,168,0.28),transparent_34%)]"
-            aria-hidden="true"
-          />
-          <div className="mx-auto max-w-screen-2xl px-4 pb-20 pt-10 sm:px-6 lg:px-8 lg:pb-28 lg:pt-14">
-            <a
-              href="/advertise"
-              className="inline-flex items-center gap-2 text-sm font-semibold text-slate-400 transition hover:text-white"
-            >
-              <ArrowRight className="h-4 w-4 rotate-180" aria-hidden="true" />
-              Back to Advertise
-            </a>
+        <AgentAcquisitionHero mode={mode} />
+        <AgentAvailabilityNotice mode={mode} onRetry={onRetry} />
+        <ClientOpportunitySection accessOpen={false} />
+        <AgentProfileShowcase />
+        <AgentWorkspaceSection />
+        <AgentListingJourneySection />
 
-            <div className="mt-14 grid items-center gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,.72fr)] lg:gap-16">
-              <div className="relative z-10 max-w-3xl">
-                <p className="text-xs font-bold uppercase tracking-[0.22em] text-blue-300">
-                  For independent property agents
-                </p>
-                <h1 className="mt-6 font-serif text-5xl font-semibold leading-[1.03] tracking-[-0.05em] text-white sm:text-6xl lg:text-7xl">
-                  Set up your agent profile and prepare your listings.
-                </h1>
-                <p className="mt-7 max-w-2xl text-lg leading-8 text-slate-300 sm:text-xl sm:leading-9">
-                  Create and verify your account, complete your professional profile and the areas
-                  you cover, then create, save and return to private listing drafts. Publishing is
-                  not open yet.
-                </p>
-                <div className="mt-9 flex flex-wrap gap-3">
-                  <a
-                    href={AGENT_PREPARATION_START_HREF}
-                    className="inline-flex items-center gap-2 rounded-2xl bg-[var(--conversion)] px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-orange-950/25 transition hover:bg-[var(--conversion-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
-                  >
-                    Set up your agent profile
-                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                  </a>
-                  <a
-                    href="/agents"
-                    className="inline-flex items-center gap-2 rounded-2xl border border-white/35 bg-white/10 px-5 py-3.5 text-sm font-bold text-white shadow-sm transition hover:border-white/60 hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
-                  >
-                    See agent presences <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                  </a>
-                </div>
-              </div>
-
-              <div className="relative rounded-[30px] border border-white/15 bg-white/10 p-6 shadow-[0_28px_80px_rgba(15,23,42,0.24)] backdrop-blur sm:p-8">
-                <CommercialActivationNotice {...PUBLIC_PUBLISHING_NOTICE} />
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section className="border-b border-slate-200 bg-white py-24 md:py-32">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <SectionIntro eyebrow="Get ready" title="What you can do today.">
-              You can set up your profile and organise your listings privately. This does not
-              publish anything or start a paid plan.
-            </SectionIntro>
-            <div className="mt-12 grid gap-5 md:grid-cols-2 xl:grid-cols-4">
-              {[
-                {
-                  icon: ShieldCheck,
-                  title: 'Create and verify your account',
-                  text: 'Start with an Agent account and complete the required verification steps.',
-                },
-                {
-                  icon: UserRound,
-                  title: 'Complete your professional profile',
-                  text: 'Add your profile information and the areas you cover.',
-                },
-                {
-                  icon: ListChecks,
-                  title: 'Prepare private listing drafts',
-                  text: 'Create, save, reopen and continue working on inventory without making it public.',
-                },
-                {
-                  icon: ClipboardCheck,
-                  title: 'Be ready for publishing',
-                  text: 'Add the details we will need when publishing opens.',
-                },
-              ].map(item => {
-                const Icon = item.icon;
-                return (
-                  <article
-                    key={item.title}
-                    className="rounded-[24px] border border-slate-200 bg-[var(--surface)] p-6 shadow-[0_16px_45px_rgba(15,23,42,0.05)]"
-                  >
-                    <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-50 text-[var(--brand-blue)]">
-                      <Icon className="h-5 w-5" aria-hidden="true" />
-                    </span>
-                    <h2 className="mt-6 text-xl font-bold leading-tight text-slate-950">
-                      {item.title}
-                    </h2>
-                    <p className="mt-3 text-sm leading-7 text-slate-600">{item.text}</p>
-                  </article>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-
-        <section className="bg-[var(--surface)] py-20 md:py-24">
+        <section className="bg-[#eaf4ff] py-14 sm:py-16">
           <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
-            <div className="rounded-[30px] border border-amber-200 bg-amber-50 p-7 md:p-10">
-              <p className="text-xs font-bold uppercase tracking-[0.18em] text-amber-800">
-                What is not open yet
-              </p>
-              <h2 className="mt-4 text-3xl font-bold tracking-[-0.035em] text-slate-950 md:text-4xl">
-                Publishing opens later.
-              </h2>
-              <p className="mt-5 max-w-3xl text-base leading-8 text-slate-700">
-                Your drafts stay private. Publishing your listings and receiving enquiries through
-                Property Listify are not open yet.
-              </p>
-              <a
-                href={AGENT_PREPARATION_START_HREF}
-                className="mt-7 inline-flex items-center gap-2 rounded-2xl bg-[var(--conversion)] px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-orange-900/15 transition hover:bg-[var(--conversion-hover)]"
-              >
-                Set up your agent profile <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </a>
-            </div>
+            <PreparationAccessCard mode={mode} />
           </div>
         </section>
-        {availabilityError ? (
-          <section className="bg-[var(--surface)] px-4 pb-12 sm:px-6 lg:px-8">
-            <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-950">
-              <p>Agent Launch Access is temporarily unavailable. Paid actions remain closed.</p>
-              <button
-                type="button"
-                className="font-semibold underline underline-offset-4"
-                onClick={onRetry}
-              >
-                Retry availability check
-              </button>
-            </div>
-          </section>
-        ) : null}
+
+        <PreparationFaqSection />
+
+        <section className="bg-white py-12">
+          <div className="mx-auto max-w-5xl rounded-3xl border border-blue-100 bg-[#f3f8ff] px-5 py-7 sm:px-8">
+            <h2 className="text-xl font-bold text-slate-950">Build your professional presence.</h2>
+            <p className="mt-2 text-sm leading-6 text-slate-600">
+              Start an Agent account and complete your profile. This does not create a subscription
+              or publish a property.
+            </p>
+            <a
+              href={AGENT_PREPARATION_START_HREF}
+              className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--conversion)] px-4 py-3 text-sm font-bold text-white transition hover:bg-[var(--conversion-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-2"
+            >
+              Set up your agent profile
+              <ArrowRight className="size-4" aria-hidden="true" />
+            </a>
+          </div>
+        </section>
       </main>
 
       <Footer />
@@ -1076,15 +1161,20 @@ function AgentPreparationLandingPage({
 export default function AgentProductLandingPage() {
   const availability = useCommercialProductAvailability('agent_launch_access');
 
-  return availability.isAvailable ? (
+  if (availability.isError) {
+    return <AgentPreparationLandingPage mode="unavailable" onRetry={() => void availability.refetch()} />;
+  }
+  if (availability.isLoading && !availability.data) {
+    return <AgentPreparationLandingPage mode="loading" />;
+  }
+  if (!availability.isAvailable) {
+    return <AgentPreparationLandingPage mode="closed" />;
+  }
+
+  return (
     <>
       {availability.salesPaused ? <SalesPauseNotice /> : null}
       <AgentCommercialLandingPage />
     </>
-  ) : (
-    <AgentPreparationLandingPage
-      availabilityError={availability.isError}
-      onRetry={() => void availability.refetch()}
-    />
   );
 }

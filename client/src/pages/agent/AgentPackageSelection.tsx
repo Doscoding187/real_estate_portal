@@ -501,9 +501,8 @@ function PreparationAgentPackageSelection({
             Prepare your Agent workspace before commercial activation.
           </h1>
           <p className="mt-5 max-w-2xl text-base leading-8 text-slate-600 sm:text-lg">
-            Complete your professional presence and prepare private inventory now. Commercial
-            products, invoices, payment notification, and marketplace publishing remain unavailable
-            until approved commercial activation.
+            Complete your profile and add your service areas. Creating a listing requires active
+            access and profile approval. Invoices and payments are unavailable here.
           </p>
 
           <div className="mt-7 max-w-2xl">

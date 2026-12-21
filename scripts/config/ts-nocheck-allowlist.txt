@@ -5,7 +5,6 @@ client/src/components/admin/publisher/EnhancedLeadsGrid.tsx
 client/src/components/admin/publisher/EnhancedProvinceDevDashboard.tsx
 client/src/components/advertise/PreviewCarousel.tsx
 client/src/components/agent/AgentSetupWizard.tsx
-client/src/components/agent/LeadPipeline.tsx
 client/src/components/developer/AffordabilityCalculatorWidget.tsx
 client/src/components/developer/BillingPanel.tsx
 client/src/components/developer/DeveloperSetupWizard.tsx

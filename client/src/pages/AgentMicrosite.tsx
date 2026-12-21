@@ -1,3 +1,4 @@
+import { isProfileIntent, type ProfileIntent } from '@shared/agentProfileIntent';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useRoute, useSearch } from 'wouter';
 import { trpc } from '@/lib/trpc';
@@ -220,7 +221,10 @@ export default function AgentMicrosite() {
     return contextParts.length ? `${intentMessage} ${contextParts.join(' ')}` : intentMessage;
   }, [rawSearch, profileQuery.data]);
   const contactAutoOpenedRef = useRef(false);
-  const [helpMessage, setHelpMessage] = useState<string | null>(null);
+  const [help, setHelp] = useState<{ message: string; intent?: ProfileIntent } | null>(null);
+  const params = new URLSearchParams(rawSearch);
+  const purpose = params.get('contact') === '1' ? params.get('intent') : null;
+  const directoryIntent = isProfileIntent(purpose) ? purpose : undefined;
   const directoryOrigin = new URLSearchParams(rawSearch).get('contact') === '1';
   const profileHref = `/agents/${slug}`;
   const propertiesHref = `/agents/${slug}/properties`;
@@ -234,6 +238,8 @@ export default function AgentMicrosite() {
     setShowAllAreas(false);
     setMobileNavigationOpen(false);
     setIsEnquiryDialogOpen(false);
+    setHelp(null);
+    contactAutoOpenedRef.current = false;
   }, [slug, allProperties]);
 
   useEffect(() => {
@@ -246,7 +252,7 @@ export default function AgentMicrosite() {
   // reset runs first, then a directory contact deep link may open.
   useEffect(() => {
     if (contactAutoOpenedRef.current) return;
-    if (!profile || profile.acceptingEnquiries === false) return;
+    if (!profile || profile.acceptingEnquiries !== true) return;
     if (new URLSearchParams(rawSearch).get('contact') !== '1') return;
     contactAutoOpenedRef.current = true;
     track(AGENT_PROFILE_EVENTS.contactCta, {
@@ -315,9 +321,10 @@ export default function AgentMicrosite() {
   const shortArea = primaryArea?.name.split(',')[0];
   const roleLabel = ROLE_LABELS[profile.role || ''] || 'Property Practitioner';
   const pageImages = coverImages?.slug === slug ? coverImages : portfolioImages;
-  const enquiryAvailable = profile.acceptingEnquiries !== false;
+  const enquiryAvailable = profile.acceptingEnquiries === true;
   const openEnquiryDialog = (surface: 'header' | 'hero' | 'contact' | 'mobile' | 'help-intent') => {
     if (!enquiryAvailable) return;
+    if (surface !== 'help-intent') setHelp(null);
     track(AGENT_PROFILE_EVENTS.contactCta, {
       slug: profile.slug,
       agentId: profile.id,
@@ -860,12 +867,14 @@ export default function AgentMicrosite() {
               <div className="as-help-actions">
                 {[
                   {
+                    intent: 'buy' as const,
                     label: 'Buy a home',
                     sub: 'Find a property to call home',
                     Icon: House,
                     message: `Hi ${firstName}, I'd like help buying a home.`,
                   },
                   {
+                    intent: 'sell' as const,
                     label: 'Sell my property',
                     sub: 'Find help with your next move',
                     Icon: CircleDollarSign,
@@ -883,7 +892,7 @@ export default function AgentMicrosite() {
                     Icon: CalendarClock,
                     message: `Hi ${firstName}, I'd like to request a consultation about my property plans.`,
                   },
-                ].map(({ label, sub, Icon, message }) => (
+                ].map(({ label, sub, Icon, message, intent: helpIntent }) => (
                   <button
                     key={label}
                     type="button"
@@ -891,7 +900,7 @@ export default function AgentMicrosite() {
                     data-testid="help-intent-button"
                     disabled={!enquiryAvailable}
                     onClick={() => {
-                      setHelpMessage(message);
+                      setHelp({ message, intent: helpIntent });
                       openEnquiryDialog('help-intent');
                     }}
                   >
@@ -992,25 +1001,34 @@ export default function AgentMicrosite() {
               )}
             </div>
           </div>
-          <AgentProfileEnquiryDialog
-            key={profile.id}
-            onSubmitted={() =>
-              track(AGENT_PROFILE_EVENTS.contactCta, {
-                slug: profile.slug,
-                agentId: profile.id,
-                action: 'send_enquiry',
-                surface: 'contact',
-              })
-            }
-            presentation="inline"
-            open={true}
-            onOpenChange={() => {}}
-            agentId={profile.id}
-            agentName={displayName}
-            initialMessage={helpMessage ?? contactIntent ?? undefined}
-            sourceSurface={directoryOrigin ? 'agent_discovery' : undefined}
-            leadSource={directoryOrigin ? 'agent_discovery' : undefined}
-          />
+          {enquiryAvailable ? (
+            <AgentProfileEnquiryDialog
+              key={profile.id}
+              onSubmitted={() =>
+                track(AGENT_PROFILE_EVENTS.contactCta, {
+                  slug: profile.slug,
+                  agentId: profile.id,
+                  action: 'send_enquiry',
+                  surface: 'contact',
+                })
+              }
+              presentation="inline"
+              open={true}
+              onOpenChange={() => {}}
+              agentId={profile.id}
+              agentName={displayName}
+              initialMessage={contactIntent ?? undefined}
+              initialIntent={directoryIntent}
+              sourceSurface={directoryOrigin ? 'agent_discovery' : undefined}
+              leadSource={directoryOrigin ? 'agent_discovery' : undefined}
+            />
+          ) : (
+            <div className="as-inline-enquiry">
+              <h3>Not accepting online enquiries</h3>
+              <p className="mt-2 text-sm">Find another agent to help with your property plans.</p>
+              <Link className="mt-3 inline-block underline" href="/agents">Browse agents</Link>
+            </div>
+          )}
         </section>
       </main>
 
@@ -1046,11 +1064,12 @@ export default function AgentMicrosite() {
         )}
       </div>
       <AgentProfileEnquiryDialog
-        open={isEnquiryDialogOpen}
+        open={enquiryAvailable && isEnquiryDialogOpen}
         onOpenChange={setIsEnquiryDialogOpen}
         agentId={profile.id}
         agentName={displayName}
-        initialMessage={helpMessage ?? contactIntent ?? undefined}
+        initialMessage={help?.message ?? contactIntent ?? undefined}
+        initialIntent={help ? help.intent : directoryIntent}
         sourceSurface={directoryOrigin ? 'agent_discovery' : undefined}
         leadSource={directoryOrigin ? 'agent_discovery' : undefined}
       />
