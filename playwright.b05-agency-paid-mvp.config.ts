@@ -8,6 +8,21 @@ import { defineConfig, devices } from '@playwright/test';
 const runtimeLog = '/tmp/property-listify-b05-agency-paid-mvp-browser-runtime.log';
 const emailCapture = '/tmp/property-listify-b05-agency-paid-mvp-email-capture.jsonl';
 
+function browserPort(name: string, fallback: number): number {
+  const configured = String(process.env[name] || '').trim();
+  if (!configured) return fallback;
+  const port = Number(configured);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error(`${name} must be a TCP port between 1 and 65535.`);
+  }
+  return port;
+}
+
+const apiPort = browserPort('PROPERTY_LISTIFY_BROWSER_API_PORT', 5000);
+const webPort = browserPort('PROPERTY_LISTIFY_BROWSER_WEB_PORT', 5177);
+const apiOrigin = `http://localhost:${apiPort}`;
+const webOrigin = `http://localhost:${webPort}`;
+
 export default defineConfig({
   testDir: './e2e/b05',
   outputDir: '/tmp/property-listify-b05-agency-paid-mvp-browser-results',
@@ -22,7 +37,7 @@ export default defineConfig({
     ['list'],
   ],
   use: {
-    baseURL: 'http://localhost:5177',
+    baseURL: webOrigin,
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
@@ -40,15 +55,16 @@ export default defineConfig({
         PROPERTY_LISTIFY_GOVERNED_BROWSER_TEST_FIXTURE: 'true',
         PROPERTY_LISTIFY_GOVERNED_BROWSER_TEST_PRODUCT_KEYS: 'agency_launch_access',
         PROPERTY_LISTIFY_GOVERNED_B05_EMAIL_CAPTURE_PATH: emailCapture,
+        PROPERTY_LISTIFY_BROWSER_API_PORT: String(apiPort),
+        PROPERTY_LISTIFY_BROWSER_WEB_PORT: String(webPort),
       },
-      url: 'http://localhost:5000/api/health',
+      url: `${apiOrigin}/api/health`,
       reuseExistingServer: false,
       timeout: 120_000,
     },
     {
-      command:
-        'cross-env VITE_API_URL=http://localhost:5000 VITE_DEPLOY_ENV=development pnpm exec vite --host localhost --port 5177 --strictPort',
-      url: 'http://localhost:5177',
+      command: `cross-env VITE_API_URL=${apiOrigin} DEV_API_PROXY_TARGET=${apiOrigin} VITE_DEPLOY_ENV=development pnpm exec vite --host localhost --port ${webPort} --strictPort`,
+      url: webOrigin,
       reuseExistingServer: false,
       timeout: 120_000,
     },
