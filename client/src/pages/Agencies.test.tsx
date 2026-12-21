@@ -322,6 +322,8 @@ describe('Agencies discovery page', () => {
   });
 
   it('renders a clearly labelled development preview populated state without calling the live directory', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 18, 12));
     urlSearch.value = '?preview=populated';
     mockAgencies(undefined, { isError: true });
     render(<Agencies />);
