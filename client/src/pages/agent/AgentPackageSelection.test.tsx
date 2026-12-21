@@ -160,6 +160,7 @@ beforeEach(() => {
         onboardingStep: 0,
         dashboardUnlocked: false,
         fullFeaturesUnlocked: false,
+        approvalStatus: 'approved',
         recommendedNextStep: 'select_package',
         subscriptionTier: 'unassigned',
         subscriptionStatus: 'expired',
@@ -185,6 +186,41 @@ beforeEach(() => {
 });
 
 describe('Agent pre-payment preparation', () => {
+  it.each([
+    ['pending', 'submitted', 'View approval status', '/agent/dashboard'],
+    ['rejected', 'corrections', 'Correct profile', '/agent/setup'],
+    ['pending', 'ready', 'Review and submit', '/agent/setup'],
+  ])('withholds checkout for %s %s despite a stale purchase step', async (approvalStatus, reviewState, label, href) => {
+    const base = apiFetchMock.getMockImplementation()!;
+    apiFetchMock.mockImplementation((endpoint: string, ...rest: unknown[]) =>
+      endpoint === '/agent/onboarding-status'
+        ? Promise.resolve({ approvalStatus, reviewState, recommendedNextStep: 'select_package' })
+        : base(endpoint, ...rest),
+    );
+    render(<CommercialAgentPackageSelection agentLaunchAccessAvailable />);
+    fireEvent.click(await screen.findByRole('button', { name: label }));
+    expect(setLocationMock).toHaveBeenCalledWith(href);
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Get Agent Launch Access/ })).toBeNull();
+    expect(apiFetchMock.mock.calls.some(([path]) => path === '/agent/request-launch-access-invoice')).toBe(false);
+  });
+
+  it('keeps the issued invoice payable while the profile awaits approval', async () => {
+    const base = apiFetchMock.getMockImplementation()!;
+    apiFetchMock.mockImplementation((endpoint: string, ...rest: unknown[]) =>
+      endpoint === '/agent/onboarding-status'
+        ? Promise.resolve({ approvalStatus: 'pending', reviewState: 'submitted', recommendedNextStep: 'await_profile_approval' })
+        : base(endpoint, ...rest),
+    );
+    const workspace = agentWorkspaceMock();
+    agentWorkspaceMock.mockReturnValue({ ...workspace, data: { ...workspace.data, activeInvoice: invoice } });
+    render(<CommercialAgentPackageSelection agentLaunchAccessAvailable />);
+    expect(await screen.findByTestId('payment-reference')).toHaveTextContent(invoice.paymentReference);
+    expect(screen.getByRole('button', { name: 'I’ve paid' })).toBeEnabled();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(setLocationMock).not.toHaveBeenCalled();
+  });
+
   it('sends the exact legal bundle and displayed quote only after explicit purchase acceptance', async () => {
     render(<CommercialAgentPackageSelection agentLaunchAccessAvailable />);
     const checkbox = await screen.findByRole('checkbox');
@@ -409,6 +445,7 @@ describe('Agent pre-payment preparation', () => {
           onboardingStep: 4,
           dashboardUnlocked: true,
           fullFeaturesUnlocked: false,
+          approvalStatus: 'approved',
           recommendedNextStep: 'await_payment_review',
           subscriptionTier: 'agent_launch_access',
           subscriptionStatus: 'payment_under_review',
@@ -435,6 +472,7 @@ describe('Agent pre-payment preparation', () => {
           onboardingStep: 4,
           dashboardUnlocked: true,
           fullFeaturesUnlocked: false,
+          approvalStatus: 'approved',
           recommendedNextStep: 'await_agency_activation',
           subscriptionTier: 'agency_launch_access',
           subscriptionStatus: 'pending_payment',
@@ -522,6 +560,7 @@ describe('Agent pre-payment preparation', () => {
           onboardingStep: 4,
           dashboardUnlocked: true,
           fullFeaturesUnlocked: false,
+          approvalStatus: 'approved',
           recommendedNextStep: 'complete_payment',
           subscriptionTier: 'agent_launch_access',
           subscriptionStatus: 'pending_payment',

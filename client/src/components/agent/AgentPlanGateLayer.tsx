@@ -13,6 +13,7 @@ import {
   usePlanGateOpen,
 } from '@/lib/agentPlanGate';
 import {
+  getAgentInvoiceReviewAction,
   getAgentPaymentUnderReviewCopy,
   getAgentPendingOrder,
   getAgentStatusBannerCopy,
@@ -32,8 +33,9 @@ export function AgentPlanGateLayer() {
   const open = usePlanGateOpen();
   const ready = !isLoading && !error && isAgentWorkspaceOpen(status);
   const entitled = isAgentPlanEntitled(status);
-  const blocked = isAgentPaymentBlocked(status);
-  const statusBanner = getAgentStatusBannerCopy(status);
+  const reviewAction = status && getAgentInvoiceReviewAction(status);
+  const blocked = Boolean(reviewAction) || isAgentPaymentBlocked(status);
+  const statusBanner = reviewAction ?? getAgentStatusBannerCopy(status);
   const available = ready && !entitled;
   const pendingOrder = getAgentPendingOrder(status);
   const underReview = pendingOrder ? getAgentPaymentUnderReviewCopy(pendingOrder.reference) : null;
@@ -112,7 +114,8 @@ export function AgentPlanGateLayer() {
       {!entitled ? (
         <PlanGateDialog
           open={open}
-          blockedReason={statusBanner?.description ?? null}
+          blockedReason={reviewAction ? null : statusBanner?.description ?? null}
+          reviewAction={reviewAction}
           workspaceEnabled={status?.commercial?.ownerSource !== 'agency_membership'}
           pendingOrder={status?.launchAccess?.pendingOrder ?? null}
           onOpenChange={next => {

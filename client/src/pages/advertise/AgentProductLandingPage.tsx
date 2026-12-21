@@ -138,7 +138,7 @@ const FAQS = [
   {
     question: 'How do I pay?',
     answer:
-      'Request an invoice, pay by manual EFT using its reference, then select “I’ve paid” to notify finance. Access starts only after payment is verified.',
+      'After profile approval, request an invoice, pay by manual EFT using its reference, then select “I’ve paid” to notify finance. Access starts only after payment is verified.',
   },
   {
     question: 'Can Property Listify guarantee enquiries, leads or sales?',
@@ -388,7 +388,7 @@ function LaunchAccessCard({
       <div className="mt-8 rounded-2xl bg-slate-50 px-5 py-5 text-sm leading-6 text-slate-600">
         <p className="font-semibold text-slate-800">How activation works</p>
         <p className="mt-2">
-          Request an invoice, pay by manual EFT and select “I’ve paid”. Finance verification starts the
+          After profile approval, request an invoice, pay by manual EFT and select “I’ve paid”. Finance verification starts the
           {` ${term.label.toLowerCase()}`} period.{' '}
           {term.renewalLabel || 'There is no automatic renewal.'}
         </p>
@@ -958,7 +958,7 @@ export function AgentCommercialLandingPage() {
                 {[
                   ['01', 'Create and verify your account'],
                   ['02', 'Complete your professional profile for review'],
-                  ['03', 'Request an invoice and pay by EFT'],
+                  ['03', 'After approval, request an invoice and pay by EFT'],
                 ].map(([step, label]) => (
                   <li key={step} className="flex items-center gap-3 rounded-xl border border-slate-200/80 bg-white/80 px-3 py-3">
                     <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-white text-xs font-bold text-[var(--brand-blue)] shadow-sm">{step}</span>

@@ -82,12 +82,13 @@ describe('open paid owner admission', () => {
     ).toThrow(PAID_INTAKE_CLOSED_MESSAGE);
   });
 
-  it('keeps the exact three product keys rule in production', () => {
-    expect(() =>
-      resolveCommercialActivationConfiguration({
-        ...release(),
-        PAID_MVP_ENABLED_PRODUCT_KEYS: 'agent_launch_access',
-      }),
-    ).toThrow(/exactly the three approved/);
+  it('restricts new Agent-only sales to independent Agent owners', () => {
+    const env = { ...release(), PAID_MVP_ENABLED_PRODUCT_KEYS: 'agent_launch_access' };
+    expect(resolveCommercialActivationConfiguration(env).enabledProductKeys).toEqual(['agent_launch_access']);
+    expect(() => requirePaidMvpOwnerAdmission('Invoice', { ownerType: 'agent', ownerId: 11 }, env)).not.toThrow();
+    for (const ownerType of ['agency', 'developer']) {
+      expect(() => requirePaidMvpOwnerAdmission('Invoice', { ownerType, ownerId: 11 }, env))
+        .toThrow(PAID_INTAKE_CLOSED_MESSAGE);
+    }
   });
 });

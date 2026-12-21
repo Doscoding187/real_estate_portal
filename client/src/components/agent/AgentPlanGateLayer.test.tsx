@@ -38,6 +38,7 @@ import {
 function setStatus(canPublishListings: boolean, extra: Record<string, unknown> = {}) {
   statusMock.mockReturnValue({
     status: {
+      approvalStatus: 'approved',
       recommendedNextStep: 'select_package',
       fullFeaturesUnlocked: canPublishListings,
       subscriptionStatus: canPublishListings ? 'active' : 'unassigned',
@@ -102,6 +103,15 @@ describe('AgentPlanGateLayer', () => {
     await user.click(screen.getByRole('button', { name: 'Close plan dialog' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(setLocationMock).not.toHaveBeenCalled();
+  });
+
+  it('does not prompt for payment while waiting for professional approval', () => {
+    setStatus(false, { approvalStatus: 'pending', reviewState: 'submitted' });
+    markPlanPromptTrigger();
+    render(<AgentPlanGateLayer />);
+    expect(screen.getByTestId('agent-status-banner')).toHaveTextContent(/once approved/i);
+    expect(screen.queryByRole('button', { name: 'Choose plan' })).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('opens when a Publish or Leads gate calls openPlanGate', () => {

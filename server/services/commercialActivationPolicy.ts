@@ -147,9 +147,8 @@ export function resolveCommercialActivationConfiguration(
     throw new Error(`${PAID_MVP_ENABLED_PRODUCT_KEYS_ENV} must not be empty when configured.`);
   }
   if (runtimeEnv === 'production') {
-    // Accepted: exactly the three Launch Access keys; those three plus
-    // location_billboard; or location_billboard alone. Any other subset of the
-    // Launch Access keys is rejected.
+    // Agent-only is a distinct release. Never silently include other audiences or ads.
+    const agentOnly = keys.length === 1 && keys[0] === 'agent_launch_access';
     const exactLaunchSet = new Set(PAID_MVP_LAUNCH_ACCESS_PRODUCT_KEYS);
     const billboardListed = splitProductKeyList(rawKeys, PAID_MVP_ENABLED_PRODUCT_KEYS_ENV).includes(
       LOCATION_BILLBOARD_PRODUCT_KEY,
@@ -157,9 +156,9 @@ export function resolveCommercialActivationConfiguration(
     const exactLaunch =
       keys.length === exactLaunchSet.size && keys.every(key => exactLaunchSet.has(key));
     const billboardAlone = billboardListed && keys.length === 0;
-    if (!exactLaunch && !billboardAlone) {
+    if (!exactLaunch && !billboardAlone && !(agentOnly && !billboardListed)) {
       throw new Error(
-        'Production commercial activation requires exactly the three approved Paid MVP product keys, optionally with location_billboard, or location_billboard alone.',
+        'Unsupported production product selection. Use Agent alone, the full Launch Access set with or without location_billboard, or location_billboard alone.',
       );
     }
   }
@@ -314,6 +313,13 @@ export function requirePaidMvpOwnerAdmission(
 ): void {
   requirePaidMvpSalesOpen(operation, environment);
   requirePaidMvpOwnerAdmitted(owner, environment);
+  const config = getConfiguration(environment);
+  if (
+    config.mode === 'paid_mvp_release' &&
+    !config.enabledProductKeys.some(key => key === `${owner.ownerType}_launch_access`)
+  ) {
+    throw new TRPCError({ code: 'PRECONDITION_FAILED', message: PAID_INTAKE_CLOSED_MESSAGE });
+  }
 }
 
 /**

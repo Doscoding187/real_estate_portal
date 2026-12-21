@@ -11,7 +11,6 @@ import {
   PAID_MVP_RELEASE_ID_ENV,
   resolveCommercialActivationConfiguration,
 } from '../services/commercialActivationPolicy';
-import { PAID_MVP_LAUNCH_ACCESS_PRODUCT_KEYS } from '../../shared/commercialActivation';
 
 export type LaunchPreflightLevel = 'required' | 'recommended';
 
@@ -392,17 +391,12 @@ function paidMvpActivationCheck(env: EnvLike, runtimeEnv: AppRuntimeEnv) {
       });
     }
 
-    const expectedKeys = [...PAID_MVP_LAUNCH_ACCESS_PRODUCT_KEYS].sort();
-    const enabledKeys = [...activation.enabledProductKeys].sort();
-    const exactProductSet =
-      activation.mode === 'paid_mvp_release' &&
-      enabledKeys.length === expectedKeys.length &&
-      enabledKeys.every((key, index) => key === expectedKeys[index]);
-    const missing = exactProductSet
-      ? []
-      : [
-          `${PAID_MVP_ENABLED_PRODUCT_KEYS_ENV}=agent_launch_access,agency_launch_access,developer_launch_access`,
-        ];
+    // The resolver owns the production combinations. A billboard-only release
+    // has no Launch Access keys and cannot pass the paid launch preflight.
+    const missing =
+      activation.mode === 'paid_mvp_release' && activation.enabledProductKeys.length > 0
+        ? []
+        : [`${PAID_MVP_ENABLED_PRODUCT_KEYS_ENV}=agent_launch_access`];
     if (!activation.releaseId) missing.push(PAID_MVP_RELEASE_ID_ENV);
     if (!activation.approvalRef) missing.push(PAID_MVP_APPROVAL_REF_ENV);
 
@@ -412,8 +406,8 @@ function paidMvpActivationCheck(env: EnvLike, runtimeEnv: AppRuntimeEnv) {
       ok: missing.length === 0,
       message:
         missing.length === 0
-          ? 'Exactly the three approved Paid MVP products are tied to release approval metadata.'
-          : 'Production launch requires the exact three Paid MVP product keys and release metadata.',
+          ? `Launch Access release with approval metadata for ${activation.enabledProductKeys.join(', ')}.`
+          : 'Production launch requires an approved Launch Access selection and release metadata.',
       missing: missing.length > 0 ? missing : undefined,
     });
   } catch (error) {

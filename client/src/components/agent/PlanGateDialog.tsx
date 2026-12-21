@@ -32,6 +32,7 @@ import {
   formatCommercialLimitValue,
 } from '@/lib/commercialCatalog';
 import { trpc } from '@/lib/trpc';
+import type { AgentJourneyAction } from '@/lib/agentJourney';
 import type { AgentInvoice } from '@/hooks/useAgentLaunchInvoiceRequest';
 import type { AgentPendingLaunchAccessOrder } from '@shared/agentJourney';
 import {
@@ -71,10 +72,12 @@ function pendingOrderInvoice(order: AgentPendingLaunchAccessOrder): AgentInvoice
 
 function PlanGateContent({
   blockedReason,
+  reviewAction,
   workspaceEnabled,
   pendingOrder,
 }: {
   blockedReason: string | null;
+  reviewAction?: AgentJourneyAction | null;
   workspaceEnabled: boolean;
   pendingOrder: AgentPendingLaunchAccessOrder | null;
 }) {
@@ -174,6 +177,7 @@ function PlanGateContent({
   const handleNext = async () => {
     setViewingPlan(false);
     if (activeInvoice && accessStep !== 1) return;
+    if (reviewAction || blockedReason) return;
     await requestInvoice();
   };
 
@@ -181,7 +185,7 @@ function PlanGateContent({
     availability.isLoading ||
     (availability.isAvailable && catalog.isLoading)
   );
-  const openPath = availabilityKnown && purchasable && !blockedReason;
+  const openPath = availabilityKnown && purchasable && !blockedReason && !reviewAction;
 
   const renderBody = () => {
     if (activeInvoice && showPanel) {
@@ -196,6 +200,16 @@ function PlanGateContent({
           submitDisabledReason={submitClosedReason}
           onBack={accessStep === 2 && openPath ? () => setViewingPlan(true) : undefined}
         />
+      );
+    }
+
+    if (reviewAction) {
+      return (
+        <div role="status" className="space-y-3 px-6 pb-6">
+          <h3 className="font-semibold">{reviewAction.title}</h3>
+          <p>{reviewAction.description}</p>
+          <a className="underline" href={reviewAction.href}>{reviewAction.label}</a>
+        </div>
       );
     }
 
@@ -347,11 +361,13 @@ export function PlanGateDialog({
   open,
   onOpenChange,
   blockedReason = null,
+  reviewAction,
   workspaceEnabled = true,
   pendingOrder = null,
 }: {
   open: boolean;
   blockedReason?: string | null;
+  reviewAction?: AgentJourneyAction | null;
   workspaceEnabled?: boolean;
   pendingOrder?: AgentPendingLaunchAccessOrder | null;
   onOpenChange: (open: boolean) => void;
@@ -365,6 +381,7 @@ export function PlanGateDialog({
         {open ? (
           <PlanGateContent
             blockedReason={blockedReason}
+            reviewAction={reviewAction}
             workspaceEnabled={workspaceEnabled}
             pendingOrder={pendingOrder}
           />

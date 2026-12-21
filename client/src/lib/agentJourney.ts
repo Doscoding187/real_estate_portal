@@ -30,7 +30,7 @@ function preparationAction(): AgentJourneyAction {
     label: 'Continue preparation',
     title: 'Prepare your Agent workspace',
     description:
-      'Commercial activation is not available yet. Continue preparing your professional presence and private inventory; publishing becomes available after approved commercial activation.',
+      'Commercial activation is not available yet. Continue preparing your professional profile; publishing becomes available after approved commercial activation.',
   };
 }
 
@@ -152,7 +152,7 @@ export function getAgentJourneyAction(
         label: 'View approval status',
         title: 'Your professional profile is under review',
         description:
-          'Your submission is awaiting a decision. We’ll notify you when a reviewer approves it or requests changes.',
+          'We’ll notify you of the decision. Once approved, you can request an invoice. Only verified payment starts your 90 days.',
         waiting: true,
       };
     case 'renew_launch_access':
@@ -380,4 +380,25 @@ export function getAgentStatusBannerCopy(
   if (!isAgentPaymentBlocked(status)) return null;
   const { title, description } = getAgentJourneyAction(status);
   return { title, description };
+}
+
+/** A professional review controls new purchases only, never an issued reference. */
+export function getAgentInvoiceReviewAction(
+  status: {
+    approvalStatus?: string;
+    reviewState?: AgentReviewState;
+    recommendedNextStep?: AgentRecommendedNextStep;
+  },
+): AgentJourneyAction | null {
+  if (status.approvalStatus === 'approved') return null;
+  if (status.recommendedNextStep === 'contact_support' ||
+      status.recommendedNextStep === 'verify_email' ||
+      status.recommendedNextStep === 'await_agency_activation') return null;
+  return getAgentJourneyAction({
+    ...status,
+    recommendedNextStep:
+      status.approvalStatus === 'pending' && status.reviewState === 'submitted'
+        ? 'await_profile_approval'
+        : 'publish_profile',
+  });
 }

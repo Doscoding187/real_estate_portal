@@ -10,7 +10,8 @@ import {
 } from '../../server/_core/databaseAuthority/connectionAuthority';
 import { resolveDatabaseAuthority } from '../../server/_core/databaseAuthority/context';
 
-const emailCapture = '/tmp/property-listify-b04-independent-agent-paid-mvp-email-capture.jsonl';
+import { emailCapture } from './artifacts';
+
 const apiOrigin = 'http://localhost:5000';
 const reviewerEmail = 'ple-reviewer@listify.local';
 const runId = randomUUID();
@@ -270,7 +271,8 @@ async function requestInvoiceAndSubmitProof(page: Page) {
 
   const [payment] = await query(
     `SELECT payment.state, payment.amount, invoice.status AS invoiceStatus,
-            subscription.status AS subscriptionStatus
+            subscription.status AS subscriptionStatus, subscription.current_period_start AS termStart,
+            subscription.current_period_end AS termEnd
        FROM billing_payments payment
        INNER JOIN billing_invoices invoice ON invoice.id = payment.invoice_id
        LEFT JOIN subscriptions subscription ON subscription.id = payment.subscription_id
@@ -283,6 +285,8 @@ async function requestInvoiceAndSubmitProof(page: Page) {
     amount: 49900,
     invoiceStatus: 'submitted',
     subscriptionStatus: 'payment_under_review',
+    termStart: null,
+    termEnd: null,
   });
 }
 
@@ -377,6 +381,9 @@ async function createAndSubmitListing(page: Page) {
     [listing.id],
   );
   expect(Number(media.total)).toBe(5);
+  if (typeof listing.canonicalPlaceId !== 'string' || !listing.canonicalPlaceId) {
+    throw new Error('B04 requires the persisted canonical listing location.');
+  }
   return { id: Number(listing.id), canonicalPlaceId: listing.canonicalPlaceId };
 }
 
@@ -450,6 +457,9 @@ async function createAndSubmitRentalListing(page: Page) {
   });
   expect(Number(listing.ownerId)).toBeGreaterThan(0);
   expect(Number(listing.agentId)).toBeGreaterThan(0);
+  if (typeof listing.canonicalPlaceId !== 'string' || !listing.canonicalPlaceId) {
+    throw new Error('B04 requires the persisted canonical listing location.');
+  }
   return { id: Number(listing.id), canonicalPlaceId: listing.canonicalPlaceId };
 }
 
@@ -681,9 +691,43 @@ test.describe('B04 Independent Agent paid MVP value loop', () => {
     try {
       const identity = await registerAndVerifyAgent(page);
       fixtureAgent = identity;
+      await page.goto('/agent/select-package');
+      await expect(page.getByRole('heading', { name: 'Your professional profile is under review' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'View approval status' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Get Agent Launch Access' })).toHaveCount(0);
+      // Exercise the HTTP authority with a valid commitment, bypassing the disabled checkout.
+      const legal = await page.request.get(`${apiOrigin}/api/auth/registration-legal`);
+      expect(legal.ok()).toBe(true);
+      const { bundleId } = await legal.json();
+      const [plan] = await query('SELECT id FROM plans WHERE name = ?', ['agent_launch_access']);
+      const planId = Number(plan.id);
+      const denied = await page.request.post(`${apiOrigin}/api/agent/request-launch-access-invoice`, {
+        data: {
+          planId,
+          legalAcceptance: {
+            bundleId, termsAccepted: true, purchaseAccepted: true,
+            quote: { planId, amountDue: 49900, currency: 'ZAR' },
+          },
+        },
+      });
+      expect(denied.status()).toBe(409);
+      expect((await denied.json()).error).toMatch(/professional approval/i);
+      const orders = () => query(
+        `SELECT invoice.id FROM billing_invoices invoice
+           JOIN billable_accounts account ON account.id = invoice.billable_account_id
+          WHERE account.user_id = ?`, [identity.userId],
+      );
+      expect(await orders()).toHaveLength(0);
       await approveAgent(reviewerPage, agentName);
       await expect.poll(async () => (await query('SELECT status FROM agents WHERE id = ?', [identity.agentId]))[0]?.status).toBe('approved');
 
+      expect(await orders()).toHaveLength(0);
+      expect(await query(
+        `SELECT subscription.id FROM subscriptions subscription
+           JOIN billable_accounts account ON account.id = subscription.billable_account_id
+          WHERE account.user_id = ? AND subscription.status IN ('active','grace_period','trial')`,
+        [identity.userId],
+      )).toHaveLength(0);
       await requestInvoiceAndSubmitProof(page);
 
       await page.goto('/listings/create');

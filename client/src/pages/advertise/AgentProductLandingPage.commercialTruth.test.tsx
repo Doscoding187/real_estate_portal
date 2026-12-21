@@ -242,6 +242,7 @@ describe('public Agent product landing page', () => {
     expect(screen.getByText(/placement and lead volume are not guaranteed/i)).toBeVisible();
     expect(screen.queryByText(/payout state|complete supported Agent workspace/i)).toBeNull();
     expect(screen.getAllByText('R499').length).toBeGreaterThan(0);
+    expect(screen.getByText(/After approval, request an invoice and pay by EFT/i)).toBeVisible();
     expect(screen.getAllByText(/select “I’ve paid”/i).length).toBeGreaterThan(0);
     expect(screen.queryByText(/uploading payment proof|submit (the payment )?proof/i)).toBeNull();
     expect(screen.getAllByText('90 days').length).toBeGreaterThan(0);

@@ -1,17 +1,18 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const runtimeLog = '/tmp/property-listify-b04-independent-agent-paid-mvp-browser-runtime.log';
-const emailCapture = '/tmp/property-listify-b04-independent-agent-paid-mvp-email-capture.jsonl';
+import { artifactPrefix, emailCapture } from './e2e/b04/artifacts';
+
+const runtimeLog = `${artifactPrefix}-browser-runtime.log`;
 
 export default defineConfig({
   testDir: './e2e/b04',
-  outputDir: '/tmp/property-listify-b04-independent-agent-paid-mvp-browser-results',
+  outputDir: `${artifactPrefix}-browser-results`,
   timeout: 4 * 60_000,
   expect: { timeout: 20_000 },
   fullyParallel: false,
   workers: 1,
   reporter: [
-    ['html', { outputFolder: '/tmp/property-listify-b04-independent-agent-paid-mvp-browser-report' }],
+    ['html', { outputFolder: `${artifactPrefix}-browser-report` }],
     ['list'],
   ],
   use: {

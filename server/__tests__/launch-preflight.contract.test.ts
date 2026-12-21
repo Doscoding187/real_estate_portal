@@ -187,15 +187,20 @@ describe('launch preflight contract', () => {
     expect(disabled.checks.find(check => check.id === 'paid-mvp-commercial-activation')).toMatchObject({
       ok: false,
       missing: [
-        'PAID_MVP_ENABLED_PRODUCT_KEYS=agent_launch_access,agency_launch_access,developer_launch_access',
+        'PAID_MVP_ENABLED_PRODUCT_KEYS=agent_launch_access',
         'PAID_MVP_RELEASE_ID',
         'PAID_MVP_APPROVAL_REF',
       ],
     });
 
-    const subset = runLaunchPreflight({
+    const agent = runLaunchPreflight({
       runtimeEnv: 'production',
       env: productionEnv({ PAID_MVP_ENABLED_PRODUCT_KEYS: 'agent_launch_access' }),
+    });
+    expect(agent.ok).toBe(true);
+    const subset = runLaunchPreflight({
+      runtimeEnv: 'production',
+      env: productionEnv({ PAID_MVP_ENABLED_PRODUCT_KEYS: 'agent_launch_access,agency_launch_access' }),
     });
     expect(subset.checks.find(check => check.id === 'paid-mvp-commercial-activation')).toMatchObject({
       ok: false,
