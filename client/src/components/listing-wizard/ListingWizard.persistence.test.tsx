@@ -419,6 +419,18 @@ describe('private draft wizard orchestration (mocked APIs)', () => {
     expect(harness.create).toHaveBeenCalledOnce();
     expect(harness.review).not.toHaveBeenCalled();
   });
+  it('persists the latest store snapshot when a field commit and save happen in one batch', async () => {
+    await open();
+    const button = screen.getByRole('button', { name: 'Save private draft' });
+    const updatedTitle = 'A freshly committed private fixture home';
+    act(() => {
+      useListingWizardStore.getState().setTitle(updatedTitle);
+      button.click();
+    });
+    await waitFor(() =>
+      expect(harness.create).toHaveBeenCalledWith(expect.objectContaining({ title: updatedTitle })),
+    );
+  });
   it('guards concurrent clicks before React can repaint', async () => {
     let resolve!: (value: any) => void;
     harness.create.mockImplementation(

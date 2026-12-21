@@ -619,7 +619,9 @@ const ListingWizard: React.FC = () => {
     const epoch = sessionEpoch.current;
     const key = serverDraftStorageKey;
     const unknownKey = uncertainStorageKey;
-    const listingData = createListingSchema.parse(buildListingWizardSubmitPayload(store));
+    const listingData = createListingSchema.parse(
+      buildListingWizardSubmitPayload(useListingWizardStore.getState()),
+    );
     if (hasSellerProspectHandoff) listingData.sellerProspectId = sellerProspectId;
     if (serverDraftId) {
       const update = await updateListingMutation.mutateAsync({ id: serverDraftId, ...listingData });
@@ -686,7 +688,9 @@ const ListingWizard: React.FC = () => {
     setApiError(null);
     setValidationErrors(null);
     try {
-      const savedPayload = JSON.stringify(buildListingWizardSubmitPayload(store));
+      const savedPayload = JSON.stringify(
+        buildListingWizardSubmitPayload(useListingWizardStore.getState()),
+      );
       await persistListing();
       if (activeOwner.current !== ownerId || sessionEpoch.current !== epoch) return;
       const unchanged =

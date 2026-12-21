@@ -9,10 +9,20 @@ import {
   type AuthoritySqlConnection,
 } from '../../server/_core/databaseAuthority/connectionAuthority';
 import { resolveDatabaseAuthority } from '../../server/_core/databaseAuthority/context';
+import { installSyntheticLegalRelease } from '../../server/test-utils/legalReleaseFixture';
 
 const runId = randomUUID();
-const apiOrigin = 'http://localhost:5000';
-const appOrigin = 'http://localhost:5177';
+function browserPort(name: string, fallback: number): number {
+  const configured = String(process.env[name] || '').trim();
+  if (!configured) return fallback;
+  const port = Number(configured);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error(`${name} must be a TCP port between 1 and 65535.`);
+  }
+  return port;
+}
+const apiOrigin = `http://localhost:${browserPort('PROPERTY_LISTIFY_BROWSER_API_PORT', 5000)}`;
+const appOrigin = `http://localhost:${browserPort('PROPERTY_LISTIFY_BROWSER_WEB_PORT', 5177)}`;
 const emailCapture = '/tmp/property-listify-b05-agency-paid-mvp-email-capture.jsonl';
 const reviewerEmail = 'ple-reviewer@listify.local';
 const mobileViewport = Object.freeze({ width: 390, height: 844 });
@@ -42,6 +52,7 @@ type CapturedInvitation = {
 };
 
 let connection: AuthoritySqlConnection | undefined;
+let legalFixture: Awaited<ReturnType<typeof installSyntheticLegalRelease>> | undefined;
 
 function rowsFrom(result: unknown): Row[] {
   const first = Array.isArray(result) ? result[0] : undefined;
@@ -171,6 +182,7 @@ async function registerAndVerify(
   await registration.locator('input[name="email"]').fill(input.email);
   await registration.locator('input[name="password"]').fill(input.password);
   await registration.locator('input[name="confirmPassword"]').fill(input.password);
+  await registration.locator('#registration-terms').click();
   const response = page.waitForResponse(
     candidate => candidate.url().includes('/api/auth/register') && candidate.request().method() === 'POST',
   );
@@ -182,9 +194,14 @@ async function registerAndVerify(
   await expect(page).toHaveURL(input.expectedPath);
 }
 
-async function selectLocation(page: Page, id: string, name: string) {
-  await page.locator(`#${id}`).click();
-  await page.getByRole('option', { name, exact: true }).click();
+async function selectSandtonLocation(page: Page, streetNumber: string, streetName: string) {
+  const area = page.getByRole('combobox', { name: /Area \(suburb, locality, city or town\)/ });
+  await area.fill('Sandton');
+  await page.getByRole('listbox').getByRole('option', { name: /Sandton/ }).click();
+  await page.locator('#location-street-number').fill(streetNumber);
+  await page.locator('#location-street-name').fill(streetName);
+  await page.getByRole('button', { name: 'Confirm location', exact: true }).click();
+  await expect(page.getByText(/Ready to continue/)).toBeVisible();
 }
 
 async function next(page: Page) {
@@ -193,22 +210,35 @@ async function next(page: Page) {
   await button.click();
 }
 
-async function completeFirstMemberProfile(page: Page) {
+async function completeMemberProfile(
+  page: Page,
+  input: { name: string; phone: string; bio: string },
+) {
   await page.goto('/agent/setup');
-  await expectMobileViewport(page);
-  await page.getByPlaceholder('Jane Doe').fill(firstMemberName);
-  await page.getByPlaceholder('+27 82 000 0000').first().fill('+27820000021');
+  await page.getByPlaceholder('Jane Doe').fill(input.name);
+  await page.getByPlaceholder('+27 82 000 0000').first().fill(input.phone);
   await page.getByRole('button', { name: 'Save & Continue' }).click();
   await page.getByPlaceholder('Search suburb, city, or province').fill('Sandton');
   await page.locator('[cmdk-item]').filter({ hasText: 'Sandton' }).first().click();
   await page.getByRole('button', { name: 'Save & Continue' }).click();
+  await page.getByPlaceholder('Residential Sales, Luxury').fill('Residential Sales, Agency');
+  await page.getByPlaceholder('Apartment, House, Commercial').fill('House, Apartment');
   await page.getByRole('button', { name: 'Save & Continue' }).click();
   await page
     .getByPlaceholder('Tell clients about your experience and what you specialize in.')
-    .fill('A verified Agency member completing the paid B05 operating journey.');
+    .fill(input.bio);
   await page.getByRole('button', { name: 'Save & Continue' }).click();
   await page.getByRole('button', { name: 'Complete Setup' }).click();
   await expect(page).toHaveURL(/\/agent\/dashboard/);
+}
+
+async function completeFirstMemberProfile(page: Page) {
+  await expectMobileViewport(page);
+  await completeMemberProfile(page, {
+    name: firstMemberName,
+    phone: '+27820000021',
+    bio: 'A verified Agency member completing the paid B05 operating journey.',
+  });
 }
 
 async function expectMobileViewport(page: Page) {
@@ -232,7 +262,7 @@ async function createAndSubmitSaleListing(page: Page) {
   await page.locator('#title').fill(saleTitle);
   await page
     .locator('#description')
-    .fill('A complete Agency-owned sale listing for moderated B05 public discovery and enquiry custody.');
+    .fill('A complete Agency-owned sale listing for moderated B05 public discovery, buyer enquiry custody, and representative handover.');
   await page.locator('#core-bedrooms').fill('3');
   await page.locator('#core-bathrooms').fill('2');
   await page.locator('#core-internal-area').fill('145');
@@ -241,13 +271,7 @@ async function createAndSubmitSaleListing(page: Page) {
   await next(page);
   await page.getByLabel('Asking price in Rand').fill('2500000');
   await next(page);
-  await selectLocation(page, 'location-province', 'Gauteng');
-  await selectLocation(page, 'location-city', 'Johannesburg');
-  await selectLocation(page, 'location-suburb', 'Sandton');
-  await page.locator('#location-street-number').fill('15');
-  await page.locator('#location-street-name').fill('B05 Agency Avenue');
-  await page.getByRole('button', { name: 'Confirm location', exact: true }).click();
-  await expect(page.getByText(/Ready to continue/)).toBeVisible();
+  await selectSandtonLocation(page, '15', 'B05 Agency Avenue');
   await next(page);
   await page.locator('input[type=file]').setInputFiles(
     Array.from({ length: 5 }, (_, index) => ({
@@ -258,7 +282,7 @@ async function createAndSubmitSaleListing(page: Page) {
   );
   await expect(page.getByText('Uploaded Media (5)', { exact: true })).toBeVisible();
   await next(page);
-  await expect(page.getByText(/Readiness Checklist \(85%/)).toBeVisible();
+  await expect(page.getByText('All readiness requirements are complete.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Submit Listing', exact: true })).toBeEnabled();
   const response = page.waitForResponse(
     candidate =>
@@ -268,17 +292,19 @@ async function createAndSubmitSaleListing(page: Page) {
   expect((await response).status()).toBe(200);
 
   const [listing] = await query(
-    `SELECT id, ownerId, agencyId, agentId, status, approvalStatus, suburb_id AS suburbId
+    `SELECT id, ownerId, agencyId, agentId, status, approvalStatus,
+            canonical_place_id AS canonicalPlaceId
        FROM listings WHERE title = ? LIMIT 1`,
     [saleTitle],
   );
   expect(listing).toMatchObject({ status: 'pending_review', approvalStatus: 'pending' });
+  expect(String(listing.canonicalPlaceId)).toMatch(/^pl-place-/);
   return {
     id: Number(listing.id),
     ownerId: Number(listing.ownerId),
     agencyId: Number(listing.agencyId),
     agentId: Number(listing.agentId),
-    suburbId: Number(listing.suburbId),
+    canonicalPlaceId: String(listing.canonicalPlaceId),
   };
 }
 
@@ -292,7 +318,7 @@ async function createAndSubmitRentalListing(page: Page) {
   await page.locator('#title').fill(rentalTitle);
   await page
     .locator('#description')
-    .fill('A proportional rental Agency listing for B05 public discovery coverage.');
+    .fill('A proportional rental Agency listing for B05 public discovery, representative enquiry custody, and rental decision coverage.');
   await page.locator('#core-bedrooms').fill('2');
   await page.locator('#core-bathrooms').fill('1');
   await page.locator('#core-internal-area').fill('85');
@@ -308,12 +334,7 @@ async function createAndSubmitRentalListing(page: Page) {
   await page.getByLabel('Utilities responsibility').selectOption('not_included');
   await page.getByLabel('Rental furnishing').selectOption('unfurnished');
   await next(page);
-  await selectLocation(page, 'location-province', 'Gauteng');
-  await selectLocation(page, 'location-city', 'Johannesburg');
-  await selectLocation(page, 'location-suburb', 'Sandton');
-  await page.locator('#location-street-number').fill('17');
-  await page.locator('#location-street-name').fill('B05 Rental Road');
-  await page.getByRole('button', { name: 'Confirm location', exact: true }).click();
+  await selectSandtonLocation(page, '17', 'B05 Rental Road');
   await next(page);
   await page.locator('input[type=file]').setInputFiles(
     Array.from({ length: 5 }, (_, index) => ({
@@ -330,11 +351,13 @@ async function createAndSubmitRentalListing(page: Page) {
   await page.getByRole('button', { name: 'Submit Listing', exact: true }).click();
   expect((await response).status()).toBe(200);
   const [listing] = await query(
-    `SELECT id, status, approvalStatus, suburb_id AS suburbId FROM listings WHERE title = ? LIMIT 1`,
+    `SELECT id, status, approvalStatus, canonical_place_id AS canonicalPlaceId
+       FROM listings WHERE title = ? LIMIT 1`,
     [rentalTitle],
   );
   expect(listing).toMatchObject({ status: 'pending_review', approvalStatus: 'pending' });
-  return { id: Number(listing.id), suburbId: Number(listing.suburbId) };
+  expect(String(listing.canonicalPlaceId)).toMatch(/^pl-place-/);
+  return { id: Number(listing.id), canonicalPlaceId: String(listing.canonicalPlaceId) };
 }
 
 async function approveListing(reviewerPage: Page, listingId: number) {
@@ -364,7 +387,10 @@ test.describe('B05 Agency paid MVP controlled acceptance', () => {
   test.describe.configure({ mode: 'serial' });
 
   test.beforeAll(async () => {
-    const authority = resolveDatabaseAuthority({ operation: 'test-fixture' });
+    const authority = resolveDatabaseAuthority({
+      operation: 'browser-verification',
+      credentialClass: 'runtime',
+    });
     if (
       authority.context.targetClass !== 'disposable-worktree' ||
       authority.context.targetFingerprintHash !== process.env.DATABASE_AUTHORITY_PARENT_FINGERPRINT
@@ -376,10 +402,20 @@ test.describe('B05 Agency paid MVP controlled acceptance', () => {
       authorizeDatabaseOperation(authority, { root: process.cwd() }),
     );
     reviewerPassword();
+    legalFixture = await installSyntheticLegalRelease({ reuseLocalBillingFixture: true });
+    const [activeLegalRelease] = await query(
+      'SELECT bundle_id AS bundleId FROM legal_active_release WHERE purpose = ?',
+      ['account_registration'],
+    );
+    expect(activeLegalRelease?.bundleId).toBe(legalFixture.registrationChoice.bundleId);
   });
 
   test.afterAll(async () => {
-    await connection?.end();
+    try {
+      await connection?.end();
+    } finally {
+      await legalFixture?.cleanup();
+    }
   });
 
   test('joins, pays, operates Agency inventory and leads, then retains Agency custody through revocation', async ({
@@ -401,9 +437,12 @@ test.describe('B05 Agency paid MVP controlled acceptance', () => {
     const draftIsolationContext = await browser.newContext();
     const draftIsolationPage = await draftIsolationContext.newPage();
     let subscriptionId = 0;
+    let invoicePaymentReference = '';
     let billableAccountId = 0;
     let agencyId = 0;
     let salePropertyId = 0;
+    let saleCanonicalPlaceId = '';
+    let rentalCanonicalPlaceId = '';
     let leadId = 0;
     let saleListingId = 0;
     let firstMemberAgentId = 0;
@@ -430,6 +469,7 @@ test.describe('B05 Agency paid MVP controlled acceptance', () => {
         await registration.locator('input[name="email"]').fill(ownerEmail);
         await registration.locator('input[name="password"]').fill(ownerPassword);
         await registration.locator('input[name="confirmPassword"]').fill(ownerPassword);
+        await registration.locator('#registration-terms').click();
         const registered = ownerPage.waitForResponse(
           candidate => candidate.url().includes('/api/auth/register') && candidate.request().method() === 'POST',
         );
@@ -456,7 +496,7 @@ test.describe('B05 Agency paid MVP controlled acceptance', () => {
         await ownerPage.getByRole('button', { name: 'Continue to Launch Access' }).click();
         await expect(ownerPage.getByText(/does not issue an invoice, request payment, or activate publishing/i)).toBeVisible();
         await ownerPage.locator('label[for^="plan-"]').first().click();
-        await ownerPage.locator('#agreeToTerms').click();
+        await ownerPage.locator('#authorityConfirmed').click();
         await ownerPage.getByRole('button', { name: 'Review onboarding' }).click();
         const onboarding = ownerPage.waitForResponse(
           candidate => candidate.url().includes('agency.createOnboarding') && candidate.request().method() === 'POST',
@@ -499,10 +539,11 @@ test.describe('B05 Agency paid MVP controlled acceptance', () => {
         await expect(reviewerPage.getByText('Agency verification updated')).toBeVisible();
 
         await ownerPage.goto('/agency/billing');
-        await expect(ownerPage.getByText('R999 once-off', { exact: true })).toBeVisible();
+        await expect(ownerPage.getByText(/R\s?999 once-off/).first()).toBeVisible();
         await expect(ownerPage.getByText('90 days of Agency Launch Access. No automatic renewal.')).toBeVisible();
         await expect(ownerPage.getByText('Monthly', { exact: true })).toHaveCount(0);
         await expect(ownerPage.getByText(/cancel at period end/i)).toHaveCount(0);
+        await ownerPage.getByLabel(/I have reviewed the/).check();
         const issueInvoice = ownerPage.getByRole('button', { name: 'Request R999 invoice', exact: true });
         await expect(issueInvoice).toBeEnabled();
         const issued = ownerPage.waitForResponse(
@@ -523,26 +564,24 @@ test.describe('B05 Agency paid MVP controlled acceptance', () => {
           [billableAccountId],
         );
         expect(invoice).toMatchObject({ amountDue: 99900, status: 'issued' });
+        invoicePaymentReference = String(invoice.paymentReference || '');
+        expect(invoicePaymentReference.length).toBeGreaterThan(0);
         const [invoiceCount] = await query(
           'SELECT COUNT(*) AS total FROM billing_invoices WHERE billable_account_id = ?',
           [billableAccountId],
         );
         expect(Number(invoiceCount.total)).toBe(1);
 
-        await ownerPage.locator('#payment-amount').fill('999.00');
-        await ownerPage.locator('#bank-reference').fill(`B05-EFT-${runId.slice(0, 8)}`);
-        await ownerPage.locator('#payer-name').fill(agencyName);
-        await ownerPage.locator('#proof-file').setInputFiles({
-          name: 'b05-agency-proof.png',
-          mimeType: 'image/png',
-          buffer: onePixelPng,
-        });
+        await ownerPage
+          .locator(`#eft-date-${invoice.id}`)
+          .fill(new Date().toISOString().slice(0, 10));
+        await ownerPage.locator(`#eft-payer-${invoice.id}`).fill(agencyName);
         const proof = ownerPage.waitForResponse(
-          candidate => candidate.url().includes('billing.submitPaymentProof') && candidate.request().method() === 'POST',
+          candidate => candidate.url().includes('billing.submitLaunchAccessPaymentNotice') && candidate.request().method() === 'POST',
         );
-        await ownerPage.getByRole('button', { name: 'Submit proof', exact: true }).click();
+        await ownerPage.getByRole('button', { name: 'I’ve paid', exact: true }).click();
         expect((await proof).status()).toBe(200);
-        await expect(ownerPage.getByText('Proof submitted for finance review')).toBeVisible();
+        await expect(ownerPage.getByText('Payment notification submitted. Bank verification is pending.')).toBeVisible();
 
         const [underReview] = await query(
           `SELECT subscription.status, payment.state, invoice.status AS invoiceStatus
@@ -561,11 +600,13 @@ test.describe('B05 Agency paid MVP controlled acceptance', () => {
 
       await test.step('Finance approval creates only the Agency-owned 90-day term', async () => {
         await signInAsReviewer(reviewerPage, '/admin/finance');
-        await expect(reviewerPage.getByRole('heading', { name: 'Subscription Management' })).toBeVisible();
+        await expect(reviewerPage.getByRole('heading', { name: 'Finance', exact: true })).toBeVisible();
         const financeRow = reviewerPage.getByRole('row').filter({ hasText: ownerEmail }).first();
         await expect(financeRow).toBeVisible();
         await financeRow.getByRole('button', { name: 'Approve', exact: true }).click();
-        await reviewerPage.getByLabel('Verified amount in cents').fill('99900');
+        await expect(reviewerPage.getByRole('dialog', { name: 'Reconcile received EFT funds' })).toBeVisible();
+        await reviewerPage.getByLabel('Verified amount received (R)').fill('999.00');
+        await reviewerPage.getByLabel('Reference shown on the received bank transaction').fill(invoicePaymentReference);
         await reviewerPage.getByLabel('Finance reconciliation note').fill(
           'B05 controlled EFT reconciliation against the Agency-owned R999 invoice.',
         );
@@ -703,8 +744,10 @@ test.describe('B05 Agency paid MVP controlled acceptance', () => {
           [sale.id],
         );
         expect(Number(media.total)).toBe(5);
+        saleCanonicalPlaceId = sale.canonicalPlaceId;
         salePropertyId = await approveListing(reviewerPage, sale.id);
         const rental = await createAndSubmitRentalListing(firstMemberPage);
+        rentalCanonicalPlaceId = rental.canonicalPlaceId;
         const rentalPropertyId = await approveListing(reviewerPage, rental.id);
         const publicContext = await browser.newContext({
           viewport: mobileViewport,
@@ -716,7 +759,7 @@ test.describe('B05 Agency paid MVP controlled acceptance', () => {
         const publicPage = await publicContext.newPage();
         try {
           await publicPage.goto(
-            `/property-for-sale?locationId=${encodeURIComponent(`suburb:${sale.suburbId}`)}`,
+            `/property-for-sale?canonicalPlaceId=${encodeURIComponent(saleCanonicalPlaceId)}`,
           );
           await publicPage.getByRole('link', { name: `View ${saleTitle}` }).click();
           await expect(publicPage).toHaveURL(new RegExp(`/property/${salePropertyId}(?:-|$)`));
@@ -728,7 +771,7 @@ test.describe('B05 Agency paid MVP controlled acceptance', () => {
           await expect(publicPage.getByRole('button', { name: `Open photo gallery for ${saleTitle}` })).toBeVisible();
 
           await publicPage.goto(
-            `/property-to-rent?locationId=${encodeURIComponent(`suburb:${rental.suburbId}`)}`,
+            `/property-to-rent?canonicalPlaceId=${encodeURIComponent(rentalCanonicalPlaceId)}`,
           );
           await publicPage.getByRole('link', { name: `View ${rentalTitle}` }).click();
           await expect(publicPage).toHaveURL(new RegExp(`/property/${rentalPropertyId}(?:-|$)`));
@@ -755,8 +798,8 @@ test.describe('B05 Agency paid MVP controlled acceptance', () => {
         try {
           await buyerPage.goto(`/property/${salePropertyId}`);
           await expectMobileViewport(buyerPage);
-          await buyerPage.getByRole('button', { name: 'Send enquiry', exact: true }).first().click();
-          const enquiry = buyerPage.getByRole('dialog', { name: 'Send an enquiry' });
+          await buyerPage.getByRole('button', { name: 'Request a viewing', exact: true }).first().click();
+          const enquiry = buyerPage.getByRole('dialog', { name: 'Request a viewing' });
           await enquiry.getByLabel('Your Name').fill(prospectName);
           await enquiry.getByLabel('Email Address').fill(prospectEmail);
           await enquiry.getByLabel('Phone Number').fill('+27825550199');
@@ -765,7 +808,7 @@ test.describe('B05 Agency paid MVP controlled acceptance', () => {
           const sent = buyerPage.waitForRequest(
             candidate => candidate.url().includes('/api/trpc/leads.create') && candidate.method() === 'POST',
           );
-          await enquiry.getByRole('button', { name: 'Send enquiry', exact: true }).click();
+          await enquiry.getByRole('button', { name: 'Submit viewing request', exact: true }).click();
           const request = await sent;
           await expect(buyerPage.getByRole('dialog', { name: 'Enquiry received' })).toBeVisible();
           const replay = await buyerPage.request.fetch(request.url(), {
@@ -817,7 +860,9 @@ test.describe('B05 Agency paid MVP controlled acceptance', () => {
         await expect(detail.getByText(noteText, { exact: true })).toBeVisible();
         const followUpAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 16);
         await detail.getByLabel('Lead follow-up at').fill(followUpAt);
-        await detail.getByPlaceholder('Follow-up note').fill(followUpNote);
+        await detail
+          .getByPlaceholder('What happened, and what should happen next?')
+          .fill(followUpNote);
         const scheduled = ownerPage.waitForResponse(
           candidate => candidate.url().includes('agency.setLeadFollowUp') && candidate.request().method() === 'POST',
         );
@@ -859,22 +904,55 @@ test.describe('B05 Agency paid MVP controlled acceptance', () => {
         await draftIsolationPage.getByRole('radio', { name: /House/ }).click();
         await next(draftIsolationPage);
         const privateDraftTitle = `B05 member-private-draft-${runId.slice(0, 8)}`;
+        const privateDraftDescription =
+          `A private B05 member draft description for ${runId.slice(0, 8)} owner-bound draft isolation.`;
         await draftIsolationPage.locator('#title').fill(privateDraftTitle);
-        await draftIsolationPage.getByRole('button', { name: 'Save progress on this device' }).click();
-        await expect(draftIsolationPage.getByRole('button', { name: 'Saved on this device' })).toBeVisible();
+        await draftIsolationPage.locator('#description').fill(privateDraftDescription);
+        const saveDraft = draftIsolationPage.waitForResponse(
+          candidate =>
+            candidate.url().includes('listing.create') && candidate.request().method() === 'POST',
+        );
+        await draftIsolationPage.getByRole('button', { name: 'Save private draft', exact: true }).click();
+        expect((await saveDraft).status()).toBe(200);
+        await expect(
+          draftIsolationPage.getByText('Private draft saved to your account', { exact: true }),
+        ).toBeVisible();
+        const [savedDraft] = await query(
+          `SELECT id, ownerId, status FROM listings WHERE title = ? LIMIT 1`,
+          [privateDraftTitle],
+        );
+        expect(savedDraft).toMatchObject({ ownerId: firstMemberUserId, status: 'draft' });
+
         await draftIsolationPage.goto('/agent/dashboard');
+        const logout = draftIsolationPage.waitForResponse(
+          candidate => candidate.url().includes('auth.logout') && candidate.request().method() === 'POST',
+        );
         await draftIsolationPage.getByRole('button', { name: 'Logout', exact: true }).click();
+        expect((await logout).status()).toBe(200);
         await expect(draftIsolationPage).toHaveURL(/\/login$/);
         await signIn(draftIsolationPage, {
           email: secondMemberEmail,
           password: secondMemberPassword,
           target: '/agent/dashboard',
         });
+        await draftIsolationPage.goto('/agent/listings');
+        await expect(draftIsolationPage.getByText(privateDraftTitle, { exact: true })).toHaveCount(0);
+        await completeMemberProfile(draftIsolationPage, {
+          name: secondMemberName,
+          phone: '+27820000022',
+          bio: 'A verified existing Agency member proving the same-browser draft ownership boundary.',
+        });
         await draftIsolationPage.goto('/listings/create');
         await expect(draftIsolationPage.getByRole('dialog', { name: 'Resume Draft Listing?' })).toHaveCount(0);
-        await expect
-          .poll(() => draftIsolationPage.evaluate(() => window.localStorage.getItem('listing-wizard-storage')))
-          .toBeNull();
+        await expect(
+          draftIsolationPage.getByRole('heading', { name: 'How should this property be marketed?' }),
+        ).toBeVisible();
+        await draftIsolationPage.getByRole('radio', { name: /For Sale/ }).click();
+        await next(draftIsolationPage);
+        await draftIsolationPage.getByRole('radio', { name: /House/ }).click();
+        await next(draftIsolationPage);
+        await expect(draftIsolationPage.locator('#title')).toHaveValue('');
+        await expect(draftIsolationPage.locator('#title')).not.toHaveValue(privateDraftTitle);
       });
 
       await test.step('Agency owner revokes member access through the team workflow and retains Agency custody', async () => {
@@ -895,12 +973,16 @@ test.describe('B05 Agency paid MVP controlled acceptance', () => {
 
           await ownerPage.goto('/agency/team');
           await ownerPage.getByPlaceholder('Search members').fill(firstMemberEmail);
-          await expect(ownerPage.getByText(firstMemberName, { exact: true })).toBeVisible();
+          await expect(
+            ownerPage.getByRole('button', { name: new RegExp(firstMemberName) }),
+          ).toBeVisible();
           const deactivate = ownerPage.getByRole('button', { name: 'Deactivate', exact: true });
           await expect(deactivate).toHaveCount(1);
           await deactivate.click();
-          await expect(ownerPage.getByText('Deactivate member', { exact: true })).toBeVisible();
-          const reassignment = ownerPage.getByRole('combobox').last();
+          const deactivation = ownerPage.getByRole('dialog', { name: firstMemberName });
+          await expect(deactivation.getByText('Deactivate member', { exact: true })).toBeVisible();
+          const reassignment = deactivation.getByRole('combobox');
+          await expect(reassignment).toHaveCount(1);
           await expect(reassignment).toHaveValue('');
           await reassignment.selectOption({ label: secondMemberName });
           const membershipUpdate = ownerPage.waitForResponse(
@@ -910,9 +992,12 @@ test.describe('B05 Agency paid MVP controlled acceptance', () => {
           );
           await ownerPage.getByRole('button', { name: 'Confirm deactivation', exact: true }).click();
           expect((await membershipUpdate).status()).toBe(200);
+          await expect(deactivation.getByText('suspended', { exact: true })).toBeVisible();
+          await ownerPage.keyboard.press('Escape');
+          await expect(deactivation).toHaveCount(0);
           await expect(
-            ownerPage.getByLabel(firstMemberName).getByText('suspended', { exact: true }),
-          ).toBeVisible();
+            ownerPage.getByRole('button', { name: new RegExp(firstMemberName) }),
+          ).toContainText('suspended');
 
           await revokedMemberPage.goto('/agent/dashboard');
           await expect(revokedMemberPage).toHaveURL(/\/user\/dashboard$/);

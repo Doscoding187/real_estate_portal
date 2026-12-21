@@ -22,13 +22,28 @@ const central = dotenv.config({
   path: `${homedir()}/.config/property-listify/local.env`,
   quiet: true,
 }).parsed;
+function localBrowserPort(name: string, fallback: number): number {
+  const configured = String(process.env[name] || '').trim();
+  if (!configured) return fallback;
+  const port = Number(configured);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error(`${name} must be a TCP port between 1 and 65535.`);
+  }
+  return port;
+}
+
+const apiPort = localBrowserPort('PROPERTY_LISTIFY_BROWSER_API_PORT', 5000);
+const webPort = localBrowserPort('PROPERTY_LISTIFY_BROWSER_WEB_PORT', 5177);
+const apiOrigin = `http://localhost:${apiPort}`;
+const webOrigin = `http://localhost:${webPort}`;
+
 Object.assign(process.env, databaseAuthorityChildEnvironment(authority), {
   JWT_SECRET: central?.JWT_SECRET,
-  PORT: '5000',
+  PORT: String(apiPort),
   SKIP_FRONTEND: 'true',
-  APP_URL: 'http://localhost:5177',
-  FRONTEND_URL: 'http://localhost:5177',
-  VITE_API_URL: 'http://localhost:5000',
+  APP_URL: webOrigin,
+  FRONTEND_URL: webOrigin,
+  VITE_API_URL: apiOrigin,
   RESEND_API_KEY: '',
   // Founder Google proof requires a valid Redis URL at startup; pass the
   // central local Redis through instead of blanking it.
