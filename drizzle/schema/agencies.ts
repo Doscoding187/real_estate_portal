@@ -185,6 +185,7 @@ export const agents = mysqlTable(
     approvedAt: timestamp({ mode: 'string' }),
     createdAt: timestamp({ mode: 'string' }).defaultNow().notNull(),
     updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+    submittedForReviewAt: timestamp({ mode: 'string' }),
   },
   table => [unique('uq_agents_slug').on(table.slug), index('idx_agents_slug').on(table.slug)],
 );

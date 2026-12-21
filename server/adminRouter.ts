@@ -1,3 +1,4 @@
+import { lockAgentReview, pendingAgentReviews } from './services/agentProfileReview';
 import { z } from 'zod';
 import { router, superAdminProcedure, agencyAdminProcedure } from './_core/trpc';
 import { TRPCError } from '@trpc/server';
@@ -1323,7 +1324,8 @@ export const adminRouter = router({
       const db = await getDb();
       if (!db) throw new Error('Database not available');
 
-      const where = input.status ? eq(agents.status, input.status) : undefined;
+      if (!input.status || input.status === 'pending') return pendingAgentReviews(db);
+      const where = eq(agents.status, input.status);
 
       const agentsList = await db
         .select({
@@ -1338,6 +1340,7 @@ export const adminRouter = router({
           specializations: agents.specialization,
           status: agents.status,
           rejectionReason: agents.rejectionReason,
+          submittedForReviewAt: agents.submittedForReviewAt,
           createdAt: agents.createdAt,
           updatedAt: agents.updatedAt,
           approvedAt: agents.approvedAt,
@@ -1362,51 +1365,33 @@ export const adminRouter = router({
       const db = await getDb();
       if (!db) throw new Error('Database not available');
 
-      const [agent] = await db
-        .select({ userId: agents.userId, status: agents.status })
-        .from(agents)
-        .where(eq(agents.id, input.agentId))
-        .limit(1);
+      const agent = await db.transaction(async (tx: typeof db) => {
+        const {agent} = await lockAgentReview(tx, {agentId: input.agentId});
+        await tx
+          .update(agents)
+          .set({
+            status: 'approved',
+            rejectionReason: null,
+            approvedBy: ctx.user.id,
+            approvedAt: new Date().toISOString().slice(0, 19).replace('T', ' '),
+            updatedAt: new Date().toISOString().slice(0, 19).replace('T', ' '),
+          })
+          .where(eq(agents.id, input.agentId));
 
-      if (!agent) {
-        throw new TRPCError({
-          code: 'NOT_FOUND',
-          message: 'Agent application not found',
-        });
-      }
+        if (agent.userId) {
+          await tx.insert(notifications).values({
+            userId: agent.userId,
+            type: 'system_alert',
+            title: 'Profile approved',
+            content:
+              'Your Property Listify agent profile has been approved. Your public presence is now eligible for discovery surfaces.',
+            data: JSON.stringify({ agentId: input.agentId, approvalStatus: 'approved' }),
+            isRead: 0,
+          });
+        }
 
-      if (agent.status !== 'pending' && agent.status !== 'rejected') {
-        throw new TRPCError({
-          code: 'PRECONDITION_FAILED',
-          message:
-            agent.status === 'suspended'
-              ? 'Suspended agent accounts must be restored through their dedicated review process'
-              : 'Only pending or rejected agent profiles can be approved',
-        });
-      }
-
-      await db
-        .update(agents)
-        .set({
-          status: 'approved',
-          rejectionReason: null,
-          approvedBy: ctx.user.id,
-          approvedAt: new Date().toISOString().slice(0, 19).replace('T', ' '),
-          updatedAt: new Date().toISOString().slice(0, 19).replace('T', ' '),
-        })
-        .where(eq(agents.id, input.agentId));
-
-      if (agent.userId) {
-        await db.insert(notifications).values({
-          userId: agent.userId,
-          type: 'system_alert',
-          title: 'Profile approved',
-          content:
-            'Your Property Listify agent profile has been approved. Your public presence is now eligible for discovery surfaces.',
-          data: JSON.stringify({ agentId: input.agentId, approvalStatus: 'approved' }),
-          isRead: 0,
-        });
-      }
+        return agent;
+      });
 
       await logAudit({
         userId: ctx.user.id,
@@ -1434,30 +1419,30 @@ export const adminRouter = router({
       const db = await getDb();
       if (!db) throw new Error('Database not available');
 
-      await db
-        .update(agents)
-        .set({
-          status: 'rejected',
-          rejectionReason: input.reason,
-          updatedAt: new Date().toISOString().slice(0, 19).replace('T', ' '),
-        })
-        .where(eq(agents.id, input.agentId));
+      await db.transaction(async (tx: typeof db) => {
+        const {agent: rejectedAgent} = await lockAgentReview(tx, {agentId: input.agentId});
+        await tx
+          .update(agents)
+          .set({
+            status: 'rejected',
+            submittedForReviewAt: null,
+            rejectionReason: input.reason,
+            updatedAt: new Date().toISOString().slice(0, 19).replace('T', ' '),
+          })
+          .where(eq(agents.id, input.agentId));
 
-      const [rejectedAgent] = await db
-        .select({ userId: agents.userId })
-        .from(agents)
-        .where(eq(agents.id, input.agentId))
-        .limit(1);
-      if (rejectedAgent?.userId) {
-        await db.insert(notifications).values({
-          userId: rejectedAgent.userId,
-          type: 'system_alert',
-          title: 'Profile needs attention',
-          content: `Your Property Listify agent profile was not approved.${input.reason ? ` Reason: ${input.reason}` : ''}`,
-          data: JSON.stringify({ agentId: input.agentId, approvalStatus: 'rejected' }),
-          isRead: 0,
-        });
-      }
+        if (rejectedAgent?.userId) {
+          await tx.insert(notifications).values({
+            userId: rejectedAgent.userId,
+            type: 'system_alert',
+            title: 'Profile needs attention',
+            content: `Please update your professional profile and resubmit it for review.${input.reason ? ` Reason: ${input.reason}` : ''}`,
+            data: JSON.stringify({ agentId: input.agentId, approvalStatus: 'rejected' }),
+            isRead: 0,
+          });
+        }
+
+      });
 
       await logAudit({
         userId: ctx.user.id,

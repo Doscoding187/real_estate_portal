@@ -12,7 +12,6 @@ import type { AgentOnboardingStatus } from '@/hooks/useAgentOnboardingStatus';
 import {
   getAgentDashboardJourneyPresentation,
   getAgentJourneyAction,
-  getAgentProfileCompletionDescription,
   isAgentProfileJourneyStep,
   isAgentPlanEntitled,
 } from '@/lib/agentJourney';
@@ -104,7 +103,8 @@ export function AgentDashboardOverview({
     signature: string;
     dismissedAt: number;
   } | null>(null);
-  const operationalDataEnabled = user?.role === 'agent' && isAgentPlanEntitled(onboardingStatus);
+  const operationalDataEnabled = user?.role === 'agent' && isAgentPlanEntitled(onboardingStatus) &&
+    onboardingStatus?.approvalStatus === 'approved';
 
   const recordSurfaceView = trpc.agent.recordSurfaceView.useMutation();
   useEffect(() => {
@@ -209,6 +209,8 @@ export function AgentDashboardOverview({
   const guidanceMode: DashboardGuidanceMode | null = needsProfileCompletion ? 'setup' : null;
   const guidanceSignature = JSON.stringify({
     mode: guidanceMode,
+    agentId: user?.id,
+    reviewState: onboardingStatus?.reviewState,
     onboardingStep: onboardingStatus?.onboardingStep ?? 0,
     profileCompletionScore,
     profileSetupFlags,
@@ -298,14 +300,10 @@ export function AgentDashboardOverview({
     : {
         key: 'setup',
         group: 'Setup',
-        title: needsProfileCompletion
-          ? 'Finish setting up your professional presence.'
-          : dashboardJourney.title,
-        detail: needsProfileCompletion
-          ? getAgentProfileCompletionDescription({ agentLaunchAccessAvailable })
-          : dashboardJourney.description,
-        label: needsProfileCompletion ? 'Continue setup' : dashboardJourney.label,
-        href: needsProfileCompletion ? '/agent/setup' : dashboardJourney.href,
+        title: dashboardJourney.title,
+        detail: dashboardJourney.description,
+        label: dashboardJourney.label,
+        href: dashboardJourney.href,
       };
   const scopedInventory = transaction !== 'all' && ['empty', 'history'].includes(inventory.state)
     ? undefined
@@ -390,16 +388,19 @@ export function AgentDashboardOverview({
                   </Button>
                 </div>
                 <h2 className="mt-4 text-[24px] font-semibold tracking-[-0.04em] text-white">
-                  Finish the last profile details before you put your work live.
+                  {journeyAction.title}
                 </h2>
                 <p className="mt-3 max-w-3xl text-sm leading-6 text-white/72">
-                  Your profile is {profileCompletionScore}% complete. Add the remaining professional
-                  details so your listings, directory presence and operating workspace can work
-                  together.
+                  Your profile is {profileCompletionScore}% complete.{' '}
+                  {onboardingStatus?.approvalStatus === 'approved'
+                    ? 'Your profile is approved. Complete the missing details to continue.'
+                    : isAgentPlanEntitled(onboardingStatus)
+                    ? 'Launch Access is active. Professional approval is still required for publication and new enquiries.'
+                    : 'Submit your profile for approval before activating Launch Access.'}
                 </p>
 
                 <div className="mt-5 flex flex-wrap gap-2">
-                  {setupPriorityFlags.map(flag => (
+                  {onboardingStatus?.reviewState === 'incomplete' && setupPriorityFlags.map(flag => (
                     <Badge
                       key={flag}
                       variant="outline"
@@ -415,17 +416,16 @@ export function AgentDashboardOverview({
                 <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/52">
                   Recommended next step
                 </p>
-                <p className="mt-2 text-lg font-semibold text-white">Finish your profile setup</p>
+                <p className="mt-2 text-lg font-semibold text-white">{journeyAction.label}</p>
                 <p className="mt-2 text-sm leading-6 text-white/68">
-                  Complete the remaining items, then come back here to list, receive enquiries and
-                  manage the day from one place.
+                  {journeyAction.description}
                 </p>
                 <Button
                   type="button"
                   onClick={() => setLocation('/agent/setup')}
                   className="mt-5 rounded-full bg-white text-slate-950 hover:bg-white/92"
                 >
-                  Continue setup
+                  {journeyAction.label}
                   <ArrowRight className="ml-2 h-4 w-4" />
                 </Button>
               </div>

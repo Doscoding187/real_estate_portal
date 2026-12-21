@@ -180,7 +180,7 @@ async function registerAndVerifyAgent(
     candidate =>
       candidate.url().includes('/api/auth/register') && candidate.request().method() === 'POST',
   );
-  await registration.getByRole('button', { name: 'Set up Agent OS' }).click();
+  await registration.getByRole('button', { name: 'Create agent account' }).click();
   expect((await registrationResponse).status()).toBe(201);
   const [unverified] = await query('SELECT emailVerified, role FROM users WHERE email = ?', [
     credentials.email,
@@ -215,15 +215,16 @@ async function registerAndVerifyAgent(
     'Independent residential property professional completing the paid launch journey.',
   );
   await page.getByRole('button', { name: 'Save & Continue' }).click();
-  await page.getByRole('button', { name: 'Complete Setup' }).click();
+  await page.getByRole('button', { name: 'Submit for review' }).click();
   await expect(page).toHaveURL(/\/agent\/dashboard/);
 
   const [profile] = await query(
-    `SELECT u.id AS userId, u.emailVerified, u.role, a.id AS agentId, a.status, a.focus, a.profileImage
+    `SELECT u.id AS userId, u.emailVerified, u.role, a.id AS agentId, a.status, a.focus, a.profileImage, a.submittedForReviewAt
       FROM users u INNER JOIN agents a ON a.userId = u.id WHERE u.email = ? LIMIT 1`,
     [credentials.email],
   );
   expect(profile).toMatchObject({ emailVerified: 1, role: 'agent', status: 'pending', focus });
+  expect(profile.submittedForReviewAt).toBeTruthy();
   expect(Number(profile.userId)).toBeGreaterThan(0);
   expect(Number(profile.agentId)).toBeGreaterThan(0);
   return { userId: Number(profile.userId), agentId: Number(profile.agentId) };
@@ -686,7 +687,8 @@ test.describe('B04 Independent Agent paid MVP value loop', () => {
       await requestInvoiceAndSubmitProof(page);
 
       await page.goto('/listings/create');
-      await expect(page.getByRole('status')).toContainText('Payment under review');
+      // The finance dialog can cover the banner after an onboarding prompt.
+      await expect(page.getByTestId('agent-payment-review-banner')).toContainText('Payment under review');
       await expect(page.getByRole('button', { name: 'Submit Listing', exact: true })).toHaveCount(0);
 
       const entitlement = await approvePayment(reviewerPage);
@@ -786,10 +788,10 @@ test.describe('B04 Independent Agent paid MVP value loop', () => {
       phoneNumber: '+27820000012',
     };
     await registerAndVerifyAgent(page, draftOwnerCredentials, 'rentals');
-    // Unentitled agents cannot open the listing wizard at all: the access
-    // gate fails closed before any draft state can be created or resumed.
+    // These accounts have submitted profiles but no approval or paid term.
+    // Guide them to review status before any draft can be created or resumed.
     await page.goto('/listings/create');
-    await expect(page.getByRole('heading', { name: 'Listings unlock with a plan' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Your professional profile is under review' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'How should this property be marketed?' })).toHaveCount(0);
 
     await page.goto('/agent/dashboard');
@@ -805,7 +807,7 @@ test.describe('B04 Independent Agent paid MVP value loop', () => {
 
     await registerAndVerifyAgent(page, draftViewerCredentials);
     await page.goto('/listings/create');
-    await expect(page.getByRole('heading', { name: 'Listings unlock with a plan' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Your professional profile is under review' })).toBeVisible();
     await expect(page.getByRole('dialog', { name: 'Resume Draft Listing?' })).toHaveCount(0);
     await expect(page.locator('#title')).toHaveCount(0);
     await expect

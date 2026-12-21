@@ -205,7 +205,7 @@ export function registerAuthRoutes(app: Express) {
       // Return success message - user must verify email before logging in
       const message =
         role === 'agent'
-          ? 'Registration successful! Please check your email to verify your account. Your agent profile is pending review and will unlock after verification and approval.'
+          ? 'Registration successful! Please check your email to verify your account. Then complete your agent profile and submit it for review.'
           : role === 'service_provider'
             ? 'Registration successful! Please verify your email, then complete your service provider profile. It will stay private until it is reviewed and approved. If you are approved, we expect providers to respond to customer requests within 1 business day.'
             : 'Registration successful. Please check your email to verify your account.';

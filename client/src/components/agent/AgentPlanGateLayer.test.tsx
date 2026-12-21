@@ -79,7 +79,7 @@ describe('AgentPlanGateLayer', () => {
     render(<AgentPlanGateLayer />);
     expect(screen.queryByTestId('agent-preview-banner')).not.toBeInTheDocument();
     expect(screen.getByTestId('agent-payment-review-banner')).toHaveTextContent(
-      "Payment under review. We'll unlock listings once finance confirms (ref PLAN990101-8344DC).",
+      "Payment under review. Finance is checking your payment (ref PLAN990101-8344DC).",
     );
   });
 

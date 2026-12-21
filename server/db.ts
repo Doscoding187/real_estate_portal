@@ -4889,11 +4889,8 @@ export async function deletePartner(id: number) {
 export async function countPendingAgents() {
   const db = await getDb();
   if (!db) throw new Error('Database not available');
-  const result = await db
-    .select({ count: count() })
-    .from(agents)
-    .where(eq(agents.status, 'pending'));
-  return result[0]?.count ?? 0;
+  const { pendingAgentReviews } = await import('./services/agentProfileReview');
+  return (await pendingAgentReviews(db)).length;
 }
 
 export async function countPendingListings() {

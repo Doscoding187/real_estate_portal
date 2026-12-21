@@ -49,6 +49,7 @@ describe('founder-only new-sales pause', () => {
   });
 
   it('blocks new invoices while leaving the existing paid product active', () => {
+    expect(isCommercialActivationAvailable(releaseEnvironment, 'agent_launch_access')).toBe(true);
     expect(isCommercialActivationAvailable(releaseEnvironment, 'agency_launch_access')).toBe(true);
     expect(getCommercialActivationStatus(releaseEnvironment)).toMatchObject({
       enabled: true,

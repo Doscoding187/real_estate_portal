@@ -24,6 +24,29 @@ vi.mock('@/lib/api', () => ({
   },
 }));
 
+vi.mock('@/hooks/useCommercialCatalog', () => ({
+  useCommercialCatalog: () => ({
+    data: {
+      products: [
+        {
+          productKey: 'agent_launch_access',
+          pricing: {
+            mode: 'fixed',
+            basePrice: { amountMinor: 49900, currency: 'ZAR' },
+            billingInterval: 'once',
+          },
+          term: { kind: 'paid_launch_access', durationDays: 90, autoRenews: false },
+        },
+      ],
+    },
+    isLoading: false,
+    isError: false,
+  }),
+}));
+vi.mock('@/hooks/useCommercialProductAvailability', () => ({
+  useCommercialProductAvailability: () => ({ isAvailable: true, isLoading: false, isError: false }),
+}));
+
 vi.mock('sonner', () => ({
   toast: {
     error: vi.fn(),
@@ -61,6 +84,20 @@ describe('Login register role preselection', () => {
 
     expect(screen.getByText('Phone number')).toBeInTheDocument();
     expect(screen.queryByLabelText('Owner name')).not.toBeInTheDocument();
+  });
+
+  it('keeps the canonical agent offer and assisted activation journey visible during registration', () => {
+    searchMock.mockReturnValue('?mode=register&role=agent&next=%2Fagent%2Fselect-package');
+    render(<Login />);
+
+    expect(screen.getByTestId('agent-registration-context')).toHaveTextContent('R499');
+    expect(screen.getByTestId('agent-registration-context')).toHaveTextContent('90 days');
+    expect(
+      screen.getByText(/No payment is taken when you create your account/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: /Review Agent Launch Access details/i }),
+    ).toHaveAttribute('href', '/advertise/sell/agents#launch-access');
   });
 
   it('keeps the neutral role chooser as the default register entry without a role parameter', () => {

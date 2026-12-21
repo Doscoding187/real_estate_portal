@@ -17,6 +17,17 @@ vi.mock('@/lib/api', () => ({
   ApiError: class ApiError extends Error {},
 }));
 
+vi.mock('@/hooks/useCommercialCatalog', () => ({
+  useCommercialCatalog: () => ({ data: { products: [] }, isLoading: false, isError: false }),
+}));
+vi.mock('@/hooks/useCommercialProductAvailability', () => ({
+  useCommercialProductAvailability: () => ({
+    isAvailable: false,
+    isLoading: false,
+    isError: false,
+  }),
+}));
+
 vi.mock('sonner', () => ({
   toast: {
     error: vi.fn(),
@@ -81,9 +92,12 @@ describe('Login registration audience preselection', () => {
 
     await userEvent.setup().click(screen.getByRole('button', { name: /Real Estate Agent/i }));
 
-    expect(screen.getByRole('heading', { name: 'Create your account' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Create your agent account' })).toBeInTheDocument();
     expect(screen.getByText('Phone number')).toBeInTheDocument();
-    expect(screen.getByText('Set up Agent OS')).toBeInTheDocument();
+    expect(screen.getByText('Create agent account')).toBeInTheDocument();
+    expect(screen.getByTestId('agent-registration-context')).toHaveTextContent(
+      'Offer checked after verification',
+    );
   });
 
   it('keeps the neutral role chooser open for an unknown requested role', () => {

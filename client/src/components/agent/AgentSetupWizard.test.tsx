@@ -2,7 +2,6 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
-  apiFetchMock,
   commercialActivationMock,
   profileQueryMock,
   publishProfileMutationMock,
@@ -13,7 +12,6 @@ const {
   toastSuccessMock,
   uploadMutationMock,
 } = vi.hoisted(() => ({
-  apiFetchMock: vi.fn(),
   commercialActivationMock: vi.fn(),
   profileQueryMock: vi.fn(),
   publishProfileMutationMock: vi.fn(),
@@ -28,10 +26,6 @@ const {
 vi.mock('wouter', () => ({
   useLocation: () => ['/agent/setup', setLocationMock],
   useSearch: () => '',
-}));
-
-vi.mock('@/lib/api', () => ({
-  apiFetch: (...args: unknown[]) => apiFetchMock(...args),
 }));
 
 vi.mock('@/lib/trpc', () => ({
@@ -61,7 +55,11 @@ vi.mock('@/lib/trpc', () => ({
 }));
 
 vi.mock('@/components/location/LocationAutocomplete', () => ({
-  LocationAutocomplete: ({ onLocationSelect }: { onLocationSelect: (location: unknown) => void }) => (
+  LocationAutocomplete: ({
+    onLocationSelect,
+  }: {
+    onLocationSelect: (location: unknown) => void;
+  }) => (
     <button
       type="button"
       onClick={() =>
@@ -111,11 +109,16 @@ beforeEach(() => {
         socialLinks: {},
         areasServed: [],
       },
+      reviewState: 'ready',
       entitlements: { profileCompletionScore: 100 },
     },
     isLoading: false,
   });
-  saveProfileMutateAsyncMock.mockResolvedValue({});
+  saveProfileMutateAsyncMock.mockResolvedValue({
+    entitlements: { profileCompletionScore: 100 },
+    reviewState: 'ready',
+    agent: { profileImage: '/test-agent.png', areasServed: [{ canonicalPlaceId: 'jhb' }] },
+  });
   saveProfileMutationMock.mockReturnValue({
     data: null,
     isPending: false,
@@ -132,6 +135,15 @@ beforeEach(() => {
 });
 
 describe('AgentSetupWizard completion', () => {
+  it('does not offer to edit when the persisted status cannot be loaded', async () => {
+    const refetch = vi.fn();
+    profileQueryMock.mockReturnValue({ isError: true, refetch });
+    render(<AgentSetupWizard />);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(refetch).toHaveBeenCalled();
+    expect(saveProfileMutateAsyncMock).not.toHaveBeenCalled();
+  });
+
   it('labels the licence field as the optional PPRA FFC number', async () => {
     render(<AgentSetupWizard />);
     for (let step = 0; step < 3; step += 1) {
@@ -141,14 +153,52 @@ describe('AgentSetupWizard completion', () => {
     expect(screen.queryByText('License Number')).toBeNull();
   });
   it('opens the preparation workspace after profile completion without forcing payment', async () => {
-    apiFetchMock.mockResolvedValue({ recommendedNextStep: 'select_package' });
+    const submit = vi.fn().mockResolvedValue({ isPublic: false });
+    publishProfileMutationMock.mockReturnValue({ isPending: false, mutateAsync: submit });
     render(<AgentSetupWizard />);
     for (let step = 0; step < 4; step += 1) {
       fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
     }
-    fireEvent.click(await screen.findByRole('button', { name: 'Complete Setup' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Submit for review' }));
     await waitFor(() => expect(setLocationMock).toHaveBeenCalledWith('/agent/dashboard'));
+    expect(submit).toHaveBeenCalledWith({ submitForReview: true });
     expect(setLocationMock).not.toHaveBeenCalledWith('/agent/select-package');
+  });
+  it('saves an incomplete profile without presenting it as submitted for review', async () => {
+    profileQueryMock.mockReturnValue({
+      data: {
+        agent: {
+          displayName: 'Test Agent',
+          phone: '+27820000000',
+          socialLinks: {},
+          areasServed: [{ canonicalPlaceId: 'jhb', label: 'Johannesburg, Gauteng' }],
+          profileImage: '',
+        },
+        entitlements: { profileCompletionScore: 80 },
+      },
+      isLoading: false,
+    });
+    saveProfileMutateAsyncMock.mockResolvedValueOnce({
+      entitlements: { profileCompletionScore: 80 },
+      reviewState: 'incomplete',
+      agent: { profileImage: '', areasServed: [{ canonicalPlaceId: 'jhb' }] },
+    });
+    const publishProfile = vi.fn();
+    publishProfileMutationMock.mockReturnValue({ isPending: false, mutateAsync: publishProfile });
+
+    render(<AgentSetupWizard />);
+    for (let step = 0; step < 4; step += 1) {
+      fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    }
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Save profile and return to dashboard' }),
+    );
+
+    await waitFor(() => expect(setLocationMock).toHaveBeenCalledWith('/agent/dashboard'));
+    expect(publishProfile).not.toHaveBeenCalled();
+    expect(toastSuccessMock).toHaveBeenCalledWith(
+      'Profile saved. Return to setup to finish your details and submit for review.',
+    );
   });
   it('submits a typed canonical coverage identity instead of its display label', async () => {
     render(<AgentSetupWizard />);
@@ -165,25 +215,23 @@ describe('AgentSetupWizard completion', () => {
     );
   });
 
-  it('hands off to a retryable dashboard state when the post-save status lookup fails', async () => {
-    apiFetchMock.mockRejectedValue(new Error('Status service unavailable'));
-
+  it('requires an explicit resubmission after corrections', async () => {
+    const data = {
+      agent: { displayName: 'Test Agent', phone: '+27820000000', status: 'rejected' },
+      reviewState: 'corrections',
+    };
+    profileQueryMock.mockReturnValue({ data, isLoading: false });
+    saveProfileMutateAsyncMock.mockResolvedValueOnce(data);
+    const submit = vi.fn().mockResolvedValue({ isPublic: false });
+    publishProfileMutationMock.mockReturnValue({ isPending: false, mutateAsync: submit });
     render(<AgentSetupWizard />);
-
     for (let step = 0; step < 4; step += 1) {
       fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
     }
-    fireEvent.click(await screen.findByRole('button', { name: 'Complete Setup' }));
-
-    await waitFor(() => {
-      expect(setLocationMock).toHaveBeenCalledWith('/agent/dashboard');
-    });
-    expect(toastSuccessMock).toHaveBeenCalledWith(
-      'Your public profile is now live. Opening your workspace so you can continue.',
-    );
-    expect(toastErrorMock).toHaveBeenCalledWith(
-      'We could not confirm your next setup step. Your workspace will let you retry shortly.',
-    );
+    expect(submit).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole('button', { name: 'Resubmit for review' }));
+    await waitFor(() => expect(submit).toHaveBeenCalledWith({ submitForReview: true }));
+    expect(toastSuccessMock).toHaveBeenCalledWith(expect.stringContaining('submitted for review'));
   });
 
   it('saves a corrected rejected profile without trying to republish it', async () => {
@@ -200,6 +248,7 @@ describe('AgentSetupWizard completion', () => {
       },
       isLoading: false,
     });
+    saveProfileMutateAsyncMock.mockResolvedValueOnce({ reviewState: 'incomplete' });
     const publishProfile = vi.fn();
     publishProfileMutationMock.mockReturnValue({
       isPending: false,
@@ -208,19 +257,19 @@ describe('AgentSetupWizard completion', () => {
 
     render(<AgentSetupWizard />);
 
-    expect(
-      screen.getByText(/rejected status remains in place until an authorised reviewer/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/resubmit your profile/i)).toBeInTheDocument();
     for (let step = 0; step < 4; step += 1) {
       fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
     }
-    fireEvent.click(await screen.findByRole('button', { name: 'Complete Setup' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Save profile and return to dashboard' }),
+    );
 
     await waitFor(() => expect(setLocationMock).toHaveBeenCalledWith('/agent/dashboard'));
     expect(saveProfileMutateAsyncMock).toHaveBeenCalled();
     expect(publishProfile).not.toHaveBeenCalled();
     expect(toastSuccessMock).toHaveBeenCalledWith(
-      'Your corrected profile has been saved. It remains rejected until an authorised reviewer reconsiders it.',
+      'Profile saved. Return to setup to finish your details and submit for review.',
     );
   });
 
@@ -231,7 +280,10 @@ describe('AgentSetupWizard completion', () => {
           displayName: 'Test Agent',
           phone: '+27820000000',
           socialLinks: {},
-          areasServed: [{ canonicalPlaceId: 'pl-place-01-dee61758ef3bda7cd1a258ad', label: 'Sandton' }],
+          profileImage: '/test-agent.png',
+          areasServed: [
+            { canonicalPlaceId: 'pl-place-01-dee61758ef3bda7cd1a258ad', label: 'Sandton' },
+          ],
         },
         entitlements: { profileCompletionScore: 55 },
         onboardingStep: 3,

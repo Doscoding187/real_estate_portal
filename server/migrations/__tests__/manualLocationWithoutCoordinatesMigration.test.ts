@@ -23,7 +23,7 @@ describe('PLE-6C manual location without coordinates migration', () => {
       statementPolicy: 'approved-exception',
       approvalReference: 'PLE-6C-2026-08-10-Edward',
     });
-    expect(manifest.expectedHead.filename).toBe('0222_create_agency_specialisations.sql');
+    expect(manifest.expectedHead.filename).toBe('0223_agent_profile_submission.sql');
   });
 
   it('contains only the approved nullable coordinate alteration', () => {

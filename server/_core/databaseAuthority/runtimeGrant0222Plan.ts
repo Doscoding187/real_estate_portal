@@ -7,7 +7,8 @@ import { loadAndValidateMigrationManifest } from '../../migrations/migrationMani
  * Runtime grants for the three tables created by migrations 0220-0222
  * (agency-declared discovery service areas, services and property
  * specialisations). Migration 0219 adds a column to the existing `agencies`
- * table covered by existing table-scoped runtime grants.
+ * table covered by existing table-scoped runtime grants. Migration 0223
+ * adds a column to agents and requires no change to this grant set.
  */
 export const RUNTIME_GRANT_0222_TABLES = [
   {
@@ -36,12 +37,12 @@ export const RUNTIME_GRANT_0222_TABLES = [
 const DATABASE = 'propertylistify_database';
 const RUNTIME_USER = 'propertylistify_app_runtime';
 const EXPECTED_TABLE_COUNT = 241;
-const EXPECTED_MIGRATION_COUNT = 223;
-const EXPECTED_HEAD = '0222_create_agency_specialisations.sql';
+const EXPECTED_MIGRATION_COUNT = 224;
+const EXPECTED_HEAD = '0223_agent_profile_submission.sql';
 const EXPECTED_MANIFEST_DIGEST =
-  '03c432f7262df96da3b3fe52d86fc12d6a676d6733ae48da9d0b14404813bf16';
+  'e4d9bc9db3852b7fd2532b7a5d5f8e11f975dba456529f3db830cf18f3754a1d';
 const EXPECTED_MODEL_DIGEST =
-  'eec89583692d414ec13ecd5c781c25b13600e5a3741f51ef3889559b48f014da';
+  'abb566374f93511408db67c1f203fc55a7b2d9601790aba67840b4f8361b7831';
 
 const sha256 = (value: unknown) =>
   createHash('sha256').update(JSON.stringify(value)).digest('hex');

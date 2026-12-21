@@ -40,6 +40,7 @@ const enquiry = { id: 37, name: 'Example', status: 'new', createdAt: '2026-12-14
 function dashboard(paid = true) {
   const status = {
     onboardingStep: 4,
+    approvalStatus: 'approved',
     recommendedNextStep: paid ? 'dashboard' : 'select_package',
     launchAccess: { paid },
     profile: { slug: 'test-agent' },

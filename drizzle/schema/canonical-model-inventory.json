@@ -3,7 +3,7 @@
   "formatVersion": 2,
   "generatedFrom": "drizzle/schema/index.ts via drizzle-orm 0.44 normalized metadata",
   "generator": "scripts/generateCanonicalModelInventory.ts",
-  "structuralDigest": "eec89583692d414ec13ecd5c781c25b13600e5a3741f51ef3889559b48f014da",
+  "structuralDigest": "abb566374f93511408db67c1f203fc55a7b2d9601790aba67840b4f8361b7831",
   "excludedRunnerControlTables": [
     "sql_migration_history",
     "sql_migration_attempts"

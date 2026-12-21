@@ -33,9 +33,9 @@ import {
   normalizedPhysicalSchema,
 } from './schemaCongruency';
 
-const EXPECTED_MANIFEST_DIGEST = '03c432f7262df96da3b3fe52d86fc12d6a676d6733ae48da9d0b14404813bf16';
-const EXPECTED_MIGRATION_HEAD = '0222_create_agency_specialisations.sql';
-const EXPECTED_MIGRATION_COUNT = 223;
+const EXPECTED_MANIFEST_DIGEST = 'e4d9bc9db3852b7fd2532b7a5d5f8e11f975dba456529f3db830cf18f3754a1d';
+const EXPECTED_MIGRATION_HEAD = '0223_agent_profile_submission.sql';
+const EXPECTED_MIGRATION_COUNT = 224;
 const SHA256 = /^[a-f0-9]{64}$/;
 const ROLE_ORDER: readonly LocalWorktreeCredentialRole[] = ['migration', 'read-only'];
 

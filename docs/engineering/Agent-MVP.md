@@ -1,6 +1,6 @@
 # Agent Operating Engine — MVP Journey (living report)
 
-_Last updated 2026-12-20 · Agent-first launch on hold · Local candidate 8bf3a302 · Persisted acceptance passed within recorded scope_
+_Last updated 2026-12-21 · Paid launch on hold · Local changes on 5b535392 · Profile review passed isolated MySQL and B04 acceptance_
 
 This file is the authoritative engineering record for the Agent MVP
 workstream. It is synchronized to the founder's Obsidian vault
@@ -13,6 +13,19 @@ milestones; never edit the vault copy independently.
 A real estate agent can discover Property Listify, register, verify,
 complete onboarding, buy R499 Launch Access (90 days, manual EFT today;
 Ozow primary once approved), publish listings, and receive/manage enquiries.
+
+## 21 December 2026 · Explicit professional review
+
+**P1 closed in isolated acceptance.** Registration and saving progress previously produced the same pending status as submission. The setup wizard now requires explicit submission. The server checks verified agent ownership, name, phone, canonical coverage, photo and the existing 80% completion threshold. Review, inbox totals and direct decisions use the same rule. Locked decisions preserve suspension and existing approvals. Changed pending details and rejection clear the marker. An unchanged retry keeps the submission time. No historical pending row is backfilled.
+
+The guided path is profile → submit → approval → Launch Access. Current invoice admission permits payment before approval and the 90 days start at verified EFT. A mandatory pre-invoice approval rule requires a founder decision. No billing, membership or publication rules changed. Nandi’s synthetic term remains untouched. The accepted landing page and registration work are preserved.
+
+- Across focused runs, 152 distinct tests passed for review, dashboard, admin controls, package selection and paid access during a sales pause. These used simulated rows or no database. The migration manifest, tree, lineage and local account plan checks passed. Database Authority passed 905 static tests before migration. The 29 affected static checks passed again after aligning the Drizzle column order with the applied SQL.
+- Edward approved only the isolated worktree target. Applied `0223_agent_profile_submission.sql` with digest `ae91d6bd1aed751be9cbe869db8f60583f9075db079aa97daf17d1169c33aff0`. Ledger head 0223, no incomplete attempts, zero schema differences and all 47 constraints enforced. The initial congruence check found a column order mismatch. Corrected the Drizzle declaration and generated inventory without additional SQL.
+- Profile lifecycle integration passed 2/2 on MySQL. Verified that incomplete and unsubmitted profiles stay out of the reviewer queue and inbox, direct approval is refused, a duplicate submission keeps its timestamp, edits require resubmission, eligible rejected profiles can return for approval and suspension is preserved. Approval did not grant a paid term.
+- Governed B04 browser cases passed 2/2. Covered registration, explicit review and approval, simulated EFT and 90-day activation, sale and rental publication, enquiries, follow-up, viewing, Let, expiry and same-browser account isolation. The first run reached finance review and failed a locator because the finance dialog occluded the banner in the accessibility tree. The corrected test passed. No real bank transfer or outbound verification email was used.
+- A read-only comparison confirmed Nandi’s 80% profile, onboarding step and active term through 21 March 2027 were preserved. Opened Nandi’s dashboard in visible Chrome at http://localhost:5177/agent/dashboard. It shows profile setup in progress, active Launch Access and the next action to complete her profile. The localhost hostname keeps the frontend and API on the same site for session cookies. The hold on commercial and production launch continues.
+
 
 ## 20 December 2026 · Agent commercial landing redesign
 
