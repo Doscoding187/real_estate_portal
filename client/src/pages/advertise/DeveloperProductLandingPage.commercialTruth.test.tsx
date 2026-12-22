@@ -191,6 +191,10 @@ describe('public Developer product landing page', () => {
     ).toBeInTheDocument();
     expect(screen.getByText(/Manual EFT · finance-verified activation/i)).toBeInTheDocument();
     expect(screen.getAllByText(/No automatic renewal/i).length).toBeGreaterThan(0);
+    const registerCta = screen.getByTestId('cta-register-role');
+    expect(
+      within(registerCta).getByRole('link', { name: /Create your Developer account/i }),
+    ).toHaveAttribute('href', '/login?mode=register&role=property_developer');
     const launchCard = screen.getByTestId('developer-launch-access-card');
     expect(
       within(launchCard).getByRole('link', { name: /Talk to us about listing your development/i }),

@@ -24,6 +24,7 @@ export default defineConfig({
   ],
   use: {
     baseURL: 'http://localhost:5177',
+    actionTimeout: 30_000,
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
