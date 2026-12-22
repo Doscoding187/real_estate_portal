@@ -9,6 +9,7 @@ import {
   type AuthoritySqlConnection,
 } from '../../server/_core/databaseAuthority/connectionAuthority';
 import { resolveDatabaseAuthority } from '../../server/_core/databaseAuthority/context';
+import { installSyntheticLegalRelease } from '../../server/test-utils/legalReleaseFixture';
 
 const runId = randomUUID();
 const apiOrigin = 'http://localhost:5000';
@@ -49,6 +50,7 @@ const browserDiagnosticsStartedAt = Date.now();
 let activeJourneyStep = 'outside a named journey step';
 
 let connection: AuthoritySqlConnection | undefined;
+let legalFixture: Awaited<ReturnType<typeof installSyntheticLegalRelease>> | undefined;
 
 function rowsFrom(result: unknown): Row[] {
   const first = Array.isArray(result) ? result[0] : undefined;
@@ -249,6 +251,17 @@ async function signInAsReviewer(page: Page, target: string) {
   await signIn(page, { email: reviewerEmail, password: reviewerPassword(), target });
 }
 
+async function acceptDeveloperInvoiceCommitment(page: Page) {
+  const dialog = page.getByRole('dialog');
+  const acceptance = dialog.getByLabel(/I have reviewed the/);
+  await expect(acceptance).toBeVisible();
+  await acceptance.check();
+  await expect(acceptance).toBeChecked();
+  const continueButton = dialog.getByRole('button', { name: 'Continue', exact: true });
+  await expect(continueButton).toBeEnabled();
+  return continueButton;
+}
+
 async function selectRadixOption(page: Page, triggerText: string, optionText: string) {
   const trigger = page.getByText(triggerText, { exact: true });
   await expect(trigger).toBeVisible();
@@ -257,7 +270,7 @@ async function selectRadixOption(page: Page, triggerText: string, optionText: st
 }
 
 async function advanceDevelopmentWizard(page: Page, expectedHeading: string) {
-  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByRole('heading', { name: expectedHeading, exact: true }).first()).toBeVisible();
 }
 
@@ -283,11 +296,18 @@ async function completeDeveloperOrganisationSetup(page: Page) {
     .getByRole('button', { name: 'Select Residential specialization', exact: true })
     .click();
   await page.getByRole('button', { name: 'Next Step', exact: true }).click();
-  await page.getByLabel(/I agree to the terms and conditions/i).check();
+  const authorityConfirmation = page.getByRole('checkbox', {
+    name: /I confirm that I am authorised to prepare this Developer profile/i,
+  });
+  await expect(authorityConfirmation).toBeVisible();
+  await authorityConfirmation.click();
+  await expect(authorityConfirmation).toBeChecked();
+  const submitApplication = page.getByRole('button', { name: /Submit.*Application/i });
+  await expect(submitApplication).toBeEnabled();
   const submitted = page.waitForResponse(
     candidate => candidate.url().includes('developer.createProfile') && candidate.request().method() === 'POST',
   );
-  await page.getByRole('button', { name: /Submit.*Application/i }).click();
+  await submitApplication.click();
   expect((await submitted).status()).toBe(200);
   await expect(page).toHaveURL(/\/developer\/dashboard\?setup=complete/);
 }
@@ -326,7 +346,10 @@ test.describe('B06 Developer paid MVP controlled acceptance', () => {
   });
 
   test.beforeAll(async () => {
-    const authority = resolveDatabaseAuthority({ operation: 'test-fixture' });
+    const authority = resolveDatabaseAuthority({
+      operation: 'browser-verification',
+      credentialClass: 'runtime',
+    });
     if (
       authority.context.targetClass !== 'disposable-worktree' ||
       authority.context.targetFingerprintHash !== process.env.DATABASE_AUTHORITY_PARENT_FINGERPRINT
@@ -338,10 +361,20 @@ test.describe('B06 Developer paid MVP controlled acceptance', () => {
       authorizeDatabaseOperation(authority, { root: process.cwd() }),
     );
     reviewerPassword();
+    legalFixture = await installSyntheticLegalRelease({ reuseLocalBillingFixture: true });
+    const [activeLegalRelease] = await query(
+      'SELECT bundle_id AS bundleId FROM legal_active_release WHERE purpose = ?',
+      ['account_registration'],
+    );
+    expect(activeLegalRelease?.bundleId).toBe(legalFixture.registrationChoice.bundleId);
   });
 
   test.afterAll(async () => {
-    await connection?.end();
+    try {
+      await connection?.end();
+    } finally {
+      await legalFixture?.cleanup();
+    }
   });
 
   test('registers, verifies, establishes and approves a Developer organisation before payment', async ({
@@ -356,9 +389,12 @@ test.describe('B06 Developer paid MVP controlled acceptance', () => {
     let publisherId = 0;
     let billableAccountId = 0;
     let subscriptionId = 0;
+    let invoiceId = 0;
+    let invoicePaymentReference = '';
     let developmentId = 0;
     let unitTypeId = '';
     let developmentSlug = '';
+    let canonicalPlaceId = '';
     let leadId = 0;
     let ownerUserId = 0;
     let publicCaptureUrl = '';
@@ -381,9 +417,15 @@ test.describe('B06 Developer paid MVP controlled acceptance', () => {
         await expect(ownerPage.getByRole('button', { name: /PayFast|card payment|monthly subscription/i })).toHaveCount(0);
 
         const initialCaptures = capturedVerifications().length;
+        await expect(
+          ownerPage.getByTestId('developer-launch-access-card').getByRole('link', {
+            name: /Talk to us about listing your development/i,
+          }),
+        ).toHaveAttribute('href', '/contact');
         await ownerPage
-          .getByTestId('developer-launch-access-card')
-          .getByRole('link')
+          .getByTestId('cta-register-role')
+          .first()
+          .getByRole('link', { name: /Create your Developer account/i })
           .click();
         await expect(ownerPage).toHaveURL(/\/login\?mode=register.*role=property_developer/);
         const registration = ownerPage.getByRole('dialog');
@@ -391,10 +433,17 @@ test.describe('B06 Developer paid MVP controlled acceptance', () => {
         await registration.locator('input[name="email"]').fill(ownerEmail);
         await registration.locator('input[name="password"]').fill(ownerPassword);
         await registration.locator('input[name="confirmPassword"]').fill(ownerPassword);
+        await expect(registration.locator('#registration-terms')).toBeVisible();
+        await registration.locator('#registration-terms').click();
+        await expect(registration.locator('#registration-terms')).toBeChecked();
+        const continueButton = registration.getByRole('button', {
+          name: 'Continue to company onboarding',
+        });
+        await expect(continueButton).toBeEnabled();
         const registered = ownerPage.waitForResponse(
           candidate => candidate.url().includes('/api/auth/register') && candidate.request().method() === 'POST',
         );
-        await registration.getByRole('button', { name: 'Continue to company onboarding' }).click();
+        await continueButton.click();
         expect((await registered).status()).toBe(201);
 
         // Registration alone does not create an authenticated Developer workspace.
@@ -509,12 +558,13 @@ test.describe('B06 Developer paid MVP controlled acceptance', () => {
         await requestInvoice.click();
         const confirmation = ownerPage.getByRole('dialog');
         await expect(confirmation.getByText(/once-off for 90 days and does not renew automatically/i)).toBeVisible();
+        const continueInvoice = await acceptDeveloperInvoiceCommitment(ownerPage);
         const issued = ownerPage.waitForResponse(
           candidate =>
             candidate.url().includes('billing.requestDeveloperLaunchAccessInvoice') &&
             candidate.request().method() === 'POST',
         );
-        await confirmation.getByRole('button', { name: 'Continue', exact: true }).click();
+        await continueInvoice.click();
         expect((await issued).status()).toBe(200);
         await expect(ownerPage).toHaveURL(/\/developer\/subscription\?invoiceId=\d+/);
 
@@ -524,7 +574,7 @@ test.describe('B06 Developer paid MVP controlled acceptance', () => {
                   subscription.id AS subscriptionId, subscription.owner_type AS ownerType,
                   subscription.owner_id AS ownerId, subscription.status AS subscriptionStatus,
                   plan.name AS planName, invoice.id AS invoiceId, invoice.amount_due AS amountDue,
-                  invoice.status AS invoiceStatus
+                  invoice.status AS invoiceStatus, invoice.payment_reference AS paymentReference
              FROM billable_accounts account
              INNER JOIN subscriptions subscription ON subscription.billable_account_id = account.id
              INNER JOIN plans plan ON plan.id = subscription.plan_id
@@ -545,6 +595,9 @@ test.describe('B06 Developer paid MVP controlled acceptance', () => {
         });
         billableAccountId = Number(billing.billableAccountId);
         subscriptionId = Number(billing.subscriptionId);
+        invoiceId = Number(billing.invoiceId);
+        invoicePaymentReference = String(billing.paymentReference || '');
+        expect(invoicePaymentReference.length).toBeGreaterThan(0);
 
         // A reload and repeated choice must resume the canonical outstanding
         // invoice rather than allocating another commercial state.
@@ -555,7 +608,10 @@ test.describe('B06 Developer paid MVP controlled acceptance', () => {
             candidate.url().includes('billing.requestDeveloperLaunchAccessInvoice') &&
             candidate.request().method() === 'POST',
         );
-        await ownerPage.getByRole('dialog').getByRole('button', { name: 'Continue', exact: true }).click();
+        const resumeDialog = ownerPage.getByRole('dialog');
+        await expect(resumeDialog.getByText(/once-off for 90 days and does not renew automatically/i)).toBeVisible();
+        const resumeInvoice = await acceptDeveloperInvoiceCommitment(ownerPage);
+        await resumeInvoice.click();
         expect((await resumed).status()).toBe(200);
         const [invoiceCount] = await query(
           'SELECT COUNT(*) AS total FROM billing_invoices WHERE billable_account_id = ?',
@@ -567,22 +623,22 @@ test.describe('B06 Developer paid MVP controlled acceptance', () => {
       await browserJourneyStep('Private EFT proof stays under finance review until a distinct finance approval', async () => {
         await ownerPage.goto('/developer/subscription');
         await expect(ownerPage.getByText('Developer Launch Access invoice', { exact: true })).toBeVisible();
-        await ownerPage.locator('#developer-payment-amount').fill('1499.00');
-        await ownerPage.locator('#developer-bank-reference').fill(`B06-EFT-${runId.slice(0, 8)}`);
-        await ownerPage.locator('#developer-payer-name').fill(developerName);
-        await ownerPage.locator('#developer-proof-file').setInputFiles({
-          name: 'b06-developer-proof.png',
-          mimeType: 'image/png',
-          buffer: onePixelPng,
-        });
+        await ownerPage
+          .locator(`#eft-date-${invoiceId}`)
+          .fill(new Date().toISOString().slice(0, 10));
+        await ownerPage.locator(`#eft-payer-${invoiceId}`).fill(developerName);
+        const paidNotice = ownerPage.getByRole('button', { name: 'I’ve paid', exact: true });
+        await expect(paidNotice).toBeEnabled();
         const proof = ownerPage.waitForResponse(
           candidate =>
-            candidate.url().includes('billing.submitDeveloperPaymentProof') &&
+            candidate.url().includes('billing.submitLaunchAccessPaymentNotice') &&
             candidate.request().method() === 'POST',
         );
-        await ownerPage.getByRole('button', { name: 'Submit proof for review', exact: true }).click();
+        await paidNotice.click();
         expect((await proof).status()).toBe(200);
-        await expect(ownerPage.getByText('Proof submitted for finance review', { exact: true })).toBeVisible();
+        await expect(
+          ownerPage.getByText('Payment notification submitted. Bank verification is pending.', { exact: true }),
+        ).toBeVisible();
 
         const [underReview] = await query(
           `SELECT subscription.status AS subscriptionStatus, payment.state AS paymentState,
@@ -602,13 +658,18 @@ test.describe('B06 Developer paid MVP controlled acceptance', () => {
           paymentOwnerId: organisationId,
         });
 
-        await reviewerPage.goto('/admin/finance');
-        await expect(reviewerPage.getByRole('heading', { name: 'Subscription Management' })).toBeVisible();
-        await reviewerPage.getByRole('tab', { name: /payment verification/i }).click();
+        await signInAsReviewer(reviewerPage, '/admin/finance');
+        await expect(reviewerPage.getByRole('heading', { name: 'Finance', exact: true })).toBeVisible();
         const financeRow = reviewerPage.getByRole('row').filter({ hasText: ownerEmail }).first();
         await expect(financeRow).toBeVisible();
         await financeRow.getByRole('button', { name: 'Approve', exact: true }).click();
-        await reviewerPage.getByLabel('Verified amount in cents').fill('149900');
+        await expect(
+          reviewerPage.getByRole('dialog', { name: 'Reconcile received EFT funds' }),
+        ).toBeVisible();
+        await reviewerPage.getByLabel('Verified amount received (R)').fill('1499.00');
+        await reviewerPage
+          .getByLabel('Reference shown on the received bank transaction')
+          .fill(invoicePaymentReference);
         await reviewerPage.getByLabel('Finance reconciliation note').fill(
           'B06 controlled finance reconciliation for the Developer-organisation-owned EFT invoice.',
         );
@@ -652,42 +713,41 @@ test.describe('B06 Developer paid MVP controlled acceptance', () => {
 
       await browserJourneyStep('The paid Developer authors a residential development, confirmed media, and aggregate unit inventory through the mounted wizard', async () => {
         await ownerPage.goto('/developer/create-development');
-        await expect(ownerPage.getByRole('heading', { name: 'Project Setup', exact: true })).toBeVisible();
-        await ownerPage.getByText('Residential Development', { exact: true }).click();
-        await ownerPage.getByText('For Sale', { exact: true }).click();
-        await ownerPage.getByRole('button', { name: 'Start Wizard', exact: true }).click();
+        await expect(ownerPage.getByRole('heading', { name: 'Start a new development', exact: true })).toBeVisible();
+        await ownerPage.getByRole('radiogroup', { name: 'What are you listing?' }).getByRole('radio', { name: /For sale/i }).click();
+        await ownerPage.getByRole('button', { name: 'Start', exact: true }).click();
 
-        await expect(ownerPage.getByRole('heading', { name: 'Configuration', exact: true })).toBeVisible();
-        await ownerPage.getByText('Apartment Complex', { exact: true }).click();
-        await ownerPage.getByText('Apartment Block', { exact: true }).click();
-        await advanceDevelopmentWizard(ownerPage, 'Identity & Market');
+        await expect(ownerPage.getByRole('heading', { name: 'Basics', exact: true })).toBeVisible();
+        await ownerPage.getByRole('radiogroup', { name: 'Setting' }).getByRole('radio', { name: /Gated community/i }).click();
+        await advanceDevelopmentWizard(ownerPage, 'About');
 
-        await ownerPage.locator('#name').fill(`${developerName} Residences`);
-        await ownerPage.locator('#subtitle').fill('A real B06 paid Developer residential launch.');
-        await selectRadixOption(ownerPage, 'Select development status', 'Selling');
-        await ownerPage.locator('#launchDate').fill('2027-01-15');
-        await ownerPage.locator('#completionDate').fill('2028-06-30');
-        await ownerPage.locator('#ownership-full-title').check();
+        await ownerPage.locator('#about-name').fill(`${developerName} Residences`);
+        await ownerPage.locator('#about-tagline').fill('A real B06 paid Developer residential launch.');
+        await ownerPage.getByRole('radiogroup', { name: 'Sales status' }).getByRole('radio', { name: /Selling – ready to move in/i }).click();
+        await ownerPage.getByRole('button', { name: 'Full title', exact: true }).click();
+        await ownerPage.locator('#about-description').fill(
+          'B06 Developer Residences is a legitimate residential apartment launch with measured unit availability, central Johannesburg access, confirmed media, and a first-party Developer sales journey for buyers.',
+        );
         await advanceDevelopmentWizard(ownerPage, 'Location');
 
         await browserJourneyStep('Development location selects Gauteng', async () => {
+          await ownerPage.locator('#address').fill('90 B06 Launch Avenue');
+          await ownerPage.locator('#suburb-picker').fill('Braamfontein');
+          const suburbOptions = ownerPage.getByRole('listbox', { name: 'Matching locations' });
+          await expect(suburbOptions).toBeVisible();
+          await suburbOptions.getByRole('option', { name: /Braamfontein · suburb/i }).click();
+          await ownerPage.locator('#postalCode').fill('2001');
           await ownerPage.locator('#latitude').fill('-26.2041');
           await ownerPage.locator('#longitude').fill('28.0473');
-          await ownerPage.locator('#address').fill('90 B06 Launch Avenue');
-          await ownerPage.locator('#city').fill('Johannesburg');
-          await ownerPage.locator('#suburb').fill('Braamfontein');
-          await selectRadixOption(ownerPage, 'Select Province', 'Gauteng');
         });
-        await advanceDevelopmentWizard(ownerPage, 'Governance & Finances');
-        await advanceDevelopmentWizard(ownerPage, 'Amenities & Features');
+        await advanceDevelopmentWizard(ownerPage, 'Monthly costs');
+        await ownerPage.locator('#costs-rates').fill('1200');
+        await ownerPage.getByRole('group', { name: 'Levy' }).getByRole('button', { name: 'No levy', exact: true }).click();
+        await advanceDevelopmentWizard(ownerPage, 'Amenities');
 
-        await advanceDevelopmentWizard(ownerPage, 'Marketing Summary');
-        await ownerPage
-          .getByPlaceholder('Describe the lifestyle, location benefits, and unique selling points...')
-          .fill(
-            'B06 Developer Residences is a legitimate residential apartment launch with measured unit availability, central Johannesburg access, confirmed media, and a first-party Developer sales journey for buyers.',
-          );
-        const highlightInput = ownerPage.getByPlaceholder('e.g. No Transfer Duty');
+        await ownerPage.getByRole('button', { name: '24-Hour Security', exact: true }).click();
+        await ownerPage.getByRole('button', { name: 'Swimming Pool', exact: true }).click();
+        const highlightInput = ownerPage.getByLabel('Add your own highlight');
         for (const highlight of ['Confirmed first-party Developer', 'Available apartment inventory', 'Central Johannesburg location']) {
           await highlightInput.fill(highlight);
           await highlightInput.press('Enter');
@@ -699,25 +759,33 @@ test.describe('B06 Developer paid MVP controlled acceptance', () => {
             candidate.url().includes('developer.confirmMediaUpload') &&
             candidate.request().method() === 'POST',
         );
-        await ownerPage.locator('input[type="file"]').first().setInputFiles({
+        await ownerPage.getByTestId('media-input-cover').setInputFiles({
           name: 'b06-development-hero.png',
           mimeType: 'image/png',
           buffer: onePixelPng,
         });
         expect((await developmentMediaConfirmed).status()).toBe(200);
-        await expect(ownerPage.getByAltText('Hero')).toBeVisible();
-        await advanceDevelopmentWizard(ownerPage, 'Unit Types');
+        await expect(ownerPage.getByAltText('b06-development-hero.png')).toBeVisible();
+        await advanceDevelopmentWizard(ownerPage, 'House types');
 
-        await ownerPage.getByRole('button', { name: 'Add Unit Type', exact: true }).click();
-        const unitDialog = ownerPage.getByRole('dialog', { name: 'Add Unit Type' });
+        await ownerPage.getByRole('button', { name: 'Add house type', exact: true }).first().click();
+        const unitDialog = ownerPage.getByRole('dialog', { name: 'Add house type' });
         await expect(unitDialog).toBeVisible();
-        await unitDialog.getByPlaceholder('e.g. 2 Bedroom Garden Apartment').fill('Two Bedroom Launch Apartment');
+        await unitDialog.getByLabel('House type name').fill('Two Bedroom Launch Apartment');
         await unitDialog.getByPlaceholder('Highlight unique features...').fill(
           'A two bedroom apartment with confirmed floor-plan media, practical size, and available aggregate stock.',
         );
-        await unitDialog.getByPlaceholder('e.g. 70').fill('78');
+        await unitDialog.getByRole('combobox', { name: 'Home type' }).click();
+        await ownerPage.getByRole('option', { name: 'Apartment', exact: true }).click();
+        await unitDialog.getByRole('combobox', { name: 'Bedrooms' }).click();
+        await ownerPage.getByRole('option', { name: '2', exact: true }).click();
+        await unitDialog.getByRole('combobox', { name: 'Bathrooms' }).click();
+        await ownerPage.getByRole('option', { name: '2', exact: true }).click();
+        await unitDialog.getByRole('combobox', { name: 'Parking type' }).click();
+        await ownerPage.getByRole('option', { name: 'No Parking', exact: true }).click();
+        await unitDialog.locator('[data-field="unitSize"]').fill('78');
         await unitDialog.getByRole('button', { name: /Next: Pricing/i }).click();
-        await unitDialog.getByPlaceholder('0').fill('1499000');
+        await unitDialog.locator('[data-field="priceFrom"]').fill('1499000');
         await unitDialog.getByRole('button', { name: /Next: Media/i }).click();
 
         const unitGalleryConfirmed = ownerPage.waitForResponse(
@@ -746,9 +814,9 @@ test.describe('B06 Developer paid MVP controlled acceptance', () => {
         await unitDialog.getByRole('button', { name: /Next: Features/i }).click();
         await unitDialog.getByRole('button', { name: /Next: Stock/i }).click();
         await unitDialog.getByText('Available Units', { exact: true }).locator('..').locator('input').fill('6');
-        await unitDialog.getByRole('button', { name: 'Save Unit Type', exact: true }).click();
-        await expect(ownerPage.getByText('Two Bedroom Launch Apartment', { exact: true })).toBeVisible();
-        await advanceDevelopmentWizard(ownerPage, 'Review & Submit');
+        await unitDialog.getByRole('button', { name: 'Save house type', exact: true }).click();
+        await expect(ownerPage.getByText('Two Bedroom Launch Apartment', { exact: true }).first()).toBeVisible();
+        await advanceDevelopmentWizard(ownerPage, 'Review & publish');
 
         const savedDraft = ownerPage.waitForResponse(
           candidate => candidate.url().includes('developer.saveDraft') && candidate.request().method() === 'POST',
@@ -761,25 +829,22 @@ test.describe('B06 Developer paid MVP controlled acceptance', () => {
         await expect(ownerPage.getByRole('heading', { name: 'My Development Drafts', exact: true })).toBeVisible();
         await expect(ownerPage.getByText(`${developerName} Residences`, { exact: true })).toBeVisible();
         await ownerPage.getByRole('button', { name: 'Resume', exact: true }).click();
-        await expect(ownerPage.getByRole('heading', { name: 'Review & Submit', exact: true })).toBeVisible();
+        await expect(ownerPage.getByRole('heading', { name: 'Review & publish', exact: true })).toBeVisible();
 
-        const marketingReview = ownerPage
-          .getByText('Marketing & Media', { exact: true })
-          .locator('..')
-          .locator('..');
-        await marketingReview.getByRole('button', { name: 'Edit', exact: true }).click();
-        await expect(ownerPage.getByRole('heading', { name: 'Marketing Summary', exact: true }).first()).toBeVisible();
+        await ownerPage.getByRole('button', { name: 'Edit About', exact: true }).click();
+        await expect(ownerPage.getByRole('heading', { name: 'About', exact: true })).toBeVisible();
+        await ownerPage.locator('#about-description').press('End');
         await ownerPage
-          .getByPlaceholder('Describe the lifestyle, location benefits, and unique selling points...')
-          .press('End');
-        await ownerPage
-          .getByPlaceholder('Describe the lifestyle, location benefits, and unique selling points...')
+          .locator('#about-description')
           .pressSequentially(' This wording was reviewed after the durable draft reload.');
+        await advanceDevelopmentWizard(ownerPage, 'Location');
+        await advanceDevelopmentWizard(ownerPage, 'Monthly costs');
+        await advanceDevelopmentWizard(ownerPage, 'Amenities');
         await advanceDevelopmentWizard(ownerPage, 'Media');
-        await expect(ownerPage.getByAltText('Hero')).toBeVisible();
-        await advanceDevelopmentWizard(ownerPage, 'Unit Types');
-        await expect(ownerPage.getByText('Two Bedroom Launch Apartment', { exact: true })).toBeVisible();
-        await advanceDevelopmentWizard(ownerPage, 'Review & Submit');
+        await expect(ownerPage.getByAltText('b06-development-hero.png')).toBeVisible();
+        await advanceDevelopmentWizard(ownerPage, 'House types');
+        await expect(ownerPage.getByText('Two Bedroom Launch Apartment', { exact: true }).first()).toBeVisible();
+        await advanceDevelopmentWizard(ownerPage, 'Review & publish');
 
         const [draftProjection] = await query(
           `SELECT draft.id AS draftId
@@ -865,6 +930,20 @@ test.describe('B06 Developer paid MVP controlled acceptance', () => {
         await reviewRow.getByRole('button', { name: 'Review Application', exact: true }).click();
         const reviewDialog = reviewerPage.getByRole('dialog', { name: 'Review Development Application' });
         await expect(reviewDialog.getByText('Two Bedroom Launch Apartment', { exact: true })).toBeVisible();
+        const useSuggestedSuburb = reviewDialog.getByRole('button', { name: 'Use this suggestion', exact: true });
+        await expect(useSuggestedSuburb).toBeVisible();
+        await useSuggestedSuburb.click();
+        await reviewDialog
+          .getByPlaceholder('Document, source record, or internal evidence reference')
+          .fill('B06 reviewer verification of the Developer chosen canonical suburb.');
+        const placeRecorded = reviewerPage.waitForResponse(
+          candidate =>
+            candidate.url().includes('admin.adminReviewDevelopmentPlaceAssignment') &&
+            candidate.request().method() === 'POST',
+        );
+        await reviewDialog.getByRole('button', { name: 'Record reviewed Place assignment', exact: true }).click();
+        expect((await placeRecorded).status()).toBe(200);
+        await expect(reviewerPage.getByText('Reviewed Place assignment recorded', { exact: true })).toBeVisible();
         await reviewDialog.getByRole('button', { name: 'Approve', exact: true }).click();
         const approved = reviewerPage.waitForResponse(
           candidate => candidate.url().includes('admin.adminApproveDevelopment') && candidate.request().method() === 'POST',
@@ -884,6 +963,15 @@ test.describe('B06 Developer paid MVP controlled acceptance', () => {
         expect(String(approvedDevelopment.images)).toContain('b06-development-hero');
         developmentSlug = String(approvedDevelopment.slug || '');
         expect(developmentSlug).not.toBe('');
+        const [placeAssignment] = await query(
+          `SELECT place_id AS placeId, review_state AS reviewState
+             FROM development_place_assignments
+            WHERE development_id = ? AND assignment_kind = 'site'
+            ORDER BY id DESC LIMIT 1`,
+          [developmentId],
+        );
+        expect(placeAssignment).toMatchObject({ placeId: 'pl-place-01-5032b14ebfa5aaeeea35d3bb', reviewState: 'accepted' });
+        canonicalPlaceId = String(placeAssignment.placeId);
       });
 
       await browserJourneyStep('Public discovery renders the approved Developer development and captures one unit enquiry', async () => {
@@ -899,11 +987,9 @@ test.describe('B06 Developer paid MVP controlled acceptance', () => {
               candidate.request().method() === 'GET',
             { timeout: 45_000 },
           );
-          // The primary Developments journey deliberately treats `search` as
-          // a location compatibility input, so use its real public city
-          // authority rather than accidentally asking it to resolve a
-          // development name as geography.
-          await buyerPage.goto('/new-developments?city=johannesburg');
+          // The primary Developments journey searches by reviewed canonical
+          // Place, never by a free-text city/suburb compatibility parameter.
+          await buyerPage.goto(`/new-developments?canonicalPlaceId=${encodeURIComponent(canonicalPlaceId)}`);
           expect((await publicSearch).status()).toBe(200);
           await expect(buyerPage.getByText(`${developerName} Residences`, { exact: true })).toBeVisible();
           await buyerPage.getByText(`${developerName} Residences`, { exact: true }).click();
@@ -923,7 +1009,7 @@ test.describe('B06 Developer paid MVP controlled acceptance', () => {
               candidate.url().includes('developer.createLead') && candidate.method() === 'POST',
             { timeout: 45_000 },
           );
-          await buyerPage.getByRole('button', { name: 'Request Callback', exact: true }).first().click();
+          await buyerPage.getByRole('button', { name: 'Enquire about this home', exact: true }).first().click();
           const enquiry = buyerPage.getByRole('dialog', { name: 'Contact Sales Team' });
           await expect(enquiry).toBeVisible();
           await enquiry.getByPlaceholder('Full name').fill(prospectName);
@@ -1114,7 +1200,7 @@ test.describe('B06 Developer paid MVP controlled acceptance', () => {
               candidate.request().method() === 'GET',
             { timeout: 45_000 },
           );
-          await currentPublicPage.goto('/new-developments?city=johannesburg');
+          await currentPublicPage.goto(`/new-developments?canonicalPlaceId=${encodeURIComponent(canonicalPlaceId)}`);
           expect((await currentSearch).status()).toBe(200);
           await expect(currentPublicPage.getByText(`${developerName} Residences`, { exact: true })).toBeVisible();
 
@@ -1170,7 +1256,7 @@ test.describe('B06 Developer paid MVP controlled acceptance', () => {
               candidate.request().method() === 'GET',
             { timeout: 45_000 },
           );
-          await expiredPublicPage.goto('/new-developments?city=johannesburg');
+          await expiredPublicPage.goto(`/new-developments?canonicalPlaceId=${encodeURIComponent(canonicalPlaceId)}`);
           expect((await expiredSearch).status()).toBe(200);
           await expect(expiredPublicPage.getByText(`${developerName} Residences`, { exact: true })).toHaveCount(0);
 

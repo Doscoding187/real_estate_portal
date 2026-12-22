@@ -638,7 +638,8 @@ export function DeveloperCommercialLandingPage() {
                   capture project-linked enquiries and see what needs attention across your
                   portfolio.
                 </p>
-                <div className="mt-9 flex flex-wrap gap-3 lg:mt-5">
+                <div className="mt-9 flex flex-wrap items-start gap-3 lg:mt-5">
+                  <RegisterRoleCta role="property_developer" tone="dark" />
                   <a
                     href="#developer-workspace"
                     className="inline-flex items-center gap-2 rounded-2xl bg-[var(--conversion)] px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-orange-950/25 transition hover:bg-[var(--conversion-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
