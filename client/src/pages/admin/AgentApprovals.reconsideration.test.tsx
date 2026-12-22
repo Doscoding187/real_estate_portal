@@ -71,19 +71,16 @@ describe('Agent approvals reconsideration', () => {
     vi.clearAllMocks();
   });
 
-  it('lets a reviewer approve a corrected rejected profile through the existing privileged mutation', () => {
+  it('requires explicit resubmission before reconsideration', () => {
     const mutate = renderApprovals('rejected');
 
     expect(screen.getByText('Corrected professional profile')).toBeInTheDocument();
     expect(
       screen.getByText(/Approval records a manual platform decision and does not create an external/i),
     ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Approve Corrected Profile' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Reject' })).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Approve Corrected Profile' }));
-
-    expect(mutate).toHaveBeenCalledWith({ agentId: 27 });
+    expect(screen.getByText(/correct and resubmit/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Approve|Reject/ })).toBeNull();
+    expect(mutate).not.toHaveBeenCalled();
   });
 
   it('does not present profile approval as a suspended-account restoration path', () => {

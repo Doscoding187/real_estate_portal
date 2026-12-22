@@ -83,7 +83,7 @@ describe('AgentListingAccessGate', () => {
     [
       'rejected before profile steps',
       { approvalStatus: 'rejected', recommendedNextStep: 'publish_profile' },
-      /needs support/,
+      /needs corrections/,
     ],
     [
       'unverified email',
@@ -155,7 +155,7 @@ describe('AgentListingAccessGate', () => {
     expect(screen.queryByText('Wizard')).not.toBeInTheDocument();
     expect(screen.queryByText('Listings unlock with a plan')).not.toBeInTheDocument();
     expect(screen.getByText('Payment under review')).toBeInTheDocument();
-    expect(screen.getByText(/once finance confirms \(ref PLAN990101-8344DC\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Finance is checking your payment \(ref PLAN990101-8344DC\)/)).toBeInTheDocument();
   });
 
   it('fails closed with a retry when the status cannot be confirmed', async () => {

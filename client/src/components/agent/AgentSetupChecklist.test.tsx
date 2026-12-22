@@ -18,7 +18,8 @@ function renderChecklist(status: Record<string, unknown>, hasDraft = false) {
     <AgentSetupChecklist
       status={
         {
-          onboardingStep: 3,
+          onboardingStep: 4,
+          approvalStatus: 'approved',
           fullFeaturesUnlocked: false,
           subscriptionStatus: 'unassigned',
           entitlements: { canPublishListings: false },
@@ -50,6 +51,25 @@ describe('AgentSetupChecklist', () => {
     expect(screen.getByText('Under review')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'View payment details' })).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/invoice/i);
+  });
+
+  it('shows paid access without marking an unfinished profile or its approval done', () => {
+    renderChecklist({
+      approvalStatus: 'pending',
+      reviewState: 'incomplete',
+      launchAccess: { paid: true },
+    });
+    expect(done(/Complete your profile/)).toBe('false');
+    expect(done(/Profile approval/)).toBe('false');
+    expect(done(/Pay/)).toBe('true');
+    expect(screen.queryByText('Start a draft')).toBeNull();
+  });
+
+  it('keeps review distinct from payment', () => {
+    renderChecklist({ approvalStatus: 'pending', reviewState: 'submitted' });
+    expect(screen.getByText('Awaiting review')).toBeInTheDocument();
+    expect(screen.queryByText('Choose plan')).toBeNull();
+    expect(done(/Pay/)).toBe('false');
   });
 
   it('does not count a trial as paid', () => {

@@ -1,3 +1,6 @@
+import { lockAgentReview, submissionChanges } from './services/agentProfileReview';
+import { loadProfileIntents } from './services/agentProfileIntent';
+import type { ProfileIntent } from '../shared/agentProfileIntent';
 import { router } from './_core/trpc';
 import { agentProcedure, publicProcedure } from './_core/trpc';
 import { z } from 'zod';
@@ -1054,6 +1057,7 @@ export const agentRouter = router({
         db,
         commercialLeadContextCandidateIds(leadsList.map(({ lead }) => lead)),
       );
+      const profileIntents = await loadProfileIntents(db, leadsList.map(({ lead }) => lead));
       const deliverySnapshots = await getLeadDeliverySnapshotsForLeadIds({
         database: db,
         leadIds: leadsList.map(({ lead }) => lead.id),
@@ -1061,6 +1065,7 @@ export const agentRouter = router({
 
       // Define Output Type
       interface LeadPipelineItem {
+        profileIntent?: ProfileIntent;
         id: number;
         name: string;
         email: string;
@@ -1088,6 +1093,7 @@ export const agentRouter = router({
           title: string;
           city: string;
           price: number;
+          listingType: typeof properties.$inferSelect.listingType;
         } | null;
         land: { listingId: number; title: string; city: string | null; price: number; href: string } | null;
         commercial: CommercialLeadOperationalContext | null;
@@ -1145,6 +1151,7 @@ export const agentRouter = router({
           phone: lead.phone,
           message: lead.message,
           status: lead.status,
+          profileIntent: profileIntents.get(lead.id),
           source: lead.leadSource || lead.source || 'web',
           consent: {
             capturedAt: lead.consentCapturedAt || null,
@@ -1169,6 +1176,7 @@ export const agentRouter = router({
                 title: property.title,
                 city: property.city,
                 price: Number(property.price),
+                listingType: property.listingType,
               }
             : null,
           land:
@@ -1480,22 +1488,17 @@ export const agentRouter = router({
 
     const [agentRecord] = await db.select().from(agents).where(eq(agents.userId, userId)).limit(1);
 
-    const entitlements = await getAgentEntitlementsForUserId(userId);
-
-    // Persisted + score-derived onboarding step from the canonical onboarding
-    // authority, so the wizard can restore the agent's actual position
-    // instead of restarting at step 1 on every visit.
-    let onboardingStep: number | null = null;
-    try {
-      onboardingStep = (await agentOnboardingService.getOnboardingStatus(userId)).onboardingStep;
-    } catch {
-      onboardingStep = null;
-    }
+    // Only an agent owns an onboarding journey. Do not infer setup state
+    // from missing data when the onboarding authority is unavailable.
+    const status = requireUser(ctx).role === 'agent'
+      ? await agentOnboardingService.getOnboardingStatus(userId)
+      : null;
 
     return {
       agent: toAgentOnboardingResponse(agentRecord || null),
-      entitlements,
-      onboardingStep,
+      reviewState: status?.reviewState,
+      entitlements: status ? status.entitlements : await getAgentEntitlementsForUserId(userId),
+      onboardingStep: status?.onboardingStep ?? null,
     };
   }),
 
@@ -1574,6 +1577,7 @@ export const agentRouter = router({
       return {
         success: result.success,
         agent: result.profile,
+        reviewState: result.reviewState,
         entitlements: result.entitlements,
       };
     }),
@@ -1583,6 +1587,7 @@ export const agentRouter = router({
       z
         .object({
           forceSlugRefresh: z.boolean().optional(),
+          submitForReview: z.literal(true).optional(),
         })
         .optional(),
     )
@@ -1601,50 +1606,44 @@ export const agentRouter = router({
         const db = await getDb();
         const userId = requireUser(ctx).id;
 
-        const [agentRecord] = await db
-          .select()
-          .from(agents)
-          .where(eq(agents.userId, userId))
-          .limit(1);
+        const { agentRecord, nextSlug } = await db.transaction(async (tx: typeof db) => {
+          const {agent: agentRecord, state} = await lockAgentReview(tx, {userId});
+          const changes = submissionChanges(state, input?.submitForReview === true);
+          if (state === 'submitted') return { agentRecord, nextSlug: agentRecord.slug };
+          let nextSlug =
+            input?.forceSlugRefresh || !agentRecord.slug
+              ? buildAgentPublicSlug(agentRecord)
+              : agentRecord.slug;
 
-        if (!agentRecord) {
-          throw new Error('Agent profile not found');
-        }
+          if (!nextSlug) {
+            nextSlug = `agent-${agentRecord.id}`;
+          }
 
-        if (agentRecord.status === 'rejected' || agentRecord.status === 'suspended') {
-          throw new Error('This profile cannot be published in its current state');
-        }
+          let suffix = 1;
+          while (true) {
+            const [existingSlug] = await tx
+              .select({ id: agents.id })
+              .from(agents)
+              .where(and(eq(agents.slug, nextSlug), sql`${agents.id} <> ${agentRecord.id}`))
+              .limit(1);
 
-        let nextSlug =
-          input?.forceSlugRefresh || !agentRecord.slug
-            ? buildAgentPublicSlug(agentRecord)
-            : agentRecord.slug;
+            if (!existingSlug) break;
 
-        if (!nextSlug) {
-          nextSlug = `agent-${agentRecord.id}`;
-        }
+            suffix += 1;
+            nextSlug = `${buildAgentPublicSlug(agentRecord)}-${suffix}`;
+          }
 
-        let suffix = 1;
-        while (true) {
-          const [existingSlug] = await db
-            .select({ id: agents.id })
-            .from(agents)
-            .where(and(eq(agents.slug, nextSlug), sql`${agents.id} <> ${agentRecord.id}`))
-            .limit(1);
+          await tx
+            .update(agents)
+            .set({
+              slug: nextSlug,
+              ...changes,
+              updatedAt: nowAsDbTimestamp(),
+            })
+            .where(eq(agents.id, agentRecord.id));
 
-          if (!existingSlug) break;
-
-          suffix += 1;
-          nextSlug = `${buildAgentPublicSlug(agentRecord)}-${suffix}`;
-        }
-
-        await db
-          .update(agents)
-          .set({
-            slug: nextSlug,
-            updatedAt: nowAsDbTimestamp(),
-          })
-          .where(eq(agents.id, agentRecord.id));
+          return {agentRecord: {...agentRecord, ...changes}, nextSlug};
+        });
 
         const isPublic = agentRecord.status === 'approved';
 
@@ -1735,15 +1734,18 @@ export const agentRouter = router({
         db,
         commercialLeadContextCandidateIds(leadsList.map(({ lead }) => lead)),
       );
+      const profileIntents = await loadProfileIntents(db, leadsList.map(({ lead }) => lead));
 
       return leadsList.map(({ lead, property }) => ({
         ...lead,
+        profileIntent: profileIntents.get(lead.id),
         property: property
           ? {
               id: property.id,
               title: property.title,
               city: property.city,
               price: Number(property.price),
+              listingType: property.listingType,
             }
           : null,
         commercial: commercialContexts.get(lead.id) || null,
@@ -1792,8 +1794,10 @@ export const agentRouter = router({
         db,
         commercialLeadContextCandidateIds(followUps.map(({ lead }) => lead)),
       );
+      const profileIntents = await loadProfileIntents(db, followUps.map(({ lead }) => lead));
 
       return followUps.map(({ lead, property }) => ({
+        profileIntent: profileIntents.get(lead.id),
         id: lead.id,
         name: lead.name,
         email: lead.email,
@@ -1807,6 +1811,7 @@ export const agentRouter = router({
               title: property.title,
               city: property.city,
               price: Number(property.price),
+              listingType: property.listingType,
             }
           : null,
         commercial: commercialContexts.get(lead.id) || null,

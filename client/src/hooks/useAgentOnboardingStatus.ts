@@ -5,6 +5,7 @@ import { apiFetch } from '@/lib/api';
 import { useCommercialProductAvailability } from '@/hooks/useCommercialProductAvailability';
 import type {
   AgentLaunchAccess,
+  AgentReviewState,
   AgentRecommendedNextStep,
   AgentSubscriptionDisplayStatus,
 } from '@shared/agentJourney';
@@ -35,6 +36,8 @@ export type AgentEntitlementsSnapshot = {
 
 export type AgentOnboardingStatus = {
   packageSelected: boolean;
+  reviewState?: AgentReviewState;
+  rejectionReason?: string | null;
   approvalStatus: 'pending' | 'approved' | 'rejected' | 'suspended';
   onboardingStep: number;
   onboardingComplete: boolean;

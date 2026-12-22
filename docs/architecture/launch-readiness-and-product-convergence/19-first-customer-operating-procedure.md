@@ -1,5 +1,18 @@
 # B14 first-customer operating procedure
 
+## Independent Agent opening · 21 December 2026
+
+**Held until Edward’s release and paid decisions.** This section supersedes older controls below for this opening. [Billing #756](https://github.com/Doscoding187/real_estate_portal/pull/756) removed the owner allow-list and automatic deadline. Neither `PAID_MVP_ADMITTED_OWNERS` nor `PAID_MVP_SALES_OPEN_UNTIL` restricts checkout. An invitation alone cannot limit sales to one person.
+
+1. Edward covers review, Finance and support weekdays 09:00–17:00 SAST excluding South African public holidays. Verify the channels, next staffed check and queues below. For any authorised pre-opening exercise isolate access at the release boundary and prove outside denial. If isolation is unavailable, keep sales closed. Never test by opening public purchases.
+2. Check the released build, Agent-only product key `agent_launch_access`, release ID, approval reference and effective pause on the operator surface. All other paid products must be unavailable. Missing pause configuration defaults to open when the product is enabled. Stop if the observed state differs.
+3. Check verified email and explicit submission. Review the profile, return specific corrections or approve. Only after approval may the agent request a new R499 once-off invoice. Approval creates no paid access. Existing invoices retain their reference, credit and settlement rules.
+4. “I’ve paid” is a notice. No upload is required. Match actual bank receipt, payer, owner, reference, amount and remaining balance. Finance records the decision and receipt. Verify exactly one 90-day term, its start/end and the customer receipt. Hold exceptions for reconciliation. Never promise instant activation.
+5. Review the first listing. Check the share link, public search and detail, then confirm the enquiry reaches the right CRM and a saved follow-up survives a new login. Record only redacted identifiers and times. Pause on wrong custody, incorrect charging or access, missed coverage or failed critical delivery. Preserve evidence and escalate.
+6. For absence or incidents, use the authorised release process to set `PAID_MVP_SALES_PAUSED=true`, verify effective state and rejection of new checkout. Existing invoices can still settle and paid access remains. Hold unsafe Finance decisions operationally. Reconcile outstanding funds, queue age and customer contact before authorised resumption. No automatic timer will close intake.
+
+## Earlier shared procedure and historical rehearsal controls
+
 Status: founder-only bootstrap model recorded; operating hours are aligned to
 the accepted B15 review copy, and staffed/unavailable-state rehearsal remains
 open. No production or provider rehearsal is claimed. This procedure follows

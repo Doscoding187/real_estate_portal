@@ -129,8 +129,13 @@ export default function AgentSettings() {
     refetchOnWindowFocus: false,
   });
   const saveProfileMutation = trpc.agent.updateMyProfileOnboarding.useMutation({
-    onSuccess: () => {
-      toast.success('Profile updated successfully');
+    onSuccess: result => {
+      if (profileQuery.data?.reviewState === 'submitted' && ['ready', 'incomplete'].includes(result.reviewState)) {
+        toast.success('Changes saved. Return to profile setup to submit the updated profile for review.');
+      } else {
+        toast.success('Profile updated successfully');
+      }
+      retryStatus();
       void profileQuery.refetch();
     },
     onError: error => {
@@ -218,7 +223,7 @@ export default function AgentSettings() {
       ? journeyAction.description
       : agentLaunchAccessAvailable
         ? 'Start Agent Launch Access to publish inventory and receive enquiries.'
-        : 'Complete your professional presence and prepare private inventory. Commercial activation and publishing remain unavailable until the approved activation path opens.';
+        : 'Complete your profile and service areas. Creating listings requires active access and profile approval.';
   const trialEndsAt = status?.entitlements?.trialStatusDetail?.trialEndsAt
     ? new Date(status.entitlements.trialStatusDetail.trialEndsAt)
     : status?.trialEndsAt
@@ -741,6 +746,11 @@ export default function AgentSettings() {
                       >
                         Cancel
                       </Button>
+                      {profileQuery.data?.reviewState === 'submitted' && (
+                        <p className="text-sm text-amber-800">
+                          Changing these details withdraws the current submission. Resubmit from profile setup.
+                        </p>
+                      )}
                       <Button
                         onClick={handleSaveProfile}
                         disabled={saveProfileMutation.isPending || isUploadingProfileImage}

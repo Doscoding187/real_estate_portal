@@ -8,7 +8,7 @@ export const PAID_MVP_LAUNCH_ACCESS_PRODUCT_KEYS = [
 /**
  * Commercial products that are NOT part of the Launch Access cohort. They are
  * kept in a separate list so enabling one can never enable Launch Access, and
- * the exact-three production check on Launch Access keys is unaffected.
+ * production validates the allowed combinations separately.
  */
 export const LOCATION_BILLBOARD_PRODUCT_KEY = 'location_billboard' as const;
 export const NON_LAUNCH_ACCESS_COMMERCIAL_PRODUCT_KEYS = [LOCATION_BILLBOARD_PRODUCT_KEY] as const;
@@ -63,7 +63,7 @@ export const COMMERCIAL_ACTIVATION_STATE = {
   mode: 'preparation_only',
   enabledProductKeys: [] as readonly PaidMvpLaunchAccessProductKey[],
   message:
-    'Commercial activation is not available yet. Complete your profile and prepare private drafts; publishing becomes available after approved commercial activation.',
+    'Commercial activation is not available yet. Complete your profile now. Publishing requires active access and approval.',
 } as const;
 
 export type CommercialActivationMode = typeof COMMERCIAL_ACTIVATION_STATE.mode;

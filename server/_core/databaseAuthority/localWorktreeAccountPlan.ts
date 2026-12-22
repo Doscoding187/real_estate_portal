@@ -16,10 +16,10 @@ import {
   type LocalWorktreeCredentialRole,
 } from './localWorktreeCredentialStore';
 
-const EXPECTED_MANIFEST_DIGEST = '03c432f7262df96da3b3fe52d86fc12d6a676d6733ae48da9d0b14404813bf16';
-const EXPECTED_MODEL_DIGEST = 'eec89583692d414ec13ecd5c781c25b13600e5a3741f51ef3889559b48f014da';
-const EXPECTED_MIGRATION_HEAD = '0222_create_agency_specialisations.sql';
-const EXPECTED_MIGRATION_COUNT = 223;
+const EXPECTED_MANIFEST_DIGEST = 'e4d9bc9db3852b7fd2532b7a5d5f8e11f975dba456529f3db830cf18f3754a1d';
+const EXPECTED_MODEL_DIGEST = 'abb566374f93511408db67c1f203fc55a7b2d9601790aba67840b4f8361b7831';
+const EXPECTED_MIGRATION_HEAD = '0223_agent_profile_submission.sql';
+const EXPECTED_MIGRATION_COUNT = 224;
 const EXPECTED_0197_MODEL_DIGEST = '869f441f3131b0f1bf4b56d416d049292bb48204918f8172d3699625c3208da7';
 const READ_ONLY_MIGRATION_TABLES = ['sql_migration_history', 'sql_migration_attempts'] as const;
 // Tables written by the canonical Places reference-data adapter
@@ -329,7 +329,7 @@ function analyzeMigrations(root: string) {
     manifest.document.expectedHead !== EXPECTED_MIGRATION_HEAD ||
     manifest.orderedMigrations.length !== EXPECTED_MIGRATION_COUNT
   ) {
-    throw new Error('Local account plan refused: migration manifest differs from the reviewed 0222 lineage.');
+    throw new Error('Local account plan refused: migration manifest differs from the reviewed 0223 lineage.');
   }
   const schemaPrivileges = new Set<string>();
   const tablePrivileges = new Map<string, Set<string>>();
@@ -472,7 +472,7 @@ function runtimePrivilegesByTable(root: string, inventory: CanonicalInventory): 
     finalPlan.expectedHead !== EXPECTED_MIGRATION_HEAD ||
     finalPlan.expectedMigrationCount !== EXPECTED_MIGRATION_COUNT
   ) {
-    throw new Error('Local runtime grant plan refused: source-bound delta plans differ from the 0222 model.');
+    throw new Error('Local runtime grant plan refused: source-bound delta plans differ from the 0223 model.');
   }
   const extensions = new Map<string, string[]>();
   for (const item of RUNTIME_GRANT_0197_TABLES) extensions.set(item.table, [...item.privileges]);
@@ -491,7 +491,7 @@ function runtimePrivilegesByTable(root: string, inventory: CanonicalInventory): 
   }
   const baseTables = inventory.tables.filter(table => !extensionNames.has(table));
   if (baseTables.length !== 200) {
-    throw new Error('Local runtime grant plan refused: base table inventory differs from the reviewed 0222 model.');
+    throw new Error('Local runtime grant plan refused: base table inventory differs from the reviewed 0223 model.');
   }
   const broadTableBaseline = buildIsolatedCiGrantPlan({
     tables: baseTables,
@@ -538,7 +538,7 @@ export function buildLocalWorktreeAccountPlan(input: {
     new Set(inventory.tables).size !== 241 ||
     inventory.structuralDigest !== EXPECTED_MODEL_DIGEST
   ) {
-    throw new Error('Local account plan refused: canonical model differs from the reviewed 0222 inventory.');
+    throw new Error('Local account plan refused: canonical model differs from the reviewed 0223 inventory.');
   }
 
   const versions = Object.fromEntries(

@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { APP_TITLE } from '@/const';
 import { apiFetch } from '@/lib/api';
-import { getAgentJourneyAction } from '@/lib/agentJourney';
+import { getAgentInvoiceReviewAction, getAgentJourneyAction, isAgentPlanEntitled } from '@/lib/agentJourney';
 import { trpc } from '@/lib/trpc';
 import { useAgentLaunchInvoiceRequest } from '@/hooks/useAgentLaunchInvoiceRequest';
 import {
@@ -184,7 +184,7 @@ export function CommercialAgentPackageSelection({
   useEffect(() => {
     if (new URLSearchParams(search).get('verified') === 'true') {
       toast.success(
-        'Email verified. Review your canonical Agent Launch Access product to continue.',
+        'Email verified. Check your professional profile to continue.',
       );
     }
   }, [search]);
@@ -202,7 +202,9 @@ export function CommercialAgentPackageSelection({
 
         setStatus(result);
         const journeyAction = getAgentJourneyAction(result, { agentLaunchAccessAvailable });
-        if (journeyAction.href !== '/agent/select-package') {
+        if (journeyAction.href !== '/agent/select-package' &&
+            (!getAgentInvoiceReviewAction(result) || isAgentPlanEntitled(result) ||
+             result.commercial?.ownerSource === 'agency_membership')) {
           setLocation(journeyAction.href);
         }
       } catch (error) {
@@ -258,6 +260,36 @@ export function CommercialAgentPackageSelection({
     );
   }
 
+  const reviewAction = status && getAgentInvoiceReviewAction(status);
+  const canRequest = status?.approvalStatus === 'approved' &&
+    !agencyManagedCommercialAccess && !isAgentPlanEntitled(status) &&
+    getAgentJourneyAction(status, { agentLaunchAccessAvailable }).href === '/agent/select-package';
+
+  if (!canRequest) {
+    const showExisting = reviewAction && !agencyManagedCommercialAccess &&
+      !isAgentPlanEntitled(status) && activeInvoice && agentLaunchAccessAvailable;
+    return (
+      <main className="mx-auto max-w-xl space-y-5 px-6 py-16">
+        <h1 className="text-2xl font-semibold">
+          {reviewAction?.title ?? 'Check your Agent account'}
+        </h1>
+        <p>{reviewAction?.description ?? 'Open your dashboard to check your account status.'}</p>
+        <Button onClick={() => setLocation(reviewAction?.href ?? '/agent/dashboard')}>
+          {reviewAction?.label ?? 'Open dashboard'}
+        </Button>
+        {showExisting && (
+          <AgentAccessPanel
+            invoice={activeInvoice}
+            bankDetails={bankDetails}
+            rejectionMessage={rejectionMessage}
+            onSubmit={() => void handleProofSubmit()}
+            isSubmitting={submitProof.isPending}
+          />
+        )}
+      </main>
+    );
+  }
+
   if (catalog.isError || !launchProduct) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#f5f1ea] px-6">
@@ -290,7 +322,7 @@ export function CommercialAgentPackageSelection({
     await requestInvoice();
   };
 
-  const handleProofSubmit = async () => {
+  async function handleProofSubmit() {
     if (!agentLaunchAccessAvailable || !activeInvoice || proofInFlight.current) return;
     proofInFlight.current = true;
     try {
@@ -389,9 +421,8 @@ export function CommercialAgentPackageSelection({
                 <ActivationSteps />
               </div>
               <div className="mt-6 rounded-2xl bg-slate-950 px-5 py-4 text-sm leading-6 text-white">
-                Your profile and private preparation work can continue now. Commercial activation,
-                payment notification and the fixed 90-day term become available only after the
-                approved payment workflow is opened.
+                Your professional profile is approved. Your 90 days start only when Finance verifies
+                your EFT. Requesting a reference or selecting “I’ve paid” does not start your term.
               </div>
               {agentLaunchAccessAvailable && <PaidCommitmentDisclosure legal={legal} />}
               <div className="mt-6 flex flex-col gap-3 sm:flex-row">
@@ -501,9 +532,8 @@ function PreparationAgentPackageSelection({
             Prepare your Agent workspace before commercial activation.
           </h1>
           <p className="mt-5 max-w-2xl text-base leading-8 text-slate-600 sm:text-lg">
-            Complete your professional presence and prepare private inventory now. Commercial
-            products, invoices, payment notification, and marketplace publishing remain unavailable
-            until approved commercial activation.
+            Complete your profile and add your service areas. Creating a listing requires active
+            access and profile approval. Invoices and payments are unavailable here.
           </p>
 
           <div className="mt-7 max-w-2xl">

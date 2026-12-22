@@ -1,17 +1,27 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 
-const { showingsQuery, statusMutation, bookingMutation } = vi.hoisted(() => ({
+const { showingsQuery, inventoryQuery, statusMutation, bookingMutation, bookingSuccess, navigate } = vi.hoisted(() => ({
   showingsQuery: vi.fn(),
+  inventoryQuery: vi.fn(),
   statusMutation: vi.fn(),
   bookingMutation: vi.fn(),
+  bookingSuccess: vi.fn(),
+  navigate: vi.fn(),
 }));
-vi.mock('wouter', () => ({ useLocation: () => ['/agent/productivity', vi.fn()] }));
+vi.mock('wouter', () => ({ useLocation: () => ['/agent/productivity', navigate] }));
 vi.mock('@/lib/trpc', () => ({
   trpc: {
-    useUtils: () => ({ agent: { getMyShowings: { invalidate: vi.fn() } } }),
+    useUtils: () => ({ agent: {
+      getMyShowings: { invalidate: vi.fn() },
+      getDashboardStats: { invalidate: vi.fn() },
+      getActivationMilestones: { invalidate: vi.fn() },
+      getLeadActivities: { invalidate: vi.fn() },
+      getLeadsPipeline: { invalidate: vi.fn() },
+    } }),
     agent: {
       getMyShowings: { useQuery: showingsQuery },
+      getMyListings: { useQuery: inventoryQuery },
       getShowingListingOptions: {
         useQuery: () => ({
           data: [
@@ -45,7 +55,7 @@ vi.mock('@/lib/trpc', () => ({
         }),
       },
       updateShowingStatus: { useMutation: () => ({ mutate: statusMutation, isPending: false }) },
-      bookShowing: { useMutation: () => ({ mutate: bookingMutation, isPending: false }) },
+      bookShowing: { useMutation: options => { bookingSuccess.mockImplementation(options.onSuccess); return { mutate: bookingMutation, isPending: false }; } },
     },
   },
 }));
@@ -82,6 +92,7 @@ describe('showings calendar interaction', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(2026, 9, 14, 10));
+    inventoryQuery.mockReturnValue({ data: [] });
     showingsQuery.mockReturnValue({ data: [showing], isLoading: false, error: null });
   });
   afterEach(() => vi.useRealTimers());
@@ -138,6 +149,21 @@ describe('showings calendar interaction', () => {
     expect(
       within(screen.getByRole('dialog')).queryByRole('button', { name: 'Complete', exact: true }),
     ).not.toBeInTheDocument();
+  });
+  it('keeps unresolved property bookings visible in a transaction scope with a route to all viewings', () => {
+    showingsQuery.mockReturnValue({ data: [{ ...showing, propertyId: 909, listingId: null }], isLoading: false });
+    render(<ShowingsCalendar transaction="rent" initialDate={new Date(2026, 9, 15)} />);
+    expect(screen.getByText(/unclassified property and remain visible/i)).toBeInTheDocument();
+    expect(screen.getAllByText('Property viewing').length).toBeGreaterThan(0);
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: 'Open all viewings' }));
+    expect(navigate).toHaveBeenCalledWith('/agent/productivity?tab=showings');
+  });
+  it('opens the booked date without the retained transaction scope after success', () => {
+    const input = { scheduledAt: '2026-10-20T10:00:00.000Z' };
+    render(<ShowingsCalendar transaction="rent" initialDate={new Date(2026, 9, 15)} initialBookingOpen />);
+    act(() => bookingSuccess({}, input));
+    expect(navigate).toHaveBeenCalledWith('/agent/productivity?tab=calendar&date=2026-10-20');
   });
   it('renders week and day views, including empty dates', () => {
     render(<ShowingsCalendar />);

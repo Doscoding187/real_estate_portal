@@ -153,6 +153,7 @@ describe('agent pre-activation journey truth', () => {
         coreContactReady: true,
         emailVerified: true,
         approvalStatus: 'pending',
+        reviewState: 'submitted',
         subscriptionStatus: 'active',
       }),
     ).toEqual({ fullFeaturesUnlocked: false, recommendedNextStep: 'await_profile_approval' });

@@ -4,7 +4,7 @@
   "historyTable": "sql_migration_history",
   "attemptTable": "sql_migration_attempts",
   "lockName": "property_listify_manifest_migrations",
-  "expectedHead": "0222_create_agency_specialisations.sql",
+  "expectedHead": "0223_agent_profile_submission.sql",
   "migrations": [
     {
       "sequence": 0,
@@ -2345,6 +2345,17 @@
       "checksum": "8389f6b0403d8614eecccbeb2f1de59f444ce6304777deba6f40f29bdb490258",
       "parent": "0221_create_agency_services.sql",
       "parentChecksum": "84dd859ce3548ee8c029357da58961a35ca489555bd43197429ddebceb107aa3",
+      "kind": "ddl",
+      "statementPolicy": "single-ddl",
+      "requiredReferenceDataVersion": null,
+      "approvalReference": null
+    },
+    {
+      "sequence": 223,
+      "filename": "0223_agent_profile_submission.sql",
+      "checksum": "0b225d54ec399584982061f58d1cd348ff1a55a8152da9d0788eb0ba2de5b5cf",
+      "parent": "0222_create_agency_specialisations.sql",
+      "parentChecksum": "8389f6b0403d8614eecccbeb2f1de59f444ce6304777deba6f40f29bdb490258",
       "kind": "ddl",
       "statementPolicy": "single-ddl",
       "requiredReferenceDataVersion": null,

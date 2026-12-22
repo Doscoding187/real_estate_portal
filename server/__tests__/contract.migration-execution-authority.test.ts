@@ -598,9 +598,10 @@ describe('migration execution authority', () => {
       '0220_create_agency_service_areas.sql',
       '0221_create_agency_services.sql',
       '0222_create_agency_specialisations.sql',
+      '0223_agent_profile_submission.sql',
     ]);
     expect(executionManifest.expectedHead).toBe(
-      '0222_create_agency_specialisations.sql',
+      '0223_agent_profile_submission.sql',
     );
     expect(archivedSqlFiles.length).toBeGreaterThan(0);
     expect(activeSqlFiles.some(file => file.includes('_archived'))).toBe(false);

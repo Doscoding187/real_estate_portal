@@ -1,3 +1,5 @@
+import { isProfileIntent, type ProfileIntent } from '../../shared/agentProfileIntent';
+import { loadProfileIntents, profileIntentNote } from './agentProfileIntent';
 import { TRPCError } from '@trpc/server';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { getDb } from '../db';
@@ -14,6 +16,7 @@ import {
   developmentSupersessions,
   developments,
   leads,
+  leadActivities,
   listings,
   notifications,
   plans,
@@ -87,6 +90,7 @@ export interface PublicLeadCaptureInput {
   transactionType?: 'for_sale' | 'for_rent';
   agencyId?: number;
   agentId?: number;
+  profileIntent?: ProfileIntent;
   unitId?: string;
   unitName?: string;
   unitPriceFrom?: number;
@@ -366,6 +370,13 @@ function assertCanonicalLeadTarget(input: PublicLeadCaptureInput): void {
 
 function assertPublicCaptureInput(input: PublicLeadCaptureInput) {
   assertCanonicalLeadTarget(input);
+  if (
+    input.profileIntent !== undefined &&
+    (!isProfileIntent(input.profileIntent) || !positiveId(input.agentId) ||
+      getPublicTargetCount(input) !== 1 || input.commercialAvailabilityId !== undefined)
+  ) {
+    throw new TRPCError({ code: 'BAD_REQUEST', message: 'Choose a valid agent profile enquiry purpose.' });
+  }
   const captureRequestId = input.captureRequestId?.trim() || '';
   if (
     captureRequestId.length < PUBLIC_LEAD_INPUT_LIMITS.captureRequestIdMin ||
@@ -1502,12 +1513,13 @@ async function isEquivalentReplay(
       normalizeMaterialText(input.consent?.source) &&
     jsonValuesMatch(existing.affordabilityData, input.affordabilityData);
 
-  return (
-    targetMatches &&
-    contextMatches &&
-    String(existing.source || '') === source &&
-    String(existing.leadSource || '') === leadSource
-  );
+  if (!targetMatches || !contextMatches || String(existing.source || '') !== source ||
+      String(existing.leadSource || '') !== leadSource) return false;
+  if (inputAgentId && getPublicTargetCount(input) === 1) {
+    const intents = await loadProfileIntents(database, [existing]);
+    return intents.get(existing.id) === input.profileIntent;
+  }
+  return true;
 }
 
 type CommercialReplayContext = {
@@ -1904,6 +1916,9 @@ export async function capturePublicLead(
         prospectIdentityId,
       } satisfies LeadInsert);
       const leadId = Number(insertResult.insertId);
+      if (input.profileIntent) {
+        await tx.insert(leadActivities).values(profileIntentNote(leadId, input.profileIntent));
+      }
       persistedDelivery = await createLeadDeliveryInTransaction(
         tx,
         deliveryInputForResolved(leadId, resolved, deliveryStatus),

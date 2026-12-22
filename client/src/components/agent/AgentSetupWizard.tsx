@@ -12,9 +12,7 @@ import { Progress } from '@/components/ui/progress';
 import { ArrowLeft, ArrowRight, CheckCircle2, Upload, X } from 'lucide-react';
 import { LocationAutocomplete } from '@/components/location/LocationAutocomplete';
 import type { CanonicalPlaceOption } from '@/components/location/LocationAutocomplete';
-import { apiFetch } from '@/lib/api';
 import { markPlanPromptTrigger } from '@/lib/agentPlanGate';
-import type { AgentOnboardingStatus } from '@/hooks/useAgentOnboardingStatus';
 import { getAgentProfileCompletionDescription } from '@/lib/agentJourney';
 import { useCommercialProductAvailability } from '@/hooks/useCommercialProductAvailability';
 import {
@@ -53,7 +51,7 @@ function coverageAreaFromLocation(location: CanonicalPlaceOption): AgentCoverage
   };
 }
 
-export function AgentSetupWizard() {
+export function AgentSetupWizard({ onSaved }: { onSaved?: () => void } = {}) {
   const [, setLocation] = useLocation();
   const search = useSearch();
   const commercialAvailability = useCommercialProductAvailability('agent_launch_access');
@@ -91,6 +89,7 @@ export function AgentSetupWizard() {
 
   const profileQuery = trpc.agent.getMyProfileOnboarding.useQuery(undefined, {
     refetchOnWindowFocus: false,
+    refetchOnMount: 'always',
   });
 
   const saveProfileMutation = trpc.agent.updateMyProfileOnboarding.useMutation({
@@ -101,7 +100,7 @@ export function AgentSetupWizard() {
 
   const publishProfileMutation = trpc.agent.publishProfile.useMutation({
     onError: error => {
-      toast.error(error.message || 'Failed to request public profile');
+      toast.error(error.message || 'Could not submit your profile for review');
     },
   });
 
@@ -180,7 +179,7 @@ export function AgentSetupWizard() {
       const persistedStep = Number(profileQuery.data?.onboardingStep);
       if (Number.isFinite(persistedStep) && persistedStep > 1) {
         const firstIncompleteStep =
-          !agent.displayName || !agent.phone
+          !agent.displayName || !agent.phone || !agent.profileImage
             ? 1
             : !(agent.areasServed?.length)
               ? 2
@@ -189,7 +188,9 @@ export function AgentSetupWizard() {
                 : !agent.bio
                   ? 4
                   : TOTAL_STEPS;
-        setStep(Math.min(TOTAL_STEPS - 1, Math.max(1, Math.min(Math.floor(persistedStep), firstIncompleteStep))));
+        setStep(profileQuery.data?.reviewState === 'ready'
+          ? TOTAL_STEPS
+          : Math.min(TOTAL_STEPS - 1, Math.max(1, Math.min(Math.floor(persistedStep), firstIncompleteStep))));
       }
     }
   }, [profileQuery.data]);
@@ -202,14 +203,13 @@ export function AgentSetupWizard() {
     };
   }, [profileImagePreviewUrl]);
 
-  const currentScore =
-    saveProfileMutation.data?.entitlements?.profileCompletionScore ||
-    profileQuery.data?.entitlements?.profileCompletionScore ||
-    profileQuery.data?.agent?.profileCompletionScore ||
-    0;
+  const saved = saveProfileMutation.data ?? profileQuery.data;
+  const currentScore = saved?.entitlements?.profileCompletionScore ?? saved?.agent?.profileCompletionScore ?? 0;
   const activeProfileImagePreview = profileImagePreviewUrl || formData.profileImage.trim();
-  const profileStatus = profileQuery.data?.agent?.status;
-  const awaitingReconsideration = profileStatus === 'rejected';
+  const reviewState = saved?.reviewState;
+  const canSubmit = reviewState === 'ready' || reviewState === 'corrections';
+  const hasCommercialAccess = Boolean(saved?.entitlements?.hasCommercialAccess);
+  const awaitingReconsideration = profileQuery.data?.agent?.status === 'rejected';
 
   const canContinue =
     step !== 1 || (formData.displayName.trim().length >= 2 && formData.phone.trim().length >= 7);
@@ -218,7 +218,7 @@ export function AgentSetupWizard() {
     displayName: formData.displayName.trim(),
     phone: formData.phone.trim(),
     whatsapp: formData.whatsapp.trim() || undefined,
-    profileImage: formData.profileImage.trim() || undefined,
+    profileImage: formData.profileImage.trim() || (profileQuery.data?.agent?.profileImage ? '' : undefined),
     areasServed: selectedCoverageAreas.map(area => area.canonicalPlaceId),
     focus: formData.focus,
     specializations: splitCsv(formData.specializations),
@@ -339,6 +339,8 @@ export function AgentSetupWizard() {
       setFormData(prev => ({ ...prev, profileImage: publicUrl }));
       toast.success('Profile photo uploaded.', { id: loadingToastId });
     } catch (error) {
+      replaceProfileImagePreview('');
+      setSelectedProfileImageName('');
       toast.error(error instanceof Error ? error.message : 'Failed to upload profile photo.', {
         id: loadingToastId,
       });
@@ -357,6 +359,7 @@ export function AgentSetupWizard() {
   const handleSaveStep = async (nextStep?: number) => {
     const payload = buildPayload();
     await saveProfileMutation.mutateAsync(payload);
+    onSaved?.();
     baselinePayloadRef.current = JSON.stringify(payload);
     setShowSkipConfirm(false);
     markPlanPromptTrigger();
@@ -365,48 +368,39 @@ export function AgentSetupWizard() {
 
   const handleCompleteSetup = async () => {
     const payload = buildPayload();
-    await saveProfileMutation.mutateAsync(payload);
+    const savedProfile = await saveProfileMutation.mutateAsync(payload);
     baselinePayloadRef.current = JSON.stringify(payload);
     markPlanPromptTrigger();
-    if (awaitingReconsideration) {
+    if (!canSubmit || !['ready', 'corrections'].includes(savedProfile.reviewState)) {
       toast.success(
-        'Your corrected profile has been saved. It remains rejected until an authorised reviewer reconsiders it.',
+        savedProfile.reviewState === 'submitted'
+          ? 'Profile saved. Your submission is awaiting review.'
+          : savedProfile.reviewState === 'approved'
+            ? 'Your approved profile has been saved.'
+            : 'Profile saved. Return to setup to finish your details and submit for review.',
       );
       setLocation('/agent/dashboard');
       return;
     }
-    const result = await publishProfileMutation.mutateAsync();
-    let onboardingStatus: AgentOnboardingStatus;
-    try {
-      onboardingStatus = await apiFetch<AgentOnboardingStatus>('/agent/onboarding-status');
-    } catch {
-      // The completed profile mutations remain durable even if the navigation
-      // lookup is temporarily unavailable. The dashboard owns a retryable
-      // onboarding-status state, so hand the agent there instead of leaving
-      // this async click handler unhandled on the setup screen.
-      toast.success(
-        result.isPublic
-          ? 'Your public profile is now live. Opening your workspace so you can continue.'
-          : 'Your profile was saved. Opening your workspace so you can continue.',
-      );
-      toast.error(
-        'We could not confirm your next setup step. Your workspace will let you retry shortly.',
-      );
-      setLocation('/agent/dashboard');
-      return;
-    }
-    toast.success(
-      onboardingStatus?.recommendedNextStep === 'select_package'
-        ? commercialAvailability.isAvailable
-          ? 'Your professional profile is ready. Activate Launch Access to start publishing.'
-          : 'Your professional profile is ready. Continue preparing private inventory; publishing follows approved commercial activation.'
-        : result.isPublic
-          ? 'Your public profile is now live. Your workspace is ready for the next step.'
-          : 'Profile completed. Public publishing is pending approval.',
-    );
-
+    const result = await publishProfileMutation.mutateAsync({ submitForReview: true });
+    toast.success(result.status === 'approved'
+      ? 'Your profile is already approved.'
+      : 'Profile submitted for review. We’ll notify you when a reviewer makes a decision.');
     setLocation('/agent/dashboard');
   };
+
+  if (reviewState === 'suspended') {
+    return <p role="alert">Profile editing is suspended. Contact Property Listify support.</p>;
+  }
+
+  if (profileQuery.isError) {
+    return (
+      <div role="alert" className="p-6 text-center">
+        <p>We couldn’t load your saved profile. Try again before making changes.</p>
+        <Button onClick={() => void profileQuery.refetch()}>Try again</Button>
+      </div>
+    );
+  }
 
   if (profileQuery.isLoading) {
     return (
@@ -436,10 +430,12 @@ export function AgentSetupWizard() {
         </CardHeader>
 
         <CardContent className="space-y-6">
+          {reviewState === 'submitted' && (
+            <p>Your profile is awaiting review. If you change any details, submit it again on the final step.</p>
+          )}
           {awaitingReconsideration ? (
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
-              Save your corrected professional profile. Its rejected status remains in place until an
-              authorised reviewer reconsiders and approves it.
+              {profileQuery.data?.agent?.rejectionReason} Correct your details, then resubmit your profile on the final step.
             </div>
           ) : null}
           {step === 1 && (
@@ -620,8 +616,9 @@ export function AgentSetupWizard() {
           {step === 3 && (
             <div className="space-y-4">
               <div>
-                <Label>Focus</Label>
+                <Label htmlFor="agent-focus">Focus</Label>
                 <select
+                  id="agent-focus"
                   className="w-full rounded-md border px-3 py-2"
                   value={formData.focus}
                   onChange={e => setFormData(prev => ({ ...prev, focus: e.target.value }))}
@@ -632,13 +629,14 @@ export function AgentSetupWizard() {
                 </select>
               </div>
               <div>
-                <Label>Specializations</Label>
+                <Label htmlFor="agent-specializations">Specializations</Label>
                 <Input
+                  id="agent-specializations"
                   value={formData.specializations}
                   onChange={e =>
                     setFormData(prev => ({ ...prev, specializations: e.target.value }))
                   }
-                  placeholder="Residential Sales, Luxury"
+                  placeholder={formData.focus === 'rentals' ? 'Residential rentals, Student accommodation' : 'Residential sales, Rentals'}
                 />
               </div>
               <div>
@@ -738,18 +736,26 @@ export function AgentSetupWizard() {
                   placeholder="jane-doe"
                 />
                 <p className="mt-1 text-xs text-slate-500">
-                  Your profile will be available at `/agents/:slug`.
+                  {formData.slug ? `Profile address after approval: /agents/${formData.slug}` : 'We’ll create your profile address when you submit.'}
                 </p>
               </div>
               <div className="rounded-lg border bg-slate-50 p-4 space-y-2">
                 <p className="text-sm">Profile completion: {currentScore}%</p>
                 <p className="text-sm">
                   Listing profile readiness:{' '}
-                  {currentScore >= 70 ? 'Ready — Launch Access is still required' : 'Need 70%+'}
+                  {currentScore >= 70
+                    ? hasCommercialAccess
+                      ? 'Profile details ready'
+                      : 'Ready — Launch Access is still required'
+                    : 'Need 70%+'}
                 </p>
                 <p className="text-sm">
-                  Directory visibility unlock:{' '}
-                  {currentScore >= 80 ? 'Ready' : 'Need 80% + photo + service areas'}
+                  Profile review:{' '}
+                  {reviewState === 'approved' ? 'Approved'
+                    : reviewState === 'submitted' ? 'Awaiting review'
+                    : reviewState === 'suspended' ? 'Suspended'
+                    : canSubmit ? 'Ready to submit'
+                    : 'Verify your email and complete your name, phone, photo, service areas and at least 80% of your profile.'}
                 </p>
               </div>
             </div>
@@ -767,7 +773,7 @@ export function AgentSetupWizard() {
               <div className="flex gap-2">
                 <Button
                   variant="outline"
-                  onClick={() => void handleSaveStep(step + 1)}
+                  onClick={() => void handleSaveStep(step + 1).catch(() => { /* Mutation errors are toasted. */ })}
                   disabled={!canContinue || saveProfileMutation.isPending}
                 >
                   Save &amp; Continue
@@ -796,7 +802,7 @@ export function AgentSetupWizard() {
 
             {step < TOTAL_STEPS ? (
               <Button
-                onClick={() => void handleSaveStep(step + 1)}
+                onClick={() => void handleSaveStep(step + 1).catch(() => { /* Mutation errors are toasted. */ })}
                 disabled={!canContinue || saveProfileMutation.isPending || isUploadingProfileImage}
               >
                 {saveProfileMutation.isPending ? 'Saving...' : 'Save & Continue'}
@@ -804,7 +810,7 @@ export function AgentSetupWizard() {
               </Button>
             ) : (
               <Button
-                onClick={() => void handleCompleteSetup()}
+                onClick={() => void handleCompleteSetup().catch(() => { /* Mutation errors appear inline via toast. */ })}
                 disabled={
                   saveProfileMutation.isPending ||
                   publishProfileMutation.isPending ||
@@ -812,7 +818,11 @@ export function AgentSetupWizard() {
                 }
               >
                 <CheckCircle2 className="mr-2 h-4 w-4" />
-                {publishProfileMutation.isPending ? 'Completing...' : 'Complete Setup'}
+                {publishProfileMutation.isPending
+                  ? 'Completing...'
+                  : canSubmit
+                    ? awaitingReconsideration ? 'Resubmit for review' : 'Submit for review'
+                    : 'Save profile and return to dashboard'}
               </Button>
             )}
           </div>

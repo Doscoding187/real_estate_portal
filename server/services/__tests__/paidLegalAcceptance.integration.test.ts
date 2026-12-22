@@ -139,6 +139,10 @@ describe.skipIf(process.env.B15_LOCAL_DB_PROOF !== '1')(
       });
       const id = Number(row.insertId);
       userIds.push(id);
+      await db.insert(schema.agents).values({
+        userId: id, firstName: 'Synthetic', lastName: 'Agent', status: 'approved',
+        isVerified: 0, isFeatured: 0,
+      });
       return { id, role: 'agent' as const };
     }
     const commitments = (userId: number) =>

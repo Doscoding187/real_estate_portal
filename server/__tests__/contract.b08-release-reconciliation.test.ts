@@ -40,7 +40,7 @@ describe('B08 integration preserves established objects without granting rehears
       registration.manifestDigest,
     );
   });
-  it('keeps the current registration revoked and pending while binding the declared 0205-to-0218 window', () => {
+  it('keeps the current registration revoked and pending while binding the declared 0205-to-0223 window', () => {
     const registration = JSON.parse(
       readFileSync('docs/database-authority/disposable-rehearsal-authorization-20261212.json', 'utf8'),
     );
@@ -48,13 +48,13 @@ describe('B08 integration preserves established objects without granting rehears
     expect(registration.status).toBe('revoked');
     expect(registration.authorizationLive).toBe(false);
     expect(registration.acceptedOldHead).toBe('0205_location_billboard_campaign_destination.sql');
-    expect(registration.expectedHead).toBe('0222_create_agency_specialisations.sql');
+    expect(registration.expectedHead).toBe('0223_agent_profile_submission.sql');
     expect(manifest.expectedHead).toBe(registration.expectedHead);
     expect(registration.manifestDigest).toBe(
-      '03c432f7262df96da3b3fe52d86fc12d6a676d6733ae48da9d0b14404813bf16',
+      'e4d9bc9db3852b7fd2532b7a5d5f8e11f975dba456529f3db830cf18f3754a1d',
     );
     expect(registration.modelDigest).toBe(
-      'eec89583692d414ec13ecd5c781c25b13600e5a3741f51ef3889559b48f014da',
+      'abb566374f93511408db67c1f203fc55a7b2d9601790aba67840b4f8361b7831',
     );
   });
   it('preserves the four established migration byte identities and lineage', () => {

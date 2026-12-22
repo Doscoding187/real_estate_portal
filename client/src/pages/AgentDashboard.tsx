@@ -44,8 +44,7 @@ export default function AgentDashboard() {
   if (!status) return null;
   const compactStatus =
     status.approvalStatus === 'approved' &&
-    status.subscriptionStatus === 'active' &&
-    agentLaunchAccessAvailable &&
+    isAgentPlanEntitled(status) &&
     status.recommendedNextStep === 'dashboard' &&
     status.commercial?.ownerSource !== 'agency_membership';
 
@@ -53,20 +52,8 @@ export default function AgentDashboard() {
     <AgentAppShell>
       <div className="flex flex-col gap-4">
         {compactStatus ? null : (
-          <AgentStatusStrip agentLaunchAccessAvailable={agentLaunchAccessAvailable} />
+          <AgentStatusStrip currentStatus={status} agentLaunchAccessAvailable={agentLaunchAccessAvailable} />
         )}
-        {!isAgentPlanEntitled(status) ? (
-          <section className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-amber-950">
-            <h2 className="text-lg font-semibold">Prepare your professional workspace</h2>
-            <p className="mt-2 text-sm">
-              Complete your profile and approval information. Listings, publishing and enquiries
-              unlock when you choose a plan.
-            </p>
-            <div className="mt-3 flex flex-wrap gap-4 text-sm font-semibold underline">
-              <a href="/agent/setup">Complete profile</a>
-            </div>
-          </section>
-        ) : null}
         <AgentDashboardOverview
           compactStatus={compactStatus}
           onboardingStatus={status}

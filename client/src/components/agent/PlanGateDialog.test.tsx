@@ -441,6 +441,23 @@ describe('existing payment reference when sales are paused or blocked', () => {
       refetch: vi.fn(),
     });
 
+  const reviewAction = {
+    href: '/agent/setup', label: 'Correct profile', title: 'Profile corrections',
+    description: 'Review the feedback and resubmit.',
+  };
+  it('replaces purchase controls with the correction action', () => {
+    render(<PlanGateDialog open onOpenChange={vi.fn()} reviewAction={reviewAction} />);
+    expect(screen.getByRole('link', { name: 'Correct profile' })).toHaveAttribute('href', '/agent/setup');
+    expect(screen.queryByRole('button', { name: 'Next' })).toBeNull();
+  });
+
+  it('leaves the payment notice available for an issued invoice during corrections', () => {
+    withInvoice();
+    render(<PlanGateDialog open onOpenChange={vi.fn()} reviewAction={reviewAction} />);
+    expect(screen.getByTestId('payment-reference')).toHaveTextContent('PLI-REF-9');
+    expect(screen.getByRole('button', { name: 'I’ve paid' })).toBeEnabled();
+  });
+
   it('still shows the reference and hides I’ve paid when sales are paused', () => {
     availabilityMock.mockReturnValue({ isAvailable: false, salesPaused: true, isLoading: false });
     withInvoice();

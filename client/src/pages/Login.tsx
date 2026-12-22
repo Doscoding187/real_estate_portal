@@ -54,6 +54,12 @@ import {
 } from '@/lib/publicNavigation';
 import { cn } from '@/lib/utils';
 import type { RegistrationLegalRelease } from '@/lib/registrationLegal';
+import { useCommercialCatalog } from '@/hooks/useCommercialCatalog';
+import { useCommercialProductAvailability } from '@/hooks/useCommercialProductAvailability';
+import {
+  getCommercialPricePresentation,
+  getCommercialTermPresentation,
+} from '@/lib/commercialCatalog';
 
 const loginSchema = z.object({
   email: z.string().email('Invalid email address'),
@@ -143,13 +149,13 @@ const roles: RoleCard[] = [
       'Create your account, then continue into agent profile onboarding after verification.',
     intro:
       'Set up your public agent account first. Your profile details are completed after email verification.',
-    tag: 'Agent OS access',
-    cta: 'Set up Agent OS',
+    tag: 'Agent registration',
+    cta: 'Create agent account',
     available: true,
     Icon: Briefcase,
     iconWrap: 'bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300',
     tagClass: 'bg-sky-100 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300',
-    buttonClass: 'from-sky-500 to-indigo-600 hover:from-sky-600 hover:to-indigo-700',
+    buttonClass: 'from-orange-500 to-orange-400 hover:from-orange-600 hover:to-orange-500',
     badgeClass: 'bg-sky-100 text-sky-700 dark:bg-sky-500/12 dark:text-sky-300',
     focusRing: 'focus-visible:ring-sky-500/40',
     glow: 'from-sky-500/18 via-sky-500/5 to-transparent',
@@ -247,6 +253,65 @@ function Field({
   );
 }
 
+function AgentRegistrationContext() {
+  const catalog = useCommercialCatalog('agent');
+  const availability = useCommercialProductAvailability('agent_launch_access');
+  const product = catalog.data?.products.find(item => item.productKey === 'agent_launch_access');
+  const checking = catalog.isLoading || availability.isLoading;
+  const confirmed = Boolean(
+    product && availability.isAvailable && !catalog.isError && !availability.isError,
+  );
+
+  return (
+    <section
+      aria-label="Agent Launch Access and next steps"
+      data-testid="agent-registration-context"
+      className="mt-5 rounded-2xl border border-blue-100 bg-gradient-to-br from-blue-50 via-white to-orange-50/70 p-4 sm:p-5"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-[0.15em] text-blue-700">
+            Your agent journey
+          </p>
+          <p className="mt-1 text-sm font-semibold text-slate-900">
+            Create account <span aria-hidden="true">→</span> verify email{' '}
+            <span aria-hidden="true">→</span> review Launch Access
+          </p>
+        </div>
+        {checking ? (
+          <span
+            role="status"
+            className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-slate-600"
+          >
+            Checking current offer…
+          </span>
+        ) : confirmed && product ? (
+          <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-slate-900">
+            {getCommercialPricePresentation(product).label}
+            {getCommercialTermPresentation(product).label
+              ? ` · ${getCommercialTermPresentation(product).label}`
+              : ''}
+          </span>
+        ) : (
+          <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-slate-600">
+            Offer checked after verification
+          </span>
+        )}
+      </div>
+      <p className="mt-3 text-xs leading-5 text-slate-600">
+        No payment is taken when you create your account. After email verification, you can review
+        the current package and request an invoice. Access starts after manual EFT verification.
+      </p>
+      <a
+        href="/advertise/sell/agents#launch-access"
+        className="mt-2 inline-flex min-h-8 items-center text-xs font-semibold text-blue-800 underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+      >
+        Review Agent Launch Access details
+      </a>
+    </section>
+  );
+}
+
 export default function Login() {
   const [, setLocation] = useLocation();
   const search = useSearch();
@@ -254,8 +319,7 @@ export default function Login() {
   const prefersReducedMotion = useReducedMotion();
   const requestedRoleParam = searchParams.get('role');
   const unavailableRoleRequested = Boolean(
-    requestedRoleParam &&
-      roles.some(role => !role.available && role.role === requestedRoleParam),
+    requestedRoleParam && roles.some(role => !role.available && role.role === requestedRoleParam),
   );
   const safeNextPath = stripHeldRoleNextPath(
     getSafeNextPath(searchParams.get('next')),
@@ -478,8 +542,17 @@ export default function Login() {
   const isLoggingIn = pendingAction === 'login';
   const isRegistering = pendingAction === 'register';
 
+  const agentRegistration = selectedRole?.role === 'agent';
+
   return (
-    <div className="relative min-h-screen overflow-hidden bg-[radial-gradient(circle_at_top,_rgba(99,102,241,0.16),_transparent_36%),linear-gradient(180deg,_#f8fafc_0%,_#eef2ff_48%,_#f8fafc_100%)] px-4 py-10 dark:bg-[radial-gradient(circle_at_top,_rgba(99,102,241,0.18),_transparent_34%),linear-gradient(180deg,_#08101f_0%,_#0c1426_44%,_#070d18_100%)] sm:px-6 lg:px-8">
+    <div
+      className={cn(
+        'relative min-h-screen overflow-hidden px-4 py-10 sm:px-6 lg:px-8',
+        agentRegistration
+          ? 'bg-[radial-gradient(circle_at_top,_rgba(30,105,180,0.12),_transparent_38%),linear-gradient(180deg,_#f8fbff_0%,_#eef5fb_52%,_#fffaf6_100%)]'
+          : 'bg-[radial-gradient(circle_at_top,_rgba(99,102,241,0.16),_transparent_36%),linear-gradient(180deg,_#f8fafc_0%,_#eef2ff_48%,_#f8fafc_100%)] dark:bg-[radial-gradient(circle_at_top,_rgba(99,102,241,0.18),_transparent_34%),linear-gradient(180deg,_#08101f_0%,_#0c1426_44%,_#070d18_100%)]',
+      )}
+    >
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
         <div className="absolute -top-24 left-[-6rem] h-72 w-72 rounded-full bg-sky-300/30 blur-3xl dark:bg-indigo-500/12" />
         <div className="absolute right-[-5rem] top-1/3 h-72 w-72 rounded-full bg-emerald-300/20 blur-3xl dark:bg-emerald-500/10" />
@@ -496,15 +569,29 @@ export default function Login() {
               {APP_TITLE}
             </span>
           </div>
-          <h1 className="text-4xl font-bold tracking-tight text-slate-950 dark:text-slate-50 sm:text-5xl">
-            Choose your <span className="text-indigo-600 dark:text-indigo-400">role</span>
-          </h1>
-          <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-slate-600 dark:text-slate-400 sm:text-lg">
-            One platform for buyers, agents, agencies, developers and service providers. Start with the path that fits you.
-          </p>
+          {agentRegistration ? (
+            <>
+              <h1 className="text-4xl font-bold tracking-tight text-slate-950 sm:text-5xl">
+                Agent Launch Access
+              </h1>
+              <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-slate-600 sm:text-lg">
+                Create your professional account to continue with Property Listify.
+              </p>
+            </>
+          ) : (
+            <>
+              <h1 className="text-4xl font-bold tracking-tight text-slate-950 dark:text-slate-50 sm:text-5xl">
+                Choose your <span className="text-indigo-600 dark:text-indigo-400">role</span>
+              </h1>
+              <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-slate-600 dark:text-slate-400 sm:text-lg">
+                One platform for buyers, agents, agencies, developers and service providers. Start
+                with the path that fits you.
+              </p>
+            </>
+          )}
         </div>
 
-        {unavailableRoleRequested ? (
+        {!agentRegistration && unavailableRoleRequested ? (
           <p
             role="status"
             data-testid="unavailable-role-notice"
@@ -513,77 +600,85 @@ export default function Login() {
             That account type is not open yet. Choose one of the account types below.
           </p>
         ) : null}
-        <div className="grid w-full max-w-5xl grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {roles.filter(role => role.available).map(role => (
-            <motion.button
-              key={role.id}
-              type="button"
-              onClick={() => openRole(role)}
-              className={cn(
-                'group relative overflow-hidden rounded-[28px] border border-slate-200/80 bg-white/85 p-6 text-left shadow-[0_16px_50px_-28px_rgba(15,23,42,0.28)] backdrop-blur-xl transition-colors hover:border-slate-300/90 dark:border-white/10 dark:bg-[#141d2e]/90 dark:hover:border-white/20',
-                role.wide && 'sm:col-span-2 xl:col-span-2',
-              )}
-              whileHover={prefersReducedMotion ? undefined : { y: -4 }}
-              transition={
-                prefersReducedMotion ? undefined : { type: 'spring', stiffness: 260, damping: 20 }
-              }
-            >
-              <div
-                className={cn(
-                  'pointer-events-none absolute inset-0 bg-gradient-to-br opacity-0 transition-opacity duration-300 group-hover:opacity-100',
-                  role.glow,
-                )}
-              />
-              <div
-                className={cn(
-                  'relative mb-5 flex h-12 w-12 items-center justify-center rounded-2xl',
-                  role.iconWrap,
-                )}
-              >
-                <role.Icon className="h-5 w-5" />
-              </div>
-              <div className="relative flex items-start justify-between gap-3">
-                <div>
-                  <h2 className="text-xl font-semibold text-slate-950 dark:text-slate-50">
-                    {role.label}
-                  </h2>
-                  <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-400">
-                    {role.description}
-                  </p>
-                </div>
-                <ArrowRight className="mt-1 h-4 w-4 shrink-0 text-slate-400 transition-transform duration-200 group-hover:translate-x-1 group-hover:text-slate-700 dark:group-hover:text-slate-300" />
-              </div>
-              <span
-                className={cn(
-                  'relative mt-5 inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-semibold tracking-wide',
-                  role.tagClass,
-                )}
-              >
-                {role.tag}
-              </span>
-            </motion.button>
-          ))}
-        </div>
+        {!agentRegistration ? (
+          <div className="grid w-full max-w-5xl grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {roles
+              .filter(role => role.available)
+              .map(role => (
+                <motion.button
+                  key={role.id}
+                  type="button"
+                  onClick={() => openRole(role)}
+                  className={cn(
+                    'group relative overflow-hidden rounded-[28px] border border-slate-200/80 bg-white/85 p-6 text-left shadow-[0_16px_50px_-28px_rgba(15,23,42,0.28)] backdrop-blur-xl transition-colors hover:border-slate-300/90 dark:border-white/10 dark:bg-[#141d2e]/90 dark:hover:border-white/20',
+                    role.wide && 'sm:col-span-2 xl:col-span-2',
+                  )}
+                  whileHover={prefersReducedMotion ? undefined : { y: -4 }}
+                  transition={
+                    prefersReducedMotion
+                      ? undefined
+                      : { type: 'spring', stiffness: 260, damping: 20 }
+                  }
+                >
+                  <div
+                    className={cn(
+                      'pointer-events-none absolute inset-0 bg-gradient-to-br opacity-0 transition-opacity duration-300 group-hover:opacity-100',
+                      role.glow,
+                    )}
+                  />
+                  <div
+                    className={cn(
+                      'relative mb-5 flex h-12 w-12 items-center justify-center rounded-2xl',
+                      role.iconWrap,
+                    )}
+                  >
+                    <role.Icon className="h-5 w-5" />
+                  </div>
+                  <div className="relative flex items-start justify-between gap-3">
+                    <div>
+                      <h2 className="text-xl font-semibold text-slate-950 dark:text-slate-50">
+                        {role.label}
+                      </h2>
+                      <p className="mt-2 text-sm leading-6 text-slate-600 dark:text-slate-400">
+                        {role.description}
+                      </p>
+                    </div>
+                    <ArrowRight className="mt-1 h-4 w-4 shrink-0 text-slate-400 transition-transform duration-200 group-hover:translate-x-1 group-hover:text-slate-700 dark:group-hover:text-slate-300" />
+                  </div>
+                  <span
+                    className={cn(
+                      'relative mt-5 inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-semibold tracking-wide',
+                      role.tagClass,
+                    )}
+                  >
+                    {role.tag}
+                  </span>
+                </motion.button>
+              ))}
+          </div>
+        ) : null}
 
-        <div className="mt-10 text-center">
-          <p className="text-sm text-slate-600 dark:text-slate-500">
-            Already have an account?{' '}
+        {!agentRegistration ? (
+          <div className="mt-10 text-center">
+            <p className="text-sm text-slate-600 dark:text-slate-500">
+              Already have an account?{' '}
+              <button
+                type="button"
+                onClick={() => setSignInOpen(true)}
+                className="font-semibold text-indigo-600 transition-colors hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300"
+              >
+                Sign in
+              </button>
+            </p>
             <button
               type="button"
-              onClick={() => setSignInOpen(true)}
-              className="font-semibold text-indigo-600 transition-colors hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300"
+              onClick={() => setLocation('/')}
+              className="mt-4 text-sm text-slate-500 transition-colors hover:text-slate-800 dark:text-slate-500 dark:hover:text-slate-300"
             >
-              Sign in
+              Back to Home
             </button>
-          </p>
-          <button
-            type="button"
-            onClick={() => setLocation('/')}
-            className="mt-4 text-sm text-slate-500 transition-colors hover:text-slate-800 dark:text-slate-500 dark:hover:text-slate-300"
-          >
-            Back to Home
-          </button>
-        </div>
+          </div>
+        ) : null}
       </div>
 
       <Dialog
@@ -593,7 +688,10 @@ export default function Login() {
         {selectedRole ? (
           <DialogContent
             showCloseButton={false}
-            className="max-h-[calc(100dvh-2rem)] overflow-y-auto border-slate-200/80 bg-white/95 p-0 shadow-2xl shadow-slate-300/30 backdrop-blur-2xl dark:border-white/10 dark:bg-[#141d2e]/95 dark:shadow-black/50 sm:max-w-[460px]"
+            className={cn(
+              'max-h-[calc(100dvh-2rem)] overflow-y-auto border-slate-200/80 bg-white/95 p-0 shadow-2xl shadow-slate-300/30 backdrop-blur-2xl dark:border-white/10 dark:bg-[#141d2e]/95 dark:shadow-black/50',
+              selectedRole.role === 'agent' ? 'sm:max-w-[540px]' : 'sm:max-w-[460px]',
+            )}
           >
             <div className="relative px-6 pb-6 pt-6 sm:px-8 sm:pb-8">
               <button
@@ -604,6 +702,22 @@ export default function Login() {
               >
                 <X className="h-4 w-4" />
               </button>
+
+              {selectedRole.role === 'agent' ? (
+                <a
+                  href="/"
+                  aria-label="Property Listify marketplace home"
+                  className="mb-5 inline-flex min-h-9 items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2"
+                >
+                  <img
+                    src="/brand/logo-full-blue.svg"
+                    alt="Property Listify"
+                    width="871"
+                    height="316"
+                    className="h-auto w-36 object-contain"
+                  />
+                </a>
+              ) : null}
 
               <div
                 className={cn(
@@ -617,14 +731,18 @@ export default function Login() {
 
               <DialogHeader className="space-y-2 text-left">
                 <DialogTitle className="text-3xl font-bold tracking-tight text-slate-950 dark:text-slate-50">
-                  Create your account
+                  {selectedRole.role === 'agent'
+                    ? 'Create your agent account'
+                    : 'Create your account'}
                 </DialogTitle>
                 <DialogDescription className="text-sm leading-6 text-slate-600 dark:text-slate-400">
                   {selectedRole.intro}
                 </DialogDescription>
               </DialogHeader>
 
-              <form onSubmit={registerForm.handleSubmit(onRegister)} className="mt-6 space-y-6">
+              {selectedRole.role === 'agent' ? <AgentRegistrationContext /> : null}
+
+              <form onSubmit={registerForm.handleSubmit(onRegister)} className="mt-5 space-y-5">
                 <Field
                   label={
                     selectedRole.role === 'agency_admin'
@@ -767,8 +885,12 @@ export default function Login() {
                           })
                         }
                       />
-                      <label htmlFor="registration-terms" className="text-slate-800 dark:text-slate-100">
-                        By creating an account you agree to our Terms and confirm you have read our Privacy Notice.
+                      <label
+                        htmlFor="registration-terms"
+                        className="text-slate-800 dark:text-slate-100"
+                      >
+                        By creating an account you agree to our Terms and confirm you have read our
+                        Privacy Notice.
                       </label>
                     </div>
                     {registerErrors.termsAccepted ? (
@@ -964,7 +1086,9 @@ export default function Login() {
               </SheetTitle>
               <SheetDescription className="text-left text-sm leading-6 text-slate-600 dark:text-slate-400">
                 Sign in to your account to continue.
-                {safeNextPath && !isHomeNextPath(safeNextPath) ? ` You will be returned to ${safeNextPath}.` : ''}
+                {safeNextPath && !isHomeNextPath(safeNextPath)
+                  ? ` You will be returned to ${safeNextPath}.`
+                  : ''}
               </SheetDescription>
             </SheetHeader>
 

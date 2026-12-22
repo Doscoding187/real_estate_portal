@@ -2,7 +2,8 @@ import { Link } from 'wouter';
 import { CalendarPlus, ChevronLeft, ChevronRight, ArrowUpRight } from 'lucide-react';
 import { calendarDayKey, calendarDayHref } from '@/lib/agentCalendar';
 import { cn } from '@/lib/utils';
-import { shiftDay, clockTime, type Appointment } from './workspace';
+import { shiftDay, clockTime, type Appointment, type TransactionFilter } from './workspace';
+import { workspaceHref } from '../WorkspaceTransaction';
 import { panel, heading, shortcut } from './styles';
 
 type Props = {
@@ -14,9 +15,10 @@ type Props = {
   loading: boolean;
   failed: boolean;
   retry: () => void;
+  transaction?: TransactionFilter;
 };
 
-export function Agenda({ now, selected, onSelect, days, events, loading, failed, retry }: Props) {
+export function Agenda({ now, selected, onSelect, days, events, loading, failed, retry, transaction = 'all' }: Props) {
   const key = calendarDayKey(selected);
   const today = calendarDayKey(now);
   const viewing = events.filter(event => event.day === key);
@@ -28,7 +30,7 @@ export function Agenda({ now, selected, onSelect, days, events, loading, failed,
       <div className="bg-gradient-to-b from-[#edf5ff] to-white px-4 pt-4 sm:px-5">
         <div className="flex items-center justify-between">
           <h2 className={heading}>Schedule</h2>
-          <Link href={calendarDayHref(selected)} className={shortcut}>
+          <Link href={workspaceHref(calendarDayHref(selected), transaction)} className={shortcut}>
             Calendar <ArrowUpRight size={16} />
           </Link>
         </div>
@@ -107,11 +109,18 @@ export function Agenda({ now, selected, onSelect, days, events, loading, failed,
         ) : loading ? (
           <p className="py-5 text-sm text-slate-500">Loading schedule…</p>
         ) : viewing.length ? (
+          <>
+          {transaction !== 'all' && viewing.some(event => event.transaction === 'unknown') && (
+            <p className="mb-2 text-xs text-slate-600">
+              {viewing.filter(event => event.transaction === 'unknown').length} unclassified viewing(s) remain visible.{' '}
+              <Link href="/agent/productivity?tab=showings" className="underline">Open all work</Link>
+            </p>
+          )}
           <ol className="my-2 divide-y divide-slate-100">
             {viewing.map(item => (
               <li key={item.id}>
                 <Link
-                  href={calendarDayHref(item.at)}
+                  href={workspaceHref(calendarDayHref(item.at), transaction)}
                   className="flex items-start gap-4 py-3.5 hover:text-primary"
                 >
                   <time
@@ -142,12 +151,15 @@ export function Agenda({ now, selected, onSelect, days, events, loading, failed,
               </li>
             ))}
           </ol>
+          </>
         ) : (
-          <p className="py-5 text-sm text-slate-500">No viewings booked for this day.</p>
+          <p className="py-5 text-sm text-slate-500">
+            {transaction === 'all' ? 'No viewings booked for this day.' : 'No viewings match this filter for the day.'}
+          </p>
         )}
         <Link
           className="flex min-h-[42px] items-center justify-center gap-2 rounded-lg border border-slate-200 text-[13px] font-semibold text-primary hover:bg-blue-50"
-          href={calendarDayHref(selected) + '&book=1'}
+          href={workspaceHref(calendarDayHref(selected) + '&book=1', transaction)}
         >
           <CalendarPlus size={16} />
           Book a viewing

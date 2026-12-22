@@ -6,6 +6,7 @@ import { billingRouter } from '../billingRouter';
 import { router } from '../_core/trpc';
 import {
   agencies,
+  agents,
   billingAuditEvents,
   billingInvoices,
   billingPaymentDocuments,
@@ -182,6 +183,7 @@ async function insertUser(input: {
   label: string;
   role: 'agent' | 'agency_admin' | 'property_developer' | 'super_admin';
   agencyId?: number | null;
+  withoutProfile?: boolean;
 }) {
   const db = await getDb();
   if (!db) throw new Error('Database not available');
@@ -196,6 +198,12 @@ async function insertUser(input: {
   const userId = insertId(result);
   if (!userId) throw new Error(`Could not create ${input.label} test user.`);
   created.userIds.push(userId);
+  if (input.role === 'agent' && !input.withoutProfile) {
+    await db.insert(agents).values({
+      userId, firstName: 'Synthetic', lastName: 'Agent', status: 'approved',
+      isVerified: 0, isFeatured: 0,
+    });
+  }
   return userId;
 }
 
@@ -1130,7 +1138,7 @@ describeWithDb('S4 paid Launch Access disposable runtime', () => {
         .update(subscriptions)
         .set({ planId: agencyPlan.id })
         .where(eq(subscriptions.id, subscriptionId));
-    }, 120_000);
+    });
   }, 120_000);
 
   it('rejects stale sessions before invoice, approval, and restore mutations in production', async () => {
@@ -1227,11 +1235,68 @@ describeWithDb('S4 paid Launch Access disposable runtime', () => {
     expect(await loadContainmentSnapshot(agencyOwner)).toEqual(beforeRestore);
   }, 60_000);
 
+  it('requires professional approval only for new independent Agent invoices', async () => {
+    const db = await getDb();
+    if (!db) throw new Error('Missing isolated test database');
+    process.env.PAID_MVP_ENABLED_PRODUCT_KEYS = 'agent_launch_access';
+    expect(initializeCommercialActivationPolicy().enabledProductKeys).toEqual(['agent_launch_access']);
+    const id = await insertUser({ label: 'approval', role: 'agent', withoutProfile: true });
+    const user = { id, role: 'agent' };
+    const caller = createCallerForFixtureUser(user);
+    const legalAcceptance = await purchaseChoice('agent');
+    const request = () => caller.billing.requestLaunchAccessInvoice({ legalAcceptance });
+    const refuse = async () => {
+      await expect(request()).rejects.toThrow(/professional approval/i);
+      expect(await ownerInvoiceCount('agent', id)).toBe(0);
+      expect(await loadSubscription('agent', id)).toBeUndefined();
+      expect(await db.select().from(billableAccounts).where(eq(billableAccounts.userId, id))).toHaveLength(0);
+    };
+    await refuse();
+    await db.insert(agents).values({
+      userId: id, firstName: 'Pending', lastName: 'Agent', isVerified: 1, isFeatured: 0,
+      status: 'pending', submittedForReviewAt: '2026-12-01 10:00:00',
+    });
+    for (const status of ['pending', 'rejected', 'suspended'] as const) {
+      await db.update(agents).set({ status }).where(eq(agents.userId, id));
+      await refuse();
+    }
+    await db.update(agents).set({ status: 'approved' }).where(eq(agents.userId, id));
+    expect(await loadSubscription('agent', id)).toBeUndefined();
+    await db.update(users).set({ emailVerified: 0 }).where(eq(users.id, id));
+    await refuse();
+    await db.update(users).set({ emailVerified: 1 }).where(eq(users.id, id));
+    const { invoice } = await request();
+    expect(invoice).toMatchObject({ status: 'issued', amountDue: 49900 });
+    await db.update(agents).set({ status: 'rejected' }).where(eq(agents.userId, id));
+    await expect(request()).resolves.toMatchObject({
+      reused: true, invoice: { id: invoice.id, paymentReference: invoice.paymentReference },
+    });
+    expect(await ownerInvoiceCount('agent', id)).toBe(1);
+    const notice = await submitPaidLaunchAccessPaymentNotice({
+      user, invoiceId: invoice.id, requestId: randomUUID(), payerName: 'Synthetic owner',
+      paymentDate: '2026-12-01',
+    });
+    expect((await loadSubscription('agent', id))?.status).toBe('payment_under_review');
+    await expect(request()).resolves.toMatchObject({ reused: true, invoice: { id: invoice.id } });
+    await reviewManualPayment({
+      actorUser: { id: await insertUser({ label: 'approval-finance', role: 'super_admin' }), role: 'super_admin' },
+      paymentId: notice.paymentId, decision: 'approve', verifiedAmount: 49900,
+      bankPaymentReference: invoice.paymentReference, note: 'Synthetic verified EFT',
+    });
+    const term = await loadSubscription('agent', id);
+    expect(term?.status).toBe('active');
+    expect(parseCanonicalCommercialTimestamp(term!.currentPeriodEnd)! -
+      parseCanonicalCommercialTimestamp(term!.currentPeriodStart)!).toBe(90 * 86400000);
+    await expect(request()).rejects.toThrow(/professional approval/i);
+    expect(await ownerInvoiceCount('agent', id)).toBe(1);
+    expect(await loadSubscription('agent', id)).toEqual(term);
+  }, 60_000);
+
   it('agent EFT reconciliation rolls back receipts and serializes competing finance reviewers', async () => {
     const db = await getDb();
     if (!db) throw new Error('Missing isolated test database');
     const user = { id: await insertUser({ label: 'eft-owner', role: 'agent' }), role: 'agent' };
-    const reviewers = [];
+    const reviewers: Array<{ id: number; role: 'super_admin' }> = [];
     for (const label of ['eft-finance-a', 'eft-finance-b']) {
       reviewers.push({ id: await insertUser({ label, role: 'super_admin' }), role: 'super_admin' });
     }
@@ -1288,6 +1353,7 @@ describeWithDb('S4 paid Launch Access disposable runtime', () => {
     const failBeforeCommit: typeof reviewManualPayment = async reviewInput => {
       const spy = vi.spyOn(db, 'transaction').mockImplementationOnce(callback =>
         transaction(async tx => {
+          if (typeof callback !== 'function') throw new Error('Expected transaction callback');
           await callback(tx);
           const receipts = await tx
             .select()

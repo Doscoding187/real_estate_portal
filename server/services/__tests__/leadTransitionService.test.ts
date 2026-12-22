@@ -28,7 +28,7 @@ describe('lead transition offer-readiness override', () => {
       validateLeadTransition(viewingLead({ lastContactedAt: null }), 'offer_sent', {
         qualificationConfirmed: true,
       }),
-    ).toThrow('A two-way buyer contact must be recorded before offer work.');
+    ).toThrow('A two-way client contact must be recorded before offer work.');
   });
 
   it('keeps qualification mandatory when no readiness confirmation exists', () => {
@@ -38,7 +38,7 @@ describe('lead transition offer-readiness override', () => {
   });
 });
 
-describe('two-way buyer contact outcomes', () => {
+describe('two-way client contact outcomes', () => {
   it.each(['reached', 'replied', 'viewing_booked', 'not_interested'])(
     'recognizes %s as a two-way interaction',
     outcome => {

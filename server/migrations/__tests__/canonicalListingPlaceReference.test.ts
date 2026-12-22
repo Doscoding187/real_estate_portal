@@ -42,6 +42,6 @@ describe('Canonical Listing Place persistence expansion', () => {
       expect(entry.statementPolicy).toBe('single-ddl');
       expect(entry.statementCount).toBe(1);
     }
-    expect(manifest.expectedHead.filename).toBe('0222_create_agency_specialisations.sql');
+    expect(manifest.expectedHead.filename).toBe('0223_agent_profile_submission.sql');
   });
 });

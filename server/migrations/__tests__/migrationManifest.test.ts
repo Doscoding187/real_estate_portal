@@ -326,7 +326,7 @@ describe('canonical migration manifest', () => {
     expect(historicalCompatibilityApproved.map(entry => entry.statementCount)).toEqual([
       4, 15, 3, 3, 3, 4, 3, 3, 3, 3,
     ]);
-    expect(manifest.expectedHead.filename).toBe('0222_create_agency_specialisations.sql');
+    expect(manifest.expectedHead.filename).toBe('0223_agent_profile_submission.sql');
   });
 
   it('plans the identity-and-custody migration chain from the integrated 0007 head', () => {
@@ -342,11 +342,11 @@ describe('canonical migration manifest', () => {
         checksum: item.checksum,
       })),
       acceptedOldHead: currentIntegratedHead.filename,
-      expectedNewHead: '0222_create_agency_specialisations.sql',
+      expectedNewHead: '0223_agent_profile_submission.sql',
     });
 
     expect(plan.acceptedOldHead).toBe('0007_paid_launch_access_invoice_term.sql');
-    expect(plan.pending).toHaveLength(215);
+    expect(plan.pending).toHaveLength(216);
     expect(plan.pending.map(item => item.filename)).toEqual([
       '0008_developer_organisations.sql',
       '0009_developer_organisation_memberships.sql',
@@ -563,8 +563,9 @@ describe('canonical migration manifest', () => {
       '0220_create_agency_service_areas.sql',
       '0221_create_agency_services.sql',
       '0222_create_agency_specialisations.sql',
+      '0223_agent_profile_submission.sql',
     ]);
-    expect(plan.expectedNewHead).toBe('0222_create_agency_specialisations.sql');
+    expect(plan.expectedNewHead).toBe('0223_agent_profile_submission.sql');
   });
 
   it('accepts an isolated 0000 -> 0001 -> 0002 progression in ancestry order', () => {

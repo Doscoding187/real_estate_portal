@@ -3,6 +3,9 @@ import { Link } from 'wouter';
 import { ArrowRight, ArrowUpRight, Home } from 'lucide-react';
 import { calendarTimestamp } from '@/lib/agentCalendar';
 import { cn } from '@/lib/utils';
+import { withRentalPeriod } from '@/lib/rentPresentation';
+import { workspaceHref } from '../WorkspaceTransaction';
+import { propertyInventoryPrice } from '../listingWorkspace';
 import {
   conversationHref,
   leadContext,
@@ -11,6 +14,7 @@ import {
   type Pipeline,
   type Property,
   type Stage,
+  type TransactionFilter,
 } from './workspace';
 import { heading, panel, shortcut } from './styles';
 
@@ -24,7 +28,13 @@ const legend = {
   lost: ['Lost', 'bg-rose-400'],
 } satisfies Record<Stage, [string, string]>;
 
-export function OpportunityPanel({ pipeline }: { pipeline: Pipeline }) {
+export function OpportunityPanel({
+  pipeline,
+  transaction = 'all',
+}: {
+  pipeline: Pipeline;
+  transaction?: TransactionFilter;
+}) {
   const [selected, setSelected] = useState<Stage | null>(null);
   const active = openStages.flatMap(key => pipeline[key] ?? []);
   const leads = selected ? (pipeline[selected] ?? []) : active;
@@ -37,7 +47,7 @@ export function OpportunityPanel({ pipeline }: { pipeline: Pipeline }) {
     <section className={cn(panel, 'p-4 sm:px-6')}>
       <div className="flex items-center justify-between">
         <h2 className={heading}>Lead pipeline</h2>
-        <Link href="/agent/leads" className={shortcut}>
+        <Link href={workspaceHref('/agent/leads', transaction)} className={shortcut}>
           Open CRM <ArrowRight size={15} />
         </Link>
       </div>
@@ -91,7 +101,7 @@ export function OpportunityPanel({ pipeline }: { pipeline: Pipeline }) {
       {recent.slice(0, 3).map(lead => (
         <Link
           key={lead.id}
-          href={conversationHref(lead.id)}
+          href={workspaceHref(conversationHref(lead.id), transaction)}
           aria-label={'Open lead for ' + lead.name}
           className="mt-1 flex items-center justify-between gap-3 rounded-lg py-2 text-sm hover:bg-slate-50"
         >
@@ -103,7 +113,7 @@ export function OpportunityPanel({ pipeline }: { pipeline: Pipeline }) {
         </Link>
       ))}
       {recent.length > 3 && (
-        <Link href="/agent/leads" className={shortcut}>
+        <Link href={workspaceHref('/agent/leads', transaction)} className={shortcut}>
           See all leads in CRM <ArrowRight size={15} />
         </Link>
       )}
@@ -111,18 +121,26 @@ export function OpportunityPanel({ pipeline }: { pipeline: Pipeline }) {
   );
 }
 
-export function ListingPanel({ listings }: { listings: Property[] }) {
+export function ListingPanel({
+  listings,
+  transaction = 'all',
+}: {
+  listings: Property[];
+  transaction?: TransactionFilter;
+}) {
   if (!listings.length) return null;
   return (
     <section className={cn(panel, 'p-4 sm:px-6')}>
       <div className="flex items-center justify-between">
         <h2 className={heading}>Active listings</h2>
-        <Link className={shortcut} href="/agent/listings">
+        <Link className={shortcut} href={workspaceHref('/agent/listings', transaction)}>
           Manage all <ArrowRight size={15} />
         </Link>
       </div>
       <ul className="mt-2 divide-y divide-slate-100">
-        {listings.slice(0, 5).map(property => (
+        {listings.slice(0, 5).map(property => {
+          const price = propertyInventoryPrice(property);
+          return (
           <li key={property.id} className="flex items-center gap-3 py-3">
             <Link
               href={'/property/' + property.id}
@@ -144,25 +162,26 @@ export function ListingPanel({ listings }: { listings: Property[] }) {
                 <p className="break-words text-sm font-semibold">{property.title}</p>
                 <p className="mt-1 text-xs text-slate-600">
                   {property.city}{' '}
-                  {Number(property.price) > 0 &&
+                  {price > 0 &&
                     ' · ' +
-                      new Intl.NumberFormat('en-ZA', {
+                      withRentalPeriod(new Intl.NumberFormat('en-ZA', {
                         style: 'currency',
                         currency: 'ZAR',
                         maximumFractionDigits: 0,
-                      }).format(Number(property.price))}
+                      }).format(price), property.listingType)}
                 </p>
               </div>
             </Link>
             <Link
               aria-label={'Open leads for ' + property.title}
               className={shortcut}
-              href={'/agent/leads?propertyId=' + property.id}
+              href={workspaceHref('/agent/leads?propertyId=' + property.id, 'all')}
             >
               Leads <ArrowUpRight size={14} />
             </Link>
           </li>
-        ))}
+          );
+        })}
       </ul>
     </section>
   );

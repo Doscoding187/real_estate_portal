@@ -188,6 +188,46 @@ beforeEach(async () => {
 });
 
 describe('private draft wizard orchestration (mocked APIs)', () => {
+  it('reopens a complete rental draft despite legacy sale pricing columns', async () => {
+    const saved = serverRecord();
+    harness.read.mockResolvedValue({
+      ...saved,
+      property: {
+        ...saved.property,
+        action: 'rent',
+        pricing: {
+          askingPrice: 0,
+          negotiable: false,
+          monthlyRent: 18500,
+          deposit: 18500,
+        },
+        propertyDetails: {
+          bedrooms: 2,
+          bathrooms: 1,
+          houseAreaM2: 85,
+          rentalTerms: {
+            version: 1,
+            availability: { status: 'available_now' },
+            lease: { status: 'fixed_term', minimumMonths: 12 },
+            utilities: 'not_included',
+            furnishing: 'unfurnished',
+          },
+        },
+      },
+    });
+    await hydrateListingWizardForUser(101);
+    window.history.replaceState({}, '', '/listings/create?id=88&edit=true');
+    render(<ListingWizard />);
+
+    await waitFor(() => expect(useListingWizardStore.getState().action).toBe('rent'));
+    const state = useListingWizardStore.getState();
+    expect(state.pricing).toEqual({
+      monthlyRent: 18500,
+      depositFact: { status: 'known', amount: 18500, provenance: 'legacy' },
+    });
+    expect(state.canAdvanceFromStep(5)).toBe(true);
+  });
+
   it('does not replay a failed create under the actual production QueryClient retry defaults', async () => {
     harness.realMutations = true;
     harness.create.mockRejectedValue(new Error('Request result unknown'));

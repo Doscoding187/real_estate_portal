@@ -66,14 +66,14 @@ const PREPARATION_PATHS = [
   {
     title: 'For Agents',
     description:
-      'Create your agent account and profile, choose the areas you work in, and prepare listings now. Publishing opens soon.',
+      'Create your agent account, add a professional profile and choose the areas you cover.',
     icon: BriefcaseBusiness,
     href: '/advertise/sell/agents',
     ctaText: 'Set up your agent profile',
     benefits: [
       'Set up your account and profile',
       'Choose the areas you cover',
-      'Prepare listings privately',
+      'Describe your specialisations',
     ],
   },
   {
@@ -270,7 +270,7 @@ function PreparationAdvertiseWithUs() {
     <div data-testid="advertise-preparation-page" className="flex min-h-screen flex-col bg-white">
       <SEOHead
         title="Prepare your Property Listify workspace | Property Listify"
-        description="Choose your role, set up your Property Listify account and prepare listings now. Publishing opens soon."
+        description="Choose your role and set up your Property Listify account. Publishing is not open yet."
         canonicalUrl="/advertise"
       />
       <EnhancedNavbar />
@@ -283,16 +283,15 @@ function PreparationAdvertiseWithUs() {
                 For property professionals
               </p>
               <h1 className="mt-6 text-4xl font-bold leading-tight tracking-tight text-white md:text-5xl lg:text-6xl">
-                Set up your Property Listify workspace now. Publishing opens soon.
+                Set up your Property Listify workspace.
               </h1>
               <p className="mt-6 max-w-2xl text-lg leading-8 text-slate-300 md:text-xl">
-                Agents can set up a profile and prepare listings today. Agency and developer
-                accounts can register and prepare their workspaces too. Nothing is public until
-                publishing opens.
+                Agents can add a professional profile, service areas and specialisations.
+                Agency and developer accounts can register and prepare their workspaces too.
               </p>
             </div>
             <div className="rounded-[28px] border border-white/15 bg-white/10 p-6 shadow-[0_28px_80px_rgba(15,23,42,0.24)] backdrop-blur sm:p-8">
-              <CommercialActivationNotice {...PUBLIC_PUBLISHING_NOTICE} />
+              <CommercialActivationNotice title={PUBLIC_PUBLISHING_NOTICE.title} />
             </div>
           </div>
         </section>
@@ -358,11 +357,11 @@ function PreparationAdvertiseWithUs() {
         <section className="border-t border-slate-200 bg-white py-20 md:py-24">
           <div className="mx-auto max-w-4xl px-4 text-center sm:px-6 lg:px-8">
             <h2 className="text-3xl font-bold tracking-tight text-slate-950 md:text-4xl">
-              Setting up is private. Publishing comes later.
+              Publishing comes later.
             </h2>
             <p className="mt-5 text-base leading-8 text-slate-600 md:text-lg">
-              Setting up an account, a company or a draft does not start a payment, grant a paid
-              plan, or make anything public. Publishing opens once your plan is active and approved.
+              Creating an account does not start a payment, grant a paid plan or publish a listing.
+              Agents need active access and profile approval before creating a listing.
             </p>
           </div>
         </section>

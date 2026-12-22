@@ -4,17 +4,19 @@ import { ShieldCheck, ShieldQuestion, ShieldX, CreditCard } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { apiFetch } from '@/lib/api';
 import { getAgentJourneyAction } from '@/lib/agentJourney';
-import type { AgentRecommendedNextStep } from '@shared/agentJourney';
+import type { AgentOnboardingStatus } from '@/hooks/useAgentOnboardingStatus';
 
-type StatusPayload = {
-  packageSelected: boolean;
-  approvalStatus: 'pending' | 'approved' | 'rejected' | 'suspended';
-  subscriptionStatus?: string;
-  recommendedNextStep?: AgentRecommendedNextStep;
-  commercial?: {
-    ownerSource?: 'individual_agent' | 'agency_admin' | 'agency_membership' | 'developer_membership';
-  };
-};
+type StatusPayload = Pick<
+  AgentOnboardingStatus,
+  | 'packageSelected'
+  | 'approvalStatus'
+  | 'reviewState'
+  | 'rejectionReason'
+  | 'subscriptionStatus'
+  | 'recommendedNextStep'
+  | 'launchAccess'
+  | 'commercial'
+>;
 
 type ApprovalTone = {
   label: string;
@@ -31,16 +33,15 @@ const APPROVAL_TONES: Record<string, ApprovalTone> = {
     icon: ShieldCheck,
   },
   pending: {
-    label: 'Profile under review',
+    label: 'Profile setup in progress',
     detail:
-      'Your profile is queued for review. You can keep preparing your presence while payment is verified.',
+      'Complete your professional details. Your profile stays private until an authorised reviewer approves it.',
     className: 'border-amber-200 bg-amber-50 text-amber-900',
     icon: ShieldQuestion,
   },
   rejected: {
     label: 'Profile needs attention',
-    detail:
-      'Correct and save your profile details. An authorised reviewer must reconsider it before its status can change.',
+    detail: 'Correct your details, then resubmit your profile for review.',
     className: 'border-rose-200 bg-rose-50 text-rose-900',
     icon: ShieldX,
   },
@@ -54,12 +55,15 @@ const APPROVAL_TONES: Record<string, ApprovalTone> = {
 
 export function AgentStatusStrip({
   agentLaunchAccessAvailable = false,
+  currentStatus,
 }: {
   agentLaunchAccessAvailable?: boolean;
+  currentStatus?: StatusPayload;
 }) {
-  const [status, setStatus] = useState<StatusPayload | null>(null);
+  const [loaded, setStatus] = useState<StatusPayload | null>(null);
 
   useEffect(() => {
+    if (currentStatus) return;
     let cancelled = false;
     apiFetch<StatusPayload>('/agent/onboarding-status')
       .then(result => {
@@ -69,14 +73,27 @@ export function AgentStatusStrip({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [currentStatus]);
+  const status = currentStatus ?? loaded;
 
   if (!status) return null;
 
-  const tone = APPROVAL_TONES[status.approvalStatus] ?? APPROVAL_TONES.pending;
+  const tone = { ...APPROVAL_TONES[status.approvalStatus] };
+  if (status.approvalStatus === 'pending') {
+    if (status.reviewState === 'submitted') {
+      tone.label = 'Profile awaiting approval';
+      tone.detail =
+        'Your profile was submitted. We’ll notify you when a reviewer makes a decision.';
+    } else if (status.reviewState === 'ready') {
+      tone.label = 'Profile ready to submit';
+      tone.detail = 'Open setup and select “Submit for review” to request approval.';
+    }
+  } else if (status.approvalStatus === 'rejected' && status.rejectionReason) {
+    tone.detail = status.rejectionReason + ' ' + tone.detail;
+  }
   const ToneIcon = tone.icon;
   const paidStates: Record<string, string> = {
-    active: 'Launch Access active',
+    active: 'Launch Access unavailable',
     pending_payment: 'Invoice issued — payment outstanding',
     payment_under_review: 'Payment notice under review',
     expired: 'Launch Access expired',
@@ -87,12 +104,16 @@ export function AgentStatusStrip({
   const commercialLabel =
     status.commercial?.ownerSource === 'agency_membership'
       ? 'Your agency manages Launch Access'
-      : !agentLaunchAccessAvailable
-        ? 'Preparation-only onboarding'
-        : status.recommendedNextStep === 'await_agency_activation'
-      ? 'Agency Launch Access pending'
-      : (paidStates[status.subscriptionStatus ?? ''] ??
-        (status.packageSelected ? 'Commercial term in progress' : 'Launch Access not started'));
+      : status.recommendedNextStep === 'await_agency_activation'
+        ? 'Agency Launch Access pending'
+        : status.launchAccess?.paid === true
+          ? 'Launch Access active'
+          : (paidStates[status.subscriptionStatus ?? ''] ??
+            (!agentLaunchAccessAvailable
+              ? 'Preparation-only onboarding'
+              : status.packageSelected
+                ? 'Commercial term in progress'
+                : 'Launch Access not started'));
   const journeyAction = getAgentJourneyAction(status, { agentLaunchAccessAvailable });
   const showJourneyAction = [
     'select_package',

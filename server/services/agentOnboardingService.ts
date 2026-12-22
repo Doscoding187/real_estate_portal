@@ -1,3 +1,4 @@
+import { agentReviewState } from './agentProfileReview';
 import { and, eq, ne } from 'drizzle-orm';
 import { agents, users } from '../../drizzle/schema';
 import { createAgentProfile, getDb } from '../db';
@@ -76,12 +77,14 @@ function buildOnboardingState(
 
   const onboardingComplete = onboardingStep >= 4 || user.onboardingComplete === 1;
   const approvalStatus = agent?.status ?? 'pending';
+  const reviewState = agentReviewState(agent, user, completion);
   const journeyAccess = deriveAgentJourneyAccessState({
     onboardingComplete,
     onboardingStep,
     coreContactReady: completion.hasPhone,
     emailVerified: Number(user.emailVerified || 0) === 1,
     approvalStatus,
+    reviewState,
     subscriptionStatus,
     agencyMember: planAccess.ownerSource === 'agency_membership',
   });
@@ -89,6 +92,7 @@ function buildOnboardingState(
   return {
     packageSelected,
     approvalStatus,
+    reviewState,
     onboardingStep,
     onboardingComplete,
     profileCompletionScore: completion.score,
@@ -181,6 +185,8 @@ export class AgentOnboardingService {
       role: user.role,
       packageSelected: onboardingState.packageSelected,
       approvalStatus: onboardingState.approvalStatus,
+      reviewState: onboardingState.reviewState,
+      rejectionReason: agent?.status === 'rejected' ? agent.rejectionReason : null,
       onboardingComplete: onboardingState.onboardingComplete,
       onboardingStep: onboardingState.onboardingStep,
       dashboardUnlocked: onboardingState.dashboardUnlocked,
@@ -342,10 +348,19 @@ export class AgentOnboardingService {
     if (input.socialLinks !== undefined) updates.socialLinks = JSON.stringify(input.socialLinks);
     if (normalizedSlug !== undefined) updates.slug = normalizedSlug;
 
-    await db
-      .update(agents)
-      .set(updates as any)
-      .where(eq(agents.id, agent.id));
+    // A changed pending profile needs explicit resubmission. A retry of the
+    // same save must not withdraw it or move it to the back of the queue.
+    await db.transaction(async (tx: typeof db) => {
+      const [current] = await tx.select().from(agents)
+        .where(and(eq(agents.id, agent.id), eq(agents.userId, userId))).limit(1).for('update');
+      if (!current) throw new Error('Agent profile not found');
+      if (current.status === 'suspended') throw new Error('Suspended profiles cannot be edited.');
+      if (current.status === 'pending' && current.submittedForReviewAt &&
+          Object.entries(updates).some(([key, value]) => key !== 'updatedAt' && current[key] !== value)) {
+        updates.submittedForReviewAt = null;
+      }
+      await tx.update(agents).set(updates).where(eq(agents.id, agent.id));
+    });
 
     const [updatedAgent] = await db.select().from(agents).where(eq(agents.id, agent.id)).limit(1);
     const membership = updatedAgent
@@ -395,6 +410,7 @@ export class AgentOnboardingService {
 
     return {
       success: true,
+      reviewState: onboardingState.reviewState,
       onboardingComplete: onboardingState.onboardingComplete,
       onboardingStep: onboardingState.onboardingStep,
       dashboardUnlocked: onboardingState.dashboardUnlocked,

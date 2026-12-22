@@ -61,11 +61,12 @@ import SubscriptionPlans, { CommercialSubscriptionPlans } from './SubscriptionPl
 
 const agentLaunchAccess = {
   productId: 'plan:agent_launch_access',
+  productKey: 'agent_launch_access',
   productType: 'subscription',
   source: { authority: 'canonical_plans', planId: 42, planKey: 'agent_launch_access' },
   name: 'agent_launch_access',
   displayName: 'Agent Launch Access',
-  description: 'Prepare a professional presence and private inventory.',
+  description: 'Manage your profile, listings and enquiries.',
   audience: 'agent',
   active: true,
   popular: false,
@@ -130,6 +131,15 @@ describe('SubscriptionPlans preparation-only onboarding', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Start Agent preparation' }));
 
     expect(setLocationMock).toHaveBeenCalledWith('/advertise/sell/agents');
+  });
+
+  it('removes the preparation notice when agent sales are enabled', () => {
+    commercialActivationMock.mockReturnValue({
+      data: { enabled: true, productAvailability: { agent_launch_access: true } },
+    });
+    render(<SubscriptionPlans />);
+    expect(screen.getByText('Agent Launch Access')).toBeInTheDocument();
+    expect(screen.queryByText('Preparation-only onboarding')).toBeNull();
   });
 
   it('retains the catalog presentation for a separately enabled commercial runtime', () => {

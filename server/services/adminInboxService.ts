@@ -1,3 +1,4 @@
+import { pendingAgentReviews } from './agentProfileReview';
 /**
  * Super Admin daily inbox: read-only queries over existing tables.
  * No writes, no schema change. Every row returned is a real pending work item.
@@ -5,7 +6,6 @@
 import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm';
 import { buildAuditLogConditions } from './adminUserView';
 import {
-  agents,
   auditLogs,
   billingPayments,
   developments,
@@ -133,12 +133,6 @@ export async function loadAdminInbox(): Promise<AdminInboxResult> {
         .from(developments)
         .where(eq(developments.approvalStatus, 'pending')),
     ),
-    countOf(
-      db
-        .select({ count: sql<number>`COUNT(*)` })
-        .from(agents)
-        .where(eq(agents.status, 'pending')),
-    ),
   ]);
   // Land is invisible here while the Land gate is off.
   const landEnabled = isLandVerticalAvailable();
@@ -170,18 +164,7 @@ export async function loadAdminInbox(): Promise<AdminInboxResult> {
       .where(eq(developments.approvalStatus, 'pending'))
       .orderBy(developments.updatedAt)
       .limit(PER_SOURCE_LIMIT),
-    db
-      .select({
-        id: agents.id,
-        firstName: agents.firstName,
-        lastName: agents.lastName,
-        displayName: agents.displayName,
-        createdAt: agents.createdAt,
-      })
-      .from(agents)
-      .where(eq(agents.status, 'pending'))
-      .orderBy(agents.createdAt)
-      .limit(PER_SOURCE_LIMIT),
+    pendingAgentReviews(db),
     landService ? landService.landReviewInbox(PER_SOURCE_LIMIT) : Promise.resolve([]),
   ]);
 
@@ -234,22 +217,22 @@ export async function loadAdminInbox(): Promise<AdminInboxResult> {
       href: '/admin/approvals?tab=developments',
     });
   }
-  for (const a of pendingAgents) {
-    const name = a.displayName || `${a.firstName} ${a.lastName}`.trim();
+  for (const a of pendingAgents.slice(0, PER_SOURCE_LIMIT)) {
+    const name = a.displayName;
     push({
       id: `agent-${a.id}`,
       kind: 'agent',
       title: `Agent to approve: ${name}`,
-      subtitle: 'Applied for an agent profile',
-      at: a.createdAt,
+      subtitle: 'Submitted for review',
+      at: a.submittedForReviewAt,
       href: '/admin/approvals?tab=agents',
     });
   }
-  const [tPay, tListing, tDev, tAgent] = await totalsPromise;
+  const [tPay, tListing, tDev] = await totalsPromise;
   const tLand = landService ? await landService.countLandAwaitingReviewer() : 0;
   return {
     items: sortInbox(items),
-    totals: { payment: tPay, listing: tListing, land: tLand, development: tDev, agent: tAgent },
+    totals: { payment: tPay, listing: tListing, land: tLand, development: tDev, agent: pendingAgents.length },
     cap: PER_SOURCE_LIMIT,
   };
 }

@@ -471,6 +471,60 @@ describe('publicLeadCaptureService contract', () => {
     );
   });
 
+  it.each(['buy', 'sell', 'rent', 'let'])('records %s independently of profile message and source', async profileIntent => {
+    const database = makeFakeDatabase({
+      selectResults: [
+        [],
+        [{ id: 33, userId: 70, agencyId: null, status: 'approved', isVerified: 0 }],
+        [],
+        [entitledLaunchSubscription('agent')],
+        [{ role: 'agent' }],
+      ],
+    });
+    mockGetDb.mockResolvedValue(database);
+    await capturePublicLead(baseInput({
+      agentId: 33, sourceSurface: 'agent_discovery', leadSource: 'agent_discovery', profileIntent,
+    }));
+    expect(database.insertValues).toHaveBeenCalledWith(expect.objectContaining({
+      agentId: 33, propertyId: null, source: 'agent_discovery', leadSource: 'agent_discovery',
+      message: 'Please send details.',
+    }));
+    expect(database.insertValues).toHaveBeenCalledWith(expect.objectContaining({
+      leadId: 456, type: 'note', userId: null,
+      metadata: JSON.stringify({ kind: 'agent_profile_intent', intent: profileIntent }),
+    }));
+    expect(database.insert).not.toHaveBeenCalled();
+  });
+
+  it.each([{ propertyId: 501, profileIntent: 'sell' }, { profileIntent: 'unknown' }])(
+    'rejects invalid or non-profile intent before capture', async extra => {
+      await expect(capturePublicLead(baseInput({ agentId: 33, ...extra })))
+        .rejects.toMatchObject({ code: 'BAD_REQUEST' });
+    },
+  );
+
+  it.each([
+    ['sell', 'sell', true],
+    [undefined, undefined, true],
+    ['let', 'rent', false],
+    ['let', undefined, false],
+    [undefined, 'buy', false],
+  ] as const)('compares saved %s to replayed %s intent', async (saved, incoming, same) => {
+    const source = 'agent_profile';
+    const existing = existingLead({ source, leadSource: source, propertyId: null });
+    const notes = saved ? [{
+      leadId: existing.id, metadata: JSON.stringify({ kind: 'agent_profile_intent', intent: saved }),
+    }] : [];
+    const database = makeFakeDatabase({ selectResults: [[existing], notes] });
+    mockGetDb.mockResolvedValue(database);
+    const request = capturePublicLead(baseInput({
+      agentId: 33, source, sourceSurface: source, leadSource: source, profileIntent: incoming,
+    }));
+    if (same) await expect(request).resolves.toMatchObject({ duplicate: true, leadId: existing.id });
+    else await expect(request).rejects.toMatchObject({ code: 'CONFLICT' });
+    expect(database.insertValues).not.toHaveBeenCalled();
+  });
+
   it('fails closed when an approved public profile is not commercially eligible to receive leads', async () => {
     const database = makeFakeDatabase({
       selectResults: [

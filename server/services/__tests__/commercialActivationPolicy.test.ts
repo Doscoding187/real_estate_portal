@@ -212,7 +212,7 @@ describe('commercial activation containment', () => {
     ).toThrow();
   });
 
-  it('enables only the exact three product keys with release metadata in production', () => {
+  it('retains the full three product keys with release metadata in production', () => {
     const release = resolveCommercialActivationConfiguration({
       NODE_ENV: 'production',
       APP_ENV: 'production',
@@ -375,6 +375,17 @@ describe('commercial activation containment', () => {
       expect(Object.values(status.productAvailability).every(value => value === false)).toBe(true);
     });
 
+    it('admits Agent alone only with release authority and no other product', () => {
+      const env = { ...base, PAID_MVP_ENABLED_PRODUCT_KEYS: 'agent_launch_access' };
+      expect(getCommercialActivationStatus(env).productAvailability).toEqual({
+        agent_launch_access: true, agency_launch_access: false, developer_launch_access: false,
+      });
+      expect(isLocationBillboardEnabled(env)).toBe(false);
+      for (const key of ['PAID_MVP_RELEASE_ID', 'PAID_MVP_APPROVAL_REF']) {
+        expect(() => resolveCommercialActivationConfiguration({ ...env, [key]: '' })).toThrow(key);
+      }
+    });
+
     it('accepts the three Launch Access keys with or without location_billboard', () => {
       const without = { ...base, PAID_MVP_ENABLED_PRODUCT_KEYS: three };
       const withBillboard = { ...base, PAID_MVP_ENABLED_PRODUCT_KEYS: `${three},location_billboard` };
@@ -390,15 +401,16 @@ describe('commercial activation containment', () => {
       ).not.toThrow();
     });
 
-    it('still rejects subsets of Launch Access keys, with or without location_billboard', () => {
+    it('rejects unapproved combinations of Launch Access keys, with or without location_billboard', () => {
       for (const list of [
-        'agent_launch_access',
+        'agency_launch_access',
+        'developer_launch_access',
         'agent_launch_access,location_billboard',
         'agent_launch_access,agency_launch_access,location_billboard',
       ]) {
         expect(() =>
           resolveCommercialActivationConfiguration({ ...base, PAID_MVP_ENABLED_PRODUCT_KEYS: list }),
-        ).toThrow(/exactly the three/i);
+        ).toThrow(/unsupported production/i);
       }
     });
 
@@ -437,16 +449,16 @@ describe('commercial activation containment', () => {
     });
   });
 
-  it('rejects production subsets and missing release metadata', () => {
+  it('rejects unsupported production subsets and missing release metadata', () => {
     expect(() =>
       resolveCommercialActivationConfiguration({
         NODE_ENV: 'production',
         APP_ENV: 'production',
-        PAID_MVP_ENABLED_PRODUCT_KEYS: 'agent_launch_access',
+        PAID_MVP_ENABLED_PRODUCT_KEYS: 'agency_launch_access,developer_launch_access',
         PAID_MVP_RELEASE_ID: 'paid-mvp-rc-1',
         PAID_MVP_APPROVAL_REF: 'b16-approval-1',
       }),
-    ).toThrow(/exactly the three/i);
+    ).toThrow(/unsupported production/i);
     expect(() =>
       resolveCommercialActivationConfiguration({
         NODE_ENV: 'staging',
@@ -641,8 +653,8 @@ describe('local preview pilot opt-in', () => {
     authorityMock.target = local;
     const base = { ...pilot, NODE_ENV: 'production', APP_ENV: 'production' };
     expect(() =>
-      resolveCommercialActivationConfiguration({ ...base, PAID_MVP_ENABLED_PRODUCT_KEYS: 'agent_launch_access' }),
-    ).toThrow(/exactly the three approved/);
+      resolveCommercialActivationConfiguration({ ...base, PAID_MVP_ENABLED_PRODUCT_KEYS: 'agency_launch_access' }),
+    ).toThrow(/unsupported production/i);
     expect(resolveCommercialActivationConfiguration({
       NODE_ENV: 'production',
       APP_ENV: 'production',

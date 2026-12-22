@@ -21,8 +21,33 @@ vi.mock('@/hooks/useCommercialCatalog', () => ({
   useCommercialCatalog: vi.fn(),
 }));
 
-vi.mock('@/components/EnhancedNavbar', () => ({
-  EnhancedNavbar: () => <nav aria-label="Mock navigation" />,
+vi.mock('@/components/advertise/CommercialLandingNavigation', () => ({
+  CommercialLandingNavigation: ({
+    items,
+    signInHref,
+    getStartedHref,
+    navigationLabel,
+    getStartedLabel,
+  }: {
+    items: Array<{ label: string; href: string }>;
+    signInHref: string;
+    getStartedHref: string;
+    navigationLabel: string;
+    getStartedLabel?: string;
+  }) => (
+    <header>
+      <a href="/">Property Listify</a>
+      <nav aria-label={navigationLabel}>
+        {items.map(item => (
+          <a key={item.label} href={item.href}>
+            {item.label}
+          </a>
+        ))}
+        <a href={signInHref}>Sign in</a>
+        <a href={getStartedHref}>{getStartedLabel || 'Get started'}</a>
+      </nav>
+    </header>
+  ),
 }));
 
 vi.mock('@/components/Footer', () => ({
@@ -122,29 +147,65 @@ describe('public Agent product landing page', () => {
 
     expect(
       screen.getByRole('heading', {
-        name: 'Set up your agent profile and prepare your listings.',
+        name: 'Grow your property business with Property Listify.',
         level: 1,
       }),
     ).toBeInTheDocument();
     expect(screen.getByText('Publishing is not open yet')).toBeInTheDocument();
     expect(
       screen.getByText(
-        'You can set up your profile and prepare listings privately now. Publishing and paid plans open later.',
+        'You can set up your Agent account and professional profile. Publishing and paid plans are not open here.',
       ),
     ).toBeInTheDocument();
-    expect(screen.getAllByText('Prepare private listing drafts')).toHaveLength(1);
+    expect(screen.queryByText(/draft|prepare listings privately/i)).toBeNull();
     expect(screen.getByText('Publishing opens later.')).toBeInTheDocument();
 
     const preparationLinks = screen.getAllByRole('link', { name: /Set up your agent profile/i });
-    expect(preparationLinks).toHaveLength(2);
+    expect(preparationLinks).toHaveLength(3);
     preparationLinks.forEach(link => {
       expect(link).toHaveAttribute('href', '/login?mode=register&next=%2Fagent%2Fsetup&role=agent');
     });
-    expect(screen.getByRole('link', { name: /See agent presences/i })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /Explore public agent profiles/i })).toHaveAttribute(
       'href',
       '/agents',
     );
+    expect(screen.getByRole('link', { name: 'Property Listify' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'For Agents' })).toHaveAttribute('href', '#top');
+    expect(screen.getByRole('link', { name: 'Client Acquisition' })).toHaveAttribute(
+      'href',
+      '#clients',
+    );
+    expect(screen.getByRole('link', { name: 'Workspace' })).toHaveAttribute(
+      'href',
+      '#agent-workspace',
+    );
+    expect(screen.getByRole('link', { name: 'Pricing' })).toHaveAttribute('href', '#launch-access');
+    expect(screen.getByRole('link', { name: 'FAQs' })).toHaveAttribute('href', '#agent-faq');
 
+    expect(useCatalogMock).not.toHaveBeenCalled();
+  });
+
+  it('does not promise drafts when access cannot be checked', () => {
+    commercialActivationMock.mockReturnValue({ isError: true, refetch: vi.fn() });
+    render(<AgentProductLandingPage />);
+    expect(screen.queryByText(/draft|prepare listings privately|R499/i)).toBeNull();
+    expect(screen.getByText(/We could not verify the current commercial details/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Retry availability check/i })).toBeInTheDocument();
+  });
+
+  it('shows a neutral loading state without price or paid actions while commercial availability is unresolved', () => {
+    commercialActivationMock.mockReturnValue({
+      data: undefined,
+      isLoading: true,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    render(<AgentProductLandingPage />);
+
+    expect(screen.getByTestId('agent-commercial-availability-loading')).toBeInTheDocument();
+    expect(screen.getByTestId('agent-launch-access-loading-card')).toBeInTheDocument();
+    expect(screen.queryByText(/R499|90 days/i)).toBeNull();
+    expect(screen.queryByRole('link', { name: /Get Agent Launch Access/i })).toBeNull();
     expect(useCatalogMock).not.toHaveBeenCalled();
   });
 
@@ -161,9 +222,29 @@ describe('public Agent product landing page', () => {
   });
 
   it('retains the catalog-driven commercial presentation for a separately enabled runtime', () => {
-    render(<AgentCommercialLandingPage />);
+    const { container } = render(<AgentCommercialLandingPage />);
 
+    expect(screen.getByText('Illustrative Agent microsite')).toBeVisible();
+    expect(
+      container.querySelector('img[src="/images/agent-acquisition/agent-profile-cover.webp"]'),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Illustrative Property Listify Agent dashboard preview')).toBeVisible();
+    expect(screen.getByRole('region', { name: 'Today at a glance' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Your priorities' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Viewing schedule' })).toBeInTheDocument();
+    expect(screen.getByText(/names, counts and appointments are sample data/i)).toBeVisible();
+    expect(
+      screen.getByText(/owners can find an approved agent profile and ask about selling before a property is listed/i),
+    ).toBeVisible();
+    expect(
+      screen.getByText(/prospective buyers can ask the listing agent about an approved sale property/i),
+    ).toBeVisible();
+    expect(screen.getByText(/placement and lead volume are not guaranteed/i)).toBeVisible();
+    expect(screen.queryByText(/payout state|complete supported Agent workspace/i)).toBeNull();
     expect(screen.getAllByText('R499').length).toBeGreaterThan(0);
+    expect(screen.getByText(/After approval, request an invoice and pay by EFT/i)).toBeVisible();
+    expect(screen.getAllByText(/select “I’ve paid”/i).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/uploading payment proof|submit (the payment )?proof/i)).toBeNull();
     expect(screen.getAllByText('90 days').length).toBeGreaterThan(0);
     expect(screen.getAllByText(/Active Listings: 50/i).length).toBeGreaterThan(0);
     expect(screen.getByRole('link', { name: /Get Agent Launch Access/i })).toHaveAttribute(
@@ -178,6 +259,10 @@ describe('public Agent product landing page', () => {
         '/login?mode=register&next=%2Fagent%2Fselect-package&role=agent',
       );
     });
+    expect(screen.getByRole('link', { name: 'Get started for R499' })).toHaveAttribute(
+      'href',
+      '/login?mode=register&next=%2Fagent%2Fselect-package&role=agent',
+    );
   });
 
   it('uses the effective Agent product decision rather than another product availability', () => {

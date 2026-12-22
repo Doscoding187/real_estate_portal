@@ -27,6 +27,14 @@ export const AGENT_APPROVAL_STATUS_VALUES = [
 
 export type AgentApprovalStatus = (typeof AGENT_APPROVAL_STATUS_VALUES)[number];
 
+export type AgentReviewState =
+  | 'incomplete'
+  | 'ready'
+  | 'submitted'
+  | 'corrections'
+  | 'approved'
+  | 'suspended';
+
 export const AGENT_RECOMMENDED_NEXT_STEP_VALUES = [
   'verify_email',
   'complete_profile_basics',
@@ -62,6 +70,7 @@ export function deriveAgentJourneyAccessState(input: {
   coreContactReady: boolean;
   emailVerified: boolean;
   approvalStatus: AgentApprovalStatus;
+  reviewState?: AgentReviewState;
   subscriptionStatus: AgentSubscriptionDisplayStatus;
   /** True only when current canonical membership makes the agency the owner. */
   agencyMember?: boolean;
@@ -76,6 +85,17 @@ export function deriveAgentJourneyAccessState(input: {
     };
   }
 
+  if (input.approvalStatus === 'suspended' || input.subscriptionStatus === 'suspended') {
+    return { fullFeaturesUnlocked: false, recommendedNextStep: 'contact_support' };
+  }
+  if (input.approvalStatus !== 'approved') {
+    const submitted = input.approvalStatus === 'pending' && input.reviewState === 'submitted';
+    return {
+      fullFeaturesUnlocked: false,
+      recommendedNextStep: submitted ? 'await_profile_approval' : profileNextStep,
+    };
+  }
+
   if (!input.onboardingComplete || !input.coreContactReady) {
     return {
       fullFeaturesUnlocked: false,
@@ -83,23 +103,10 @@ export function deriveAgentJourneyAccessState(input: {
     };
   }
 
-  if (input.approvalStatus === 'rejected' || input.approvalStatus === 'suspended') {
-    return {
-      fullFeaturesUnlocked: false,
-      recommendedNextStep: 'contact_support',
-    };
-  }
-
   switch (input.subscriptionStatus) {
     case 'trial':
     case 'active':
     case 'grace_period':
-      if (input.approvalStatus !== 'approved') {
-        return {
-          fullFeaturesUnlocked: false,
-          recommendedNextStep: 'await_profile_approval',
-        };
-      }
       return {
         fullFeaturesUnlocked: true,
         recommendedNextStep: 'dashboard',
@@ -123,11 +130,6 @@ export function deriveAgentJourneyAccessState(input: {
         fullFeaturesUnlocked: false,
         recommendedNextStep: input.agencyMember ? 'await_agency_activation' : 'renew_launch_access',
       };
-    case 'suspended':
-      return {
-        fullFeaturesUnlocked: false,
-        recommendedNextStep: 'contact_support',
-      };
     case 'unassigned':
     default:
       return {
@@ -146,7 +148,12 @@ export type AgentPendingLaunchAccessOrder = {
   state: 'under_review';
 };
 
-export type AgentLaunchAccessState = 'none' | 'awaiting_payment' | 'under_review' | 'paid' | 'ended';
+export type AgentLaunchAccessState =
+  | 'none'
+  | 'awaiting_payment'
+  | 'under_review'
+  | 'paid'
+  | 'ended';
 
 /**
  * Commercial state of Launch Access, decided server-side and independent of

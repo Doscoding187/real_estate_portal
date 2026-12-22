@@ -19,6 +19,67 @@ function renderStrip() {
 }
 
 describe('AgentStatusStrip', () => {
+  it('shows setup in progress instead of claiming an incomplete profile is queued for review', async () => {
+    apiFetchMock.mockResolvedValue({
+      packageSelected: false,
+      approvalStatus: 'pending',
+      recommendedNextStep: 'complete_profile_basics',
+    });
+    renderStrip();
+
+    expect(await screen.findByText(/Profile setup in progress/)).toBeTruthy();
+    expect(
+      screen.getByText(
+        /Complete your professional details.*stays private until an authorised reviewer approves it/i,
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/queued for review/i)).toBeNull();
+  });
+
+  it('distinguishes profile readiness from an active review state using the journey authority', async () => {
+    apiFetchMock.mockResolvedValue({
+      packageSelected: false,
+      approvalStatus: 'pending',
+      recommendedNextStep: 'publish_profile',
+      profileCompletionScore: 65,
+      profileCompletionFlags: ['missing_photo'],
+      profile: { profileImage: '', areasServed: [{ placeId: 'jhb' }] },
+    });
+    renderStrip();
+
+    expect(await screen.findByText(/Profile setup in progress/)).toBeTruthy();
+    expect(screen.getByText(/Complete your professional details/i)).toBeTruthy();
+  });
+
+  it('shows review readiness only when existing completion evidence meets the publication threshold', async () => {
+    apiFetchMock.mockResolvedValue({
+      packageSelected: true,
+      approvalStatus: 'pending',
+      recommendedNextStep: 'publish_profile',
+      reviewState: 'ready',
+      profileCompletionScore: 80,
+      profileCompletionFlags: [],
+      profile: { profileImage: '/uploads/agent.png', areasServed: [{ placeId: 'jhb' }] },
+    });
+    render(<AgentStatusStrip agentLaunchAccessAvailable />);
+
+    expect(await screen.findByText(/Profile ready to submit/)).toBeTruthy();
+    expect(screen.getByText(/Submit for review/i)).toBeTruthy();
+  });
+
+  it('labels the profile as awaiting approval only when the journey authority recommends review', async () => {
+    apiFetchMock.mockResolvedValue({
+      packageSelected: true,
+      approvalStatus: 'pending',
+      subscriptionStatus: 'active',
+      launchAccess: { paid: true },
+      recommendedNextStep: 'await_profile_approval',
+      reviewState: 'submitted',
+    });
+    render(<AgentStatusStrip agentLaunchAccessAvailable />);
+    expect(await screen.findByText(/Profile awaiting approval/)).toBeTruthy();
+  });
+
   it('offers private preparation to agents while commercial activation is disabled', async () => {
     apiFetchMock.mockResolvedValue({
       packageSelected: false,
@@ -30,7 +91,7 @@ describe('AgentStatusStrip', () => {
     expect(screen.getByText('Preparation-only onboarding')).toBeTruthy();
   });
 
-  it('keeps expired commercial state in preparation-only handling', async () => {
+  it('shows an expired term while keeping preparation available', async () => {
     apiFetchMock.mockResolvedValue({
       packageSelected: true,
       approvalStatus: 'approved',
@@ -39,7 +100,7 @@ describe('AgentStatusStrip', () => {
     });
     renderStrip();
     expect(await screen.findByText('Continue preparation')).toBeTruthy();
-    expect(screen.getByText('Preparation-only onboarding')).toBeTruthy();
+    expect(screen.getByText('Launch Access expired')).toBeTruthy();
   });
 
   it('renders evaluated CTA labels only, never raw expressions', async () => {
@@ -47,12 +108,25 @@ describe('AgentStatusStrip', () => {
       packageSelected: true,
       approvalStatus: 'approved',
       subscriptionStatus: 'active',
+      launchAccess: { paid: true },
       recommendedNextStep: 'dashboard',
     });
     renderStrip();
-    await waitFor(() => expect(screen.getByText('Preparation-only onboarding')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Launch Access active')).toBeTruthy());
     expect(screen.queryByText(/showRenewalCta/)).toBeNull();
     expect(screen.queryByText(/\? '/)).toBeNull();
+  });
+
+  it('does not infer active entitlement from a stale subscription label', async () => {
+    apiFetchMock.mockResolvedValue({
+      approvalStatus: 'approved',
+      subscriptionStatus: 'active',
+      launchAccess: { paid: false },
+      recommendedNextStep: 'dashboard',
+    });
+    renderStrip();
+    expect(await screen.findByText('Launch Access unavailable')).toBeTruthy();
+    expect(screen.queryByText('Launch Access active')).toBeNull();
   });
 
   it('reports payment review states truthfully', async () => {
@@ -63,7 +137,7 @@ describe('AgentStatusStrip', () => {
       recommendedNextStep: 'await_payment_review',
     });
     renderStrip();
-    expect(await screen.findByText('Preparation-only onboarding')).toBeTruthy();
+    expect(await screen.findByText('Payment notice under review')).toBeTruthy();
   });
 
   it('keeps an agency member in the agency activation path', async () => {
@@ -74,7 +148,7 @@ describe('AgentStatusStrip', () => {
       recommendedNextStep: 'await_agency_activation',
     });
     renderStrip();
-    expect(await screen.findByText('Preparation-only onboarding')).toBeTruthy();
+    expect(await screen.findByText('Agency Launch Access pending')).toBeTruthy();
     expect(screen.getByText('Return to dashboard')).toBeTruthy();
   });
 
@@ -83,6 +157,7 @@ describe('AgentStatusStrip', () => {
       packageSelected: true,
       approvalStatus: 'approved',
       subscriptionStatus: 'active',
+      launchAccess: { paid: true },
       recommendedNextStep: 'dashboard',
       commercial: { ownerSource: 'agency_membership' },
     });

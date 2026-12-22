@@ -8,7 +8,7 @@ import { isAgentPlanEntitled } from '@/lib/agentJourney';
 import type { AgentOnboardingStatus } from '@/hooks/useAgentOnboardingStatus';
 
 type ChecklistStep = {
-  key: 'profile' | 'draft' | 'plan' | 'pay' | 'live';
+  key: 'profile' | 'review' | 'plan' | 'pay' | 'draft';
   label: string;
   done: boolean;
   note?: string;
@@ -33,8 +33,11 @@ export function AgentSetupChecklist({
 }) {
   const [, setLocation] = useLocation();
   const { user } = useAuth();
+  const agencyManaged = status.commercial?.ownerSource === 'agency_membership';
+  const approved = status.approvalStatus === 'approved';
+  const submitted = status.reviewState === 'submitted';
   const workspaceQuery = trpc.billing.agentWorkspace.useQuery(undefined, {
-    enabled: user?.role === 'agent' && agentLaunchAccessAvailable,
+    enabled: user?.role === 'agent' && agentLaunchAccessAvailable && !agencyManaged,
     retry: false,
   });
   const invoice = workspaceQuery.data?.activeInvoice ?? null;
@@ -43,38 +46,52 @@ export function AgentSetupChecklist({
   const underReview =
     !entitled && (subscriptionStatus === 'payment_under_review' || invoice?.status === 'submitted');
 
+  if (
+    agencyManaged ||
+    status.approvalStatus === 'suspended' ||
+    status.recommendedNextStep === 'contact_support'
+  )
+    return null;
+  const ready = status.reviewState === 'ready';
   const steps: ChecklistStep[] = [
     {
       key: 'profile',
       label: 'Complete your profile',
-      done: status.onboardingStep >= 3,
-      actionLabel: 'Open profile',
+      done: approved || submitted || ready,
+      actionLabel: status.approvalStatus === 'rejected' ? 'Correct profile' : 'Open profile',
       onAction: () => setLocation('/agent/setup'),
     },
     {
-      key: 'draft',
-      label: 'Create your first draft listing',
-      done: hasDraft,
-      actionLabel: 'Start a draft',
-      onAction: entitled ? () => setLocation('/listings/create') : openPlanGate,
+      key: 'review',
+      label: 'Profile approval',
+      done: approved,
+      note: submitted ? 'Awaiting review' : undefined,
+      actionLabel: ready ? 'Review and submit' : undefined,
+      onAction: () => setLocation('/agent/setup'),
     },
     {
       key: 'plan',
       label: 'Choose a plan',
       done: entitled || Boolean(invoice) || PLAN_CHOSEN_STATES.includes(subscriptionStatus),
-      actionLabel: 'Choose plan',
+      actionLabel: approved && agentLaunchAccessAvailable ? 'Choose plan' : undefined,
       onAction: openPlanGate,
     },
     {
       key: 'pay',
       label: 'Pay',
-      // Done only when paid by the shared rule; a payment notice under review is not done.
       done: entitled,
       note: underReview ? 'Under review' : undefined,
       actionLabel: invoice || underReview ? 'View payment details' : undefined,
-      onAction: invoice || underReview ? openPlanGate : undefined,
+      onAction: openPlanGate,
     },
-    { key: 'live', label: 'Go live', done: isAgentPlanEntitled(status) },
+    {
+      key: 'draft',
+      label: 'Create your first draft listing',
+      done: hasDraft,
+      actionLabel:
+        entitled && status.entitlements?.canPublishListings ? 'Start a draft' : undefined,
+      onAction: () => setLocation('/listings/create'),
+    },
   ];
 
   if (steps.every(step => step.done)) return null;

@@ -106,22 +106,22 @@ function PreparationAdvertiseSellPage() {
               Choose your role
             </h1>
             <p className="text-xl text-slate-600">
-              Set up your profile and prepare private listings. Publishing is not open yet.
+              Set up your professional profile. Publishing is not open yet.
             </p>
           </div>
 
           <div className="mx-auto mt-10 max-w-3xl">
-            <CommercialActivationNotice {...PUBLIC_PUBLISHING_NOTICE} />
+            <CommercialActivationNotice title={PUBLIC_PUBLISHING_NOTICE.title} />
           </div>
 
           <div className="mx-auto mt-16 grid max-w-6xl grid-cols-1 gap-8 md:grid-cols-3">
             <VisualPathCard
               title="For Agents"
-              description="Set up your agent profile and prepare private listing drafts."
+              description="Describe your services and the areas you cover."
               icon={UserRound}
               href="/advertise/sell/agents"
               ctaText="Set up your agent profile"
-              benefits={['Professional profile', 'The areas you cover', 'Private listing drafts']}
+              benefits={['Professional profile', 'The areas you cover', 'Specialisations']}
             />
             <VisualPathCard
               title="For Agencies"

@@ -2280,6 +2280,14 @@
       "approvedFiles": [
         "server/migrations/0222_create_agency_specialisations.sql"
       ]
+    },
+    {
+      "path": "server/migrations/0223_agent_profile_submission.sql",
+      "classification": "canonical active",
+      "purpose": "Records explicit agent profile submission without inferring a submission for historical profiles.",
+      "approvedFiles": [
+        "server/migrations/0223_agent_profile_submission.sql"
+      ]
     }
   ],
   "prohibitedPaths": [

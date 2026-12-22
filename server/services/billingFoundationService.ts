@@ -1292,6 +1292,28 @@ export async function requestPaidLaunchAccessInvoice(input: {
       };
     }
 
+    // Only new invoices require professional approval. Existing orders above
+    // keep their reference and settlement path even if the profile changes.
+    // Lock the current decision through issuance. A refusal rolls back any
+    // pending account/subscription writes in this transaction.
+    if (owner.ownerType === 'agent') {
+      const profiles = await tx
+        .select({ status: agents.status, emailVerified: users.emailVerified, role: users.role })
+        .from(agents)
+        .innerJoin(users, eq(users.id, agents.userId))
+        .where(eq(agents.userId, owner.ownerId))
+        .limit(2)
+        .for('update');
+      const [profile] = profiles;
+      if (profiles.length !== 1 || profile?.role !== 'agent' || profile.emailVerified !== 1 ||
+          profile.status !== 'approved') {
+        throw new TRPCError({
+          code: 'PRECONDITION_FAILED',
+          message: 'Professional approval is required before a new Launch Access invoice. Check your profile status on the dashboard.',
+        });
+      }
+    }
+
     const billableAccountId = await resolveBillableAccountId(tx, owner.ownerType, owner.ownerId);
     const invoiceNumber = buildInvoiceNumber(owner.ownerType, owner.ownerId);
     const paymentReference = buildPaymentReference(owner.ownerType, owner.ownerId);

@@ -1,5 +1,6 @@
 import type {
   AgentLaunchAccess,
+  AgentReviewState,
   AgentRecommendedNextStep,
   AgentSubscriptionDisplayStatus,
 } from '@shared/agentJourney';
@@ -29,7 +30,7 @@ function preparationAction(): AgentJourneyAction {
     label: 'Continue preparation',
     title: 'Prepare your Agent workspace',
     description:
-      'Commercial activation is not available yet. Continue preparing your professional presence and private inventory; publishing becomes available after approved commercial activation.',
+      'Commercial activation is not available yet. Continue preparing your professional profile; publishing becomes available after approved commercial activation.',
   };
 }
 
@@ -54,11 +55,45 @@ export function getAgentProfileCompletionDescription(options: AgentJourneyOption
  * page while another page correctly asks for Launch Access.
  */
 export function getAgentJourneyAction(
-  status: { recommendedNextStep?: AgentRecommendedNextStep } | null | undefined,
+  status:
+    | {
+        recommendedNextStep?: AgentRecommendedNextStep;
+        reviewState?: AgentReviewState;
+        approvalStatus?: string;
+      }
+    | null
+    | undefined,
   options: AgentJourneyOptions = {},
 ): AgentJourneyAction {
   const agentLaunchAccessAvailable = options.agentLaunchAccessAvailable ?? false;
 
+  if (isAgentProfileJourneyStep(status)) {
+    if (status?.approvalStatus === 'approved') {
+      return {
+        href: '/agent/setup',
+        label: 'Complete profile',
+        title: 'Complete your approved profile',
+        description: 'Update your missing professional details. Your profile is already approved.',
+      };
+    }
+    if (status?.approvalStatus === 'rejected') {
+      return {
+        href: '/agent/setup',
+        label: 'Correct profile',
+        title: 'Your profile needs corrections',
+        description: 'Review the feedback, update your details and resubmit for approval.',
+      };
+    }
+    if (status?.reviewState === 'ready') {
+      return {
+        href: '/agent/setup',
+        label: 'Review and submit',
+        title: 'Your profile is ready to submit',
+        description:
+          'Check your public profile address and select “Submit for review” to request approval.',
+      };
+    }
+  }
   switch (status?.recommendedNextStep) {
     case 'verify_email':
       return {
@@ -82,7 +117,7 @@ export function getAgentJourneyAction(
         label: 'Complete profile',
         title: 'Finish your public professional profile',
         description:
-          'Your core details are in place. Complete your profile so your public presence is ready for Launch Access.',
+          'Finish the remaining details and submit your professional profile for review.',
       };
     case 'complete_payment':
       if (!agentLaunchAccessAvailable) return preparationAction();
@@ -117,7 +152,7 @@ export function getAgentJourneyAction(
         label: 'View approval status',
         title: 'Your professional profile is under review',
         description:
-          'Your Launch Access is active. We are reviewing your professional profile before listings and leads can go live.',
+          'We’ll notify you of the decision. Once approved, you can request an invoice. Only verified payment starts your 90 days.',
         waiting: true,
       };
     case 'renew_launch_access':
@@ -251,7 +286,7 @@ export function getAgentPaymentUnderReviewCopy(reference?: string | null): {
 } {
   return {
     title: 'Payment under review',
-    description: `We'll unlock listings once finance confirms${reference ? ` (ref ${reference})` : ''}.`,
+    description: `Finance is checking your payment${reference ? ` (ref ${reference})` : ''}.`,
   };
 }
 
@@ -279,6 +314,9 @@ export function getPublishBlock(
   // first and name the specific reason: unverified email, rejected/suspended.
   const step = status.recommendedNextStep;
   if (step === 'verify_email' || step === 'contact_support') {
+    return blockFromAction(getAgentJourneyAction(status));
+  }
+  if (status.approvalStatus === 'rejected' && isAgentProfileJourneyStep(status)) {
     return blockFromAction(getAgentJourneyAction(status));
   }
   if (status.approvalStatus === 'rejected' || status.approvalStatus === 'suspended') {
@@ -316,11 +354,13 @@ function blockFromAction(action: AgentJourneyAction) {
 
 /**
  * Journey states where the workspace stays visible but a plan cannot be bought
- * here (rejected/suspended -> contact_support, profile under approval, agency
- * managed access). They get a status banner instead of the preview banner.
+ * in the guided flow. Existing invoices remain available through the billing
+ * workspace irrespective of new invoice availability.
  */
 const PAYMENT_BLOCKED_STEPS: readonly AgentRecommendedNextStep[] = [
   'contact_support',
+  'complete_profile_basics',
+  'publish_profile',
   'await_profile_approval',
   'await_agency_activation',
 ];
@@ -340,4 +380,25 @@ export function getAgentStatusBannerCopy(
   if (!isAgentPaymentBlocked(status)) return null;
   const { title, description } = getAgentJourneyAction(status);
   return { title, description };
+}
+
+/** A professional review controls new purchases only, never an issued reference. */
+export function getAgentInvoiceReviewAction(
+  status: {
+    approvalStatus?: string;
+    reviewState?: AgentReviewState;
+    recommendedNextStep?: AgentRecommendedNextStep;
+  },
+): AgentJourneyAction | null {
+  if (status.approvalStatus === 'approved') return null;
+  if (status.recommendedNextStep === 'contact_support' ||
+      status.recommendedNextStep === 'verify_email' ||
+      status.recommendedNextStep === 'await_agency_activation') return null;
+  return getAgentJourneyAction({
+    ...status,
+    recommendedNextStep:
+      status.approvalStatus === 'pending' && status.reviewState === 'submitted'
+        ? 'await_profile_approval'
+        : 'publish_profile',
+  });
 }

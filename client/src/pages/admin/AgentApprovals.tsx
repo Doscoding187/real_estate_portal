@@ -104,7 +104,7 @@ export default function AgentApprovals() {
       <div>
         <h2 className="text-xl font-bold text-slate-900">Agent Approvals</h2>
         <p className="text-sm text-slate-600 mt-1">
-          Review and manage agent registration applications
+          Review submitted professional profiles and past decisions
         </p>
       </div>
 
@@ -122,7 +122,10 @@ export default function AgentApprovals() {
               <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
             </div>
           ) : isError ? (
-            <div role="alert" className="flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+            <div
+              role="alert"
+              className="flex items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800"
+            >
               <span>Could not load agent applications.</span>
               <Button variant="outline" onClick={() => refetch()}>
                 Retry
@@ -188,7 +191,9 @@ export default function AgentApprovals() {
                     )}
 
                     <div className="text-xs text-slate-500">
-                      Applied: {new Date(agent.createdAt).toLocaleDateString()}
+                      {agent.submittedForReviewAt
+                        ? 'Submitted: ' + new Date(agent.submittedForReviewAt).toLocaleDateString()
+                        : 'Profile created: ' + new Date(agent.createdAt).toLocaleDateString()}
                       {agent.updatedAt &&
                         ` • Last updated: ${new Date(agent.updatedAt).toLocaleDateString()}`}
                       {agent.approvedAt &&
@@ -197,33 +202,31 @@ export default function AgentApprovals() {
 
                     {agent.status === 'rejected' && (
                       <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
-                        Review the corrected profile details above before reconsidering this application.
+                        The agent must correct and resubmit this profile before another review.
                         Approval records a manual platform decision and does not create an external
                         professional-verification badge.
                       </div>
                     )}
 
-                    {(agent.status === 'pending' || agent.status === 'rejected') && (
+                    {agent.status === 'pending' && (
                       <div className="flex gap-2 pt-2 border-t">
                         <Button
                           onClick={() => handleApprove(agent.id)}
-                          disabled={approveMutation.isPending}
+                          disabled={approveMutation.isPending || rejectMutation.isPending}
                           className="flex-1 bg-green-600 hover:bg-green-700"
                         >
                           <CheckCircle className="h-4 w-4 mr-2" />
-                          {agent.status === 'rejected' ? 'Approve Corrected Profile' : 'Approve'}
+                          Approve
                         </Button>
-                        {agent.status === 'pending' && (
-                          <Button
-                            onClick={() => handleRejectClick(agent.id)}
-                            disabled={rejectMutation.isPending}
-                            variant="destructive"
-                            className="flex-1"
-                          >
-                            <XCircle className="h-4 w-4 mr-2" />
-                            Reject
-                          </Button>
-                        )}
+                        <Button
+                          onClick={() => handleRejectClick(agent.id)}
+                          disabled={approveMutation.isPending || rejectMutation.isPending}
+                          variant="destructive"
+                          className="flex-1"
+                        >
+                          <XCircle className="h-4 w-4 mr-2" />
+                          Reject
+                        </Button>
                       </div>
                     )}
                   </CardContent>
