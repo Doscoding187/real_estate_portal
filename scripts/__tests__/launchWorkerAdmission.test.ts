@@ -141,6 +141,27 @@ describe('read-only worker admission', () => {
     vi.useRealTimers();
   });
 
+  it('checks portable service identifiers without impersonating a provider', () => {
+    const portable = {
+      APP_ENV: 'production',
+      NODE_ENV: 'production',
+      BUILD_SHA: expected.sha,
+      LISTIFY_PROCESS_ROLE: 'worker',
+      LISTIFY_PROJECT_ID: expected.projectId,
+      LISTIFY_ENVIRONMENT_ID: expected.environmentId,
+      LISTIFY_SERVICE_ID: expected.serviceId,
+      DATABASE_CREDENTIAL_CLASS: 'worker',
+      PAID_MVP_SALES_PAUSED: 'true',
+    };
+    expect(() => assertWorkerAdmissionEnvironment(expected, portable)).not.toThrow();
+    expect(() => assertWorkerAdmissionEnvironment(expected, {
+      ...portable, LISTIFY_SERVICE_ID: 'wrong-service',
+    })).toThrow('admission-service-mismatch');
+    expect(() => assertWorkerAdmissionEnvironment(expected, {
+      ...portable, PAID_MVP_SALES_PAUSED: 'false',
+    })).toThrow('admission-commercial-hold-mismatch');
+  });
+
   it('reports exact admission and aggregate counts without authorizing or performing delivery', async () => {
     const result = await inspectLaunchWorker(expected);
     expect(result).toMatchObject({

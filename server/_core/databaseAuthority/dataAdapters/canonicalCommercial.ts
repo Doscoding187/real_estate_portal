@@ -1,3 +1,4 @@
+import { isPortableProductionTarget } from '../portableTarget';
 import { B08_AZURE_TARGET_FINGERPRINT_HASH, type AuthorizedDatabaseOperation } from '../authorization';
 import type { AuthoritySqlConnection } from '../connectionAuthority';
 import type { ResolvedDatabaseAuthority } from '../types';
@@ -705,7 +706,8 @@ export async function verifyCanonicalCommercialReference(input: {
   const releaseScoped = input.decision.operation === 'release-reference-verify';
   assertOperation(input.decision, ['verification', 'readiness', 'release-reference-verify']);
   const protectedReadiness = input.decision.operation === 'readiness' &&
-    input.authority.context.targetFingerprintHash === B08_AZURE_TARGET_FINGERPRINT_HASH &&
+    (input.authority.context.targetFingerprintHash === B08_AZURE_TARGET_FINGERPRINT_HASH ||
+      isPortableProductionTarget(input.authority.context)) &&
     input.authority.context.targetClass === 'production';
   const ownership = releaseScoped || protectedReadiness
     ? requireProtectedCommercialReferenceTarget(input.authority)

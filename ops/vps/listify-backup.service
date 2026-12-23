@@ -1,0 +1,10 @@
+[Unit]
+Description=Encrypted off-host Property Listify MySQL backup
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/listify/backup.env
+WorkingDirectory=/etc/listify
+UMask=0077
+ExecStart=/etc/listify/backup-stream /usr/bin/docker compose -f compose.yaml exec -T mysql mysqldump --defaults-extra-file=/run/secrets/backup_client --single-transaction --quick --no-tablespaces --set-gtid-purged=OFF --triggers --hex-blob ${BACKUP_DATABASE}

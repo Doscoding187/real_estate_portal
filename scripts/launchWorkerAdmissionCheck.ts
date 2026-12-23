@@ -60,14 +60,17 @@ export function assertWorkerAdmissionEnvironment(
       env.DATABASE_CREDENTIAL_CLASS === 'worker',
     'admission-runtime-or-role-mismatch',
   );
+  const portable = env.LISTIFY_PROCESS_ROLE === 'worker';
   requireCondition(
-    resolveHostedBuildSha(env) === expected.sha && env.RAILWAY_GIT_COMMIT_SHA === expected.sha,
+    resolveHostedBuildSha(env) === expected.sha &&
+      (portable ? env.BUILD_SHA : env.RAILWAY_GIT_COMMIT_SHA) === expected.sha,
     'admission-source-mismatch',
   );
+  const prefix = portable ? 'LISTIFY' : 'RAILWAY';
   requireCondition(
-    env.RAILWAY_PROJECT_ID === expected.projectId &&
-      env.RAILWAY_ENVIRONMENT_ID === expected.environmentId &&
-      env.RAILWAY_SERVICE_ID === expected.serviceId,
+    env[`${prefix}_PROJECT_ID`] === expected.projectId &&
+      env[`${prefix}_ENVIRONMENT_ID`] === expected.environmentId &&
+      env[`${prefix}_SERVICE_ID`] === expected.serviceId,
     'admission-service-mismatch',
   );
   requireCondition(

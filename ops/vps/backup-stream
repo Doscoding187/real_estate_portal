@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Only publish snapshots whose producer and encrypted repository write both succeeded.
+set -euo pipefail
+run=$(cat /proc/sys/kernel/random/uuid)
+"$@" | restic backup --stdin --stdin-filename database.sql --tag "$run"
+restic tag --tag "$run" --add listify-complete --remove "$run"

@@ -1,3 +1,4 @@
+import { PORTABLE_TARGET } from './portableTarget';
 import { RECOVERY_VALIDATION_FINGERPRINT } from './recoveryValidationTarget';
 import {
   assertRehearsalSourceBinding,
@@ -429,6 +430,19 @@ export function resolveDatabaseAuthority(input: {
   }
 
   const targetFingerprintHash = sha256(resolvedTargetFingerprint);
+  if (identity.branch.startsWith('portable-vps/') && !identity.registered) {
+    const worker = identity.branch === 'portable-vps/worker';
+    if (
+      targetClass !== 'production' || resolvedLocal ||
+      resolvedTargetFingerprint !== PORTABLE_TARGET ||
+      !tlsRequired || !certificateVerificationRequired ||
+      (worker ? input.operation !== 'worker-connect' :
+        !['runtime-connect', 'readiness', 'read-only-connect'].includes(input.operation)) ||
+      processEnv.DATABASE_MIGRATION_URL
+    ) {
+      throw new Error('Portable deployment refused: invalid target, operation or credential channel.');
+    }
+  }
   const parentFingerprint = environment.values.DATABASE_AUTHORITY_PARENT_FINGERPRINT;
   if (parentFingerprint && parentFingerprint !== targetFingerprintHash) {
     throw new Error(

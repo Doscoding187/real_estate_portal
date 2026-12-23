@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Offline configuration test, using disposable inputs outside the source tree.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/../.."
+root=$(mktemp -d)
+trap 'rm -rf -- "$root"' EXIT
+python3 - "$root" <<'PY'
+from hashlib import sha256
+from pathlib import Path
+from secrets import token_hex
+from uuid import uuid4
+import sys
+
+root = Path(sys.argv[1])
+private = root/'private'
+private.mkdir(mode=0o700)
+(private/'mysql-tls').mkdir()
+for name in ('mysql-root','backup-client.cnf','mysql-tls/ca.pem','mysql-tls/server.pem','mysql-tls/server-key.pem'):
+    (private/name).write_text('fixture-only')
+
+sha = token_hex(20)
+target = 'mysql://mysql:3306/listify_property_sa'
+descriptor = [f'PRIVATE_DIR={private}',f'BUILD_SHA={sha}','SALES_PAUSED=true']
+for service in ('mysql','redis','api'):
+    descriptor.append(f'{service.upper()}_IMAGE={service}@sha256:{token_hex(32)}')
+(root/'descriptor').write_text('\n'.join(descriptor)+'\n')
+
+redis = token_hex(32)
+(private/'redis.acl').write_text('user default on #'+sha256(redis.encode()).hexdigest()+' ~* &* +@all -@dangerous\n')
+app = 'https://www.propertylistifysa.co.za'
+env = dict(
+    NODE_ENV='production', APP_ENV='production', BUILD_SHA=sha,
+    APP_URL=app, FRONTEND_URL=app, API_URL='https://api.propertylistifysa.co.za',
+    CORS_ALLOWED_ORIGINS=app, TRUST_PROXY='1', SKIP_FRONTEND='true',
+    EMAIL_WORKER_IN_PROCESS='false', SAVED_SEARCH_SCHEDULER_ENABLED='false',
+    PAID_MVP_SALES_PAUSED='true', REDIS_URL=f'redis://default:{redis}@redis:6379',
+    DATABASE_AUTHORITY_APPROVED_FINGERPRINT=sha256(target.encode()).hexdigest(),
+    DATABASE_AUTHORITY_APPROVAL_ACTOR='offline-test', DATABASE_AUTHORITY_APPROVAL_REFERENCE='fixture-only',
+    JWT_SECRET=token_hex(32), MEDIA_UPLOAD_TOKEN_SECRET=token_hex(32),
+    MEDIA_STORAGE_ADAPTER='s3', BILLING_PROOF_STORAGE_ADAPTER='s3',
+    AWS_S3_BUCKET='synthetic-media', S3_BUCKET_NAME='synthetic-media', AWS_REGION='af-south-1',
+    AWS_ACCESS_KEY_ID=token_hex(20), AWS_SECRET_ACCESS_KEY=token_hex(32),
+    BILLING_PROOF_S3_BUCKET='synthetic-private', BILLING_PROOF_S3_REGION='af-south-1',
+    BILLING_PROOF_AWS_ACCESS_KEY_ID=token_hex(20), BILLING_PROOF_AWS_SECRET_ACCESS_KEY=token_hex(32),
+    RESEND_API_KEY='re_'+token_hex(32), RESEND_FROM_EMAIL='mail@d008.test')
+for name, user, role in [('api','propertylistify_app_runtime','runtime'),('worker','propertylistify_job_worker','worker')]:
+    env.update(LISTIFY_PROCESS_ROLE=name, DATABASE_CREDENTIAL_CLASS=role,
+               DATABASE_URL=f'mysql://{user}:{token_hex(32)}@mysql:3306/listify_property_sa?sslaccept=strict')
+    if name == 'worker':
+        for key in ['LISTIFY_PROJECT_ID','LISTIFY_ENVIRONMENT_ID','LISTIFY_SERVICE_ID']:
+            env[key] = str(uuid4())
+    (private/(name+'.env')).write_text(''.join(f'{k}={v}\n' for k,v in env.items()))
+PY
+ops/vps/stage "$root/installation" "$root/descriptor"
+for role in api worker; do
+  env -i PATH="$PATH" HOME="$HOME" node --env-file="$root/private/$role.env" --import tsx scripts/hosted-preflight.ts
+done
+refuse() {
+  if ops/vps/stage "$root/$1" "$root/descriptor"; then echo "Incorrectly accepted $1" >&2; exit 1; fi
+}
+refuse installation
+sed -i 's/SALES_PAUSED=true/SALES_PAUSED=false/' "$root/descriptor"
+refuse open
+sed -i 's/SALES_PAUSED=false/SALES_PAUSED=true/' "$root/descriptor"
+sed -i 's/synthetic-private/synthetic-media/' "$root/private/api.env"
+refuse shared-bucket
+sed -i 's/^API_IMAGE=.*/API_IMAGE=api:latest/' "$root/descriptor"
+refuse mutable-image
+echo 'Offline installation and refusal checks passed.'

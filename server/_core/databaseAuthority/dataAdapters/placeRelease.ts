@@ -1,11 +1,14 @@
+import { isPortableProductionTarget } from '../portableTarget';
 /** Protected, additive release of admitted Places. No provider or legacy catalog writes. */
 import { loadPlaceAdmissionTerritoryRegistry } from '../../../../shared/placeAdmissionTerritories';
 import {
   assertAuthorizedDatabaseOperation,
+  authorizeDatabaseOperation,
   B08_AZURE_TARGET_FINGERPRINT_HASH,
   type AuthorizedDatabaseOperation,
 } from '../authorization';
-import type { AuthoritySqlConnection } from '../connectionAuthority';
+import { createAuthoritySqlConnection, type AuthoritySqlConnection } from '../connectionAuthority';
+import { resolveDatabaseAuthority } from '../context';
 import type { ResolvedDatabaseAuthority } from '../types';
 import { loadAndValidateMigrationManifest } from '../../../migrations/migrationManifest';
 import { buildMigrationPlan, type MigrationAttempt } from '../../../migrations/runSqlMigrations';
@@ -364,10 +367,9 @@ export async function releaseCanonicalPlaces(input: PlaceReleaseInput) {
     'release-reference-verify',
   ]);
   const target = requireReleaseReferenceTarget(input.authority);
-  if (target.targetFingerprintHash !== B08_AZURE_TARGET_FINGERPRINT_HASH)
-    throw new Error(
-      'Place release refused: only the governed Azure production target is admitted.',
-    );
+  if (target.targetFingerprintHash !== B08_AZURE_TARGET_FINGERPRINT_HASH &&
+      !isPortableProductionTarget(input.authority.context))
+    throw new Error('Place release refused: an exact governed production target is required.');
   return runPlaceRelease(input, false);
 }
 
@@ -379,6 +381,34 @@ export async function previewCanonicalPlaceRelease(input: PlaceReleaseInput) {
   ]);
   requireReferenceAdapterTarget(input.authority);
   return runPlaceRelease(input, true);
+}
+
+// Local per-table CREATE grants can hide columns from information_schema.
+// Read the full inventory via the existing verifier, then close it before
+// acquiring the writer lock. Never substitute a connection for a protected job.
+async function inspectPreviewSchema(
+  writer: ResolvedDatabaseAuthority,
+  desired: ReturnType<typeof normalizedDesiredSchema>,
+) {
+  const verifier = resolveDatabaseAuthority({
+    operation: 'verification',
+    credentialClass: 'read-only',
+  });
+  const decision = authorizeDatabaseOperation(verifier, {});
+  const evidence = requireReferenceAdapterTarget(verifier);
+  if (
+    verifier.context.targetClass !== 'disposable-worktree' ||
+    evidence.targetFingerprintHash !== writer.context.targetFingerprintHash ||
+    evidence.ownershipKey !== writer.context.worktree.ownershipKey
+  ) {
+    throw new Error('Place preview refused: schema verifier target or ownership differs.');
+  }
+  const connection = await createAuthoritySqlConnection(verifier, decision);
+  try {
+    return await normalizedPhysicalSchema(connection, verifier.context.provider, desired);
+  } finally {
+    await connection.end();
+  }
 }
 
 async function runPlaceRelease(input: PlaceReleaseInput, disposablePreview: boolean) {
@@ -429,11 +459,10 @@ async function runPlaceRelease(input: PlaceReleaseInput, disposablePreview: bool
   if (schema.physicalTables.length !== tables.length)
     throw new Error('Place release refused: accepted head lacks required Place tables.');
   const desiredSchema = normalizedDesiredSchema(schemaExports);
-  const physicalSchema = await normalizedPhysicalSchema(
-    input.connection,
-    input.authority.context.provider,
-    desiredSchema,
-  );
+  const physicalSchema =
+    disposablePreview && apply && target.targetClass === 'disposable-worktree'
+      ? await inspectPreviewSchema(input.authority, desiredSchema)
+      : await normalizedPhysicalSchema(input.connection, target.provider, desiredSchema);
   const congruency = compareNormalizedSchemas(desiredSchema, physicalSchema);
   if (!congruency.congruent || !summarizeCheckConstraintEnforcement(physicalSchema).allEnforced)
     throw new Error(
