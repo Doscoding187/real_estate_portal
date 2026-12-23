@@ -1,0 +1,10 @@
+[Unit]
+Description=Schedule the Property Listify database backup
+
+[Timer]
+OnCalendar=*-*-* *:00/15:00
+Persistent=true
+Unit=listify-backup.service
+
+[Install]
+WantedBy=timers.target

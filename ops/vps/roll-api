@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Attended API-only roll. Stop delivery jobs first. Never change schema here.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")"
+candidate=${1:?repository@sha256 digest required}
+sha=${2:?reviewed commit required}
+[[ $candidate =~ ^[a-z0-9][a-z0-9.:/_-]*@sha256:[0-9a-f]{64}$ && $sha =~ ^[a-f0-9]{40}$ ]] || exit 2
+exec 9>"${XDG_RUNTIME_DIR:-/run}/listify-roll-api.lock"
+flock -n 9 || exit 1
+[[ -f .env && ! -L .env ]]
+# The durable descriptor must be paused before changing or rolling back an image.
+grep -qx 'SALES_PAUSED=true' .env
+[[ $(grep -c '^SALES_PAUSED=' .env) == 1 ]]
+unset API_IMAGE BUILD_SHA SALES_PAUSED
+compose=(docker compose -f compose.yaml)
+current=$("${compose[@]}" ps --status running -q api)
+[[ -n $current && $current != *$'\n'* ]] || { echo "One running rollback anchor required" >&2; exit 1; }
+[[ -z $("${compose[@]}" --profile workers ps --status running -q email lead) ]]
+[[ $(grep -c '^API_IMAGE=' .env) == 1 && $(grep -c '^BUILD_SHA=' .env) == 1 ]]
+previous=$(sed -n 's/^API_IMAGE=//p' .env)
+[[ $previous =~ ^[a-z0-9][a-z0-9.:/_-]*@sha256:[0-9a-f]{64}$ ]]
+[[ $(docker inspect -f '{{.Image}}' "$current") == "$(docker image inspect -f '{{.Id}}' "$previous")" ]]
+docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$current" | grep -Fx 'PAID_MVP_SALES_PAUSED=true' >/dev/null
+old_sha=$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$previous")
+[[ $old_sha =~ ^[a-f0-9]{40}$ ]]
+ready() {
+  curl --max-time 5 --silent --fail http://127.0.0.1:5000/api/readiness |
+    python3 -c 'import json,sys
+r=json.load(sys.stdin)
+ok=(r.get("ok") is True and r["build"]["sha"]==sys.argv[1] and
+    r["db"]["applicationReady"] is True and r["db"]["targetFingerprintHash"]==sys.argv[2] and
+    all(r[k]["ok"] is True and r[k]["mode"]=="redis" for k in ("cache","authRateLimit","publicLeadRateLimit")))
+sys.exit(0 if ok else 1)' "$1" "$fingerprint" 2>/dev/null
+}
+fingerprint=$(printf %s mysql://mysql:3306/listify_property_sa | sha256sum | cut -d' ' -f1)
+activate() {
+  API_IMAGE="$1" BUILD_SHA="$2" SALES_PAUSED=true "${compose[@]}" up --force-recreate --no-deps --pull never -d api || return 1
+  for ((attempt=0; attempt<60; attempt++)); do
+    if ready "$2"; then return 0; fi
+    sleep 2
+  done
+  return 1
+}
+grep -qx "BUILD_SHA=$old_sha" .env
+ready "$old_sha"
+docker pull "$candidate"
+[[ $(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$candidate") == "$sha" ]]
+next=$(mktemp .env.next.XXXXXX)
+trap 'rm -f "$next"' EXIT
+sed -E '/^(API_IMAGE|BUILD_SHA|SALES_PAUSED)=/d' .env >"$next"
+printf 'API_IMAGE=%s\nBUILD_SHA=%s\nSALES_PAUSED=true\n' "$candidate" "$sha" >>"$next"
+docker compose --env-file "$next" -f compose.yaml config --quiet
+if activate "$candidate" "$sha" && mv "$next" .env; then exit 0; fi
+echo "Candidate failed. Restoring previous local image with intake paused." >&2
+activate "$previous" "$old_sha" || { echo "Rollback failed readiness. Keep ingress closed." >&2; exit 2; }
+exit 1

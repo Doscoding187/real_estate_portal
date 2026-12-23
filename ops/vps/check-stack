@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""Offline checks only. Never print the resolved Compose model or any credentials."""
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+from urllib.parse import urlsplit
+
+def require(value, problem):
+    if not value:
+        raise SystemExit('D-008 refused: ' + problem)
+
+def checked():
+    os.chdir(Path(__file__).resolve().parent)
+    command = [os.environ['COMPOSE_BIN']] if os.environ.get('COMPOSE_BIN') else ['docker', 'compose']
+    raw = subprocess.run(command + ['--profile','workers','config','--format','json'], capture_output=True, check=True)
+    model = json.loads(raw.stdout)
+    services = model['services']
+    require(set(services) == {'mysql','redis','email','lead','api'}, 'service set')
+    require(model['networks']['data']['internal'], 'private network')
+    for name, service in services.items():
+        require(re.fullmatch(r'[a-z0-9.:/_-]+@sha256:[0-9a-f]{64}', service['image']), name+' image digest')
+        if name != 'api':
+            require(not service.get('ports'), name+' published ports')
+        if name in ['mysql','redis']:
+            require(list(service['networks']) == ['data'], name+' network')
+    ports = services['api']['ports']
+    require(len(ports)==1 and ports[0]['host_ip']=='127.0.0.1' and str(ports[0]['published'])=='5000', 'API binding')
+    target = 'mysql://mysql:3306/listify_property_sa'
+    fingerprint = hashlib.sha256(target.encode()).hexdigest()
+    for name in ['api','email','lead']:
+        env = services[name]['environment']
+        require(services[name]['image']==services['api']['image'], 'image mismatch')
+        require(re.fullmatch('[0-9a-f]{40}',env['BUILD_SHA']), 'commit')
+        for key in ['PAID_MVP_ADMITTED_OWNERS','PAID_MVP_SALES_OPEN_UNTIL','PAID_MVP_ENABLED_PRODUCT_KEYS','PAID_MVP_RELEASE_ID','PAID_MVP_APPROVAL_REF',
+                    'DATABASE_MIGRATION_URL','DATABASE_ADMIN_URL','MYSQL_ROOT_PASSWORD',
+                    'PROPERTY_LISTIFY_GOVERNED_BROWSER_TEST_FIXTURE','DATABASE_AUTHORITY_REHEARSAL_APPROVAL']:
+            require(not env.get(key),name+' forbidden preparation setting '+key)
+        require(env['PAID_MVP_SALES_PAUSED']=='true' and env['EMAIL_WORKER_IN_PROCESS']=='false','sales/worker hold')
+        if name != 'api':
+            for key in ['LISTIFY_PROJECT_ID','LISTIFY_ENVIRONMENT_ID','LISTIFY_SERVICE_ID']:
+                require(re.fullmatch('[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}',env[key]),'worker identity '+key)
+        db = urlsplit(env['DATABASE_URL'])
+        role = 'runtime' if name=='api' else 'worker'
+        user = 'propertylistify_app_runtime' if name=='api' else 'propertylistify_job_worker'
+        require(db.scheme=='mysql' and db.hostname=='mysql' and db.port==3306 and db.path=='/listify_property_sa'
+                and db.username==user and db.password and db.query=='sslaccept=strict' and not db.fragment, name+' DB binding')
+        require(env['DATABASE_CREDENTIAL_CLASS']==role and env['DATABASE_AUTHORITY_APPROVED_FINGERPRINT']==fingerprint, name+' authority')
+        redis = urlsplit(env['REDIS_URL'])
+        require(redis.scheme=='redis' and redis.hostname=='redis' and redis.port==6379 and redis.password, name+' Redis binding')
+        require(env['MEDIA_STORAGE_ADAPTER']=='s3' and env['BILLING_PROOF_STORAGE_ADAPTER']=='s3'
+                and env['BILLING_PROOF_S3_REGION']=='af-south-1' and env['AWS_REGION']=='af-south-1'
+                and env['S3_BUCKET_NAME']==env['AWS_S3_BUCKET']!=env['BILLING_PROOF_S3_BUCKET']
+                and env['AWS_ACCESS_KEY_ID']!=env['BILLING_PROOF_AWS_ACCESS_KEY_ID']
+                and env['AWS_SECRET_ACCESS_KEY']!=env['BILLING_PROOF_AWS_SECRET_ACCESS_KEY'],name+' storage separation')
+        for key in ['RESEND_API_KEY','RESEND_FROM_EMAIL','JWT_SECRET','MEDIA_UPLOAD_TOKEN_SECRET',
+                    'AWS_SECRET_ACCESS_KEY','BILLING_PROOF_AWS_SECRET_ACCESS_KEY',
+                    'DATABASE_AUTHORITY_APPROVAL_REFERENCE','DATABASE_AUTHORITY_APPROVAL_ACTOR']:
+            require(env.get(key,'').strip(),name+' missing '+key)
+    require(urlsplit(services['api']['environment']['DATABASE_URL']).password !=
+            urlsplit(services['email']['environment']['DATABASE_URL']).password, 'role secret reuse')
+    print('Preparation configuration passed. No connections. Target fingerprint',fingerprint)
+
+if __name__=='__main__':
+    try:
+        checked()
+    except (KeyError, ValueError, OSError, TypeError, subprocess.CalledProcessError):
+        sys.exit('D-008 refused: invalid or incomplete Compose inputs')

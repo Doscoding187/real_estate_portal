@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Offline staging only. No daemon, service, registry or DB calls.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")"
+dest=${1:?new absolute installation directory}
+descriptor=${2:?absolute path to reviewed deployment descriptor}
+[[ $dest = /* && ! -e $dest && ! -L $dest && $descriptor = /* && -f $descriptor && ! -L $descriptor ]]
+python3 - "$descriptor" <<'PY'
+from pathlib import Path
+import re,sys
+lines = Path(sys.argv[1]).read_text().splitlines()
+expected = {'BUILD_SHA','API_IMAGE','MYSQL_IMAGE','REDIS_IMAGE','SALES_PAUSED','PRIVATE_DIR'}
+if any(not re.fullmatch(r'[A-Z_]+=[a-zA-Z0-9:@._/-]+', line) for line in lines):
+    sys.exit('Use literal NAME=value lines only')
+values = dict(line.split('=',1) for line in lines)
+if len(lines)!=len(expected) or set(values)!=expected or values['SALES_PAUSED']!='true':
+    sys.exit('Expected only three image pins, BUILD_SHA, PRIVATE_DIR and SALES_PAUSED=true')
+root=Path(values['PRIVATE_DIR'])
+if not root.is_absolute() or root.resolve()!=root or root.stat().st_mode & 0o077:
+    sys.exit('Unsafe private directory')
+for name in ['api.env','worker.env','mysql-root','redis.acl','backup-client.cnf',
+             'mysql-tls/ca.pem','mysql-tls/server.pem','mysql-tls/server-key.pem']:
+    file=root/name
+    if not file.is_file() or file.resolve()!=file or not file.stat().st_size:
+        sys.exit('Missing or indirect deployment input: '+name)
+    if name.endswith('.env') and file.stat().st_mode & 0o077:
+        sys.exit('Role configuration must be owner-only')
+PY
+mkdir -m 700 -- "$dest"
+install -m 600 "$descriptor" "$dest/.env"
+install -m 600 Caddyfile compose.yaml listify-{backup,lead}.{service,timer} "$dest/"
+install -m 700 check-stack roll-api backup-stream restore-stream "$dest/"
+# Compose prefers inherited variables over .env. Only allow tool paths.
+env -i PATH="$PATH" HOME="$HOME" COMPOSE_BIN="${COMPOSE_BIN:-}" "$dest/check-stack"
+echo 'Configuration staged. No services started.'

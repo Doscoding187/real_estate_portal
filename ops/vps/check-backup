@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Offline test of the same publication filter and encrypted read path.
+set -euo pipefail
+cd "$(dirname "$0")"
+umask 077
+dir=$(mktemp -d)
+trap 'rm -rf -- "$dir"' EXIT
+export RESTIC_REPOSITORY="$dir/rehearsal" RESTIC_PASSWORD_FILE="$dir/key" RESTIC_CACHE_DIR="$dir/cache"
+unset RESTIC_REPOSITORY_FILE RESTIC_PASSWORD RESTIC_PASSWORD_COMMAND
+head -c 32 /dev/urandom | base64 >"$dir/key"
+restic init >/dev/null
+if ./backup-stream bash -c 'echo partial; exit 42' >/dev/null; then exit 1; fi
+restic snapshots --json --tag listify-complete | python3 -c 'import json,sys;sys.exit(bool(json.load(sys.stdin)))'
+head -c 16777216 /dev/urandom >"$dir/input"
+./backup-stream cat "$dir/input" >/dev/null
+id=$(restic snapshots --json --tag listify-complete | python3 -c 'import json,sys
+r=json.load(sys.stdin)
+if len(r)!=1: sys.exit(1)
+print(r[0]["id"])')
+restic check --read-data >/dev/null
+./restore-stream "$id" "$dir/restore"
+cmp "$dir/input" "$dir/restore/database.sql"
+if ./restore-stream "$id" "$dir/restore"; then exit 1; fi
+echo 'Passed encrypted 16 MiB round trip, producer failure containment and overwrite refusal.'

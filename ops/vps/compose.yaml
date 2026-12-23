@@ -1,0 +1,103 @@
+name: listify
+x-runtime: &runtime
+  image: ${API_IMAGE:?set reviewed API image digest}
+  init: true
+  networks: [data, outbound]
+  secrets: [mysql_ca]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  stop_grace_period: 45s
+  depends_on:
+    mysql: {condition: service_healthy}
+    redis: {condition: service_healthy}
+x-runtime-env: &runtime-env
+  NODE_EXTRA_CA_CERTS: /run/secrets/mysql_ca
+  NODE_ENV: production
+  APP_ENV: production
+  SKIP_FRONTEND: "true"
+  EMAIL_WORKER_IN_PROCESS: "false"
+  PAID_MVP_SALES_PAUSED: "${SALES_PAUSED:-true}"
+  BUILD_SHA: ${BUILD_SHA:?set reviewed source commit}
+x-worker: &worker
+  <<: *runtime
+  profiles: [workers]
+  env_file:
+    - path: ${PRIVATE_DIR:?set absolute secret directory}/worker.env
+      format: raw
+  environment:
+    <<: *runtime-env
+    LISTIFY_PROCESS_ROLE: worker
+    DATABASE_CREDENTIAL_CLASS: worker
+  healthcheck: {disable: true}
+  mem_limit: 512m
+services:
+  api:
+    <<: *runtime
+    env_file:
+      - path: ${PRIVATE_DIR}/api.env
+        format: raw
+    environment:
+      <<: *runtime-env
+      LISTIFY_PROCESS_ROLE: api
+      DATABASE_CREDENTIAL_CLASS: runtime
+    ports: ["127.0.0.1:5000:5000"]
+    restart: unless-stopped
+    mem_limit: 1200m
+  email:
+    <<: *worker
+    command: [node, --import, tsx, scripts/runTransactionalEmailSupervisor.ts]
+    restart: unless-stopped
+  # One shot. Run via the locked timer only after worker admission.
+  lead:
+    <<: *worker
+    command: [node, --import, tsx, scripts/runLeadDeliveryWorker.ts]
+    restart: "no"
+  mysql:
+    image: ${MYSQL_IMAGE:?set reviewed MySQL 8.4 image digest}
+    command: ["--require-secure-transport=ON", "--innodb-buffer-pool-size=1G", "--ssl-ca=/tls/ca.pem", "--ssl-cert=/tls/server.pem", "--ssl-key=/tls/server-key.pem", "--default-time-zone=+00:00"]
+    environment:
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/mysql_root
+      MYSQL_ROOT_HOST: localhost
+    secrets: [mysql_root, backup_client]
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ${PRIVATE_DIR}/mysql-tls:/tls:ro
+    networks: [data]
+    mem_limit: 2300m
+    restart: unless-stopped
+    healthcheck:
+      # ping exits zero on access denied. Require an authenticated local status.
+      test: [CMD, mysqladmin, --defaults-extra-file=/run/secrets/backup_client, --protocol=socket, status]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+  redis:
+    image: ${REDIS_IMAGE:?set reviewed Redis image digest}
+    command: ["redis-server", "--aclfile", "/run/secrets/redis_acl", "--appendonly", "yes", "--maxmemory", "192mb", "--maxmemory-policy", "noeviction"]
+    secrets: [redis_acl]
+    volumes: [redis_data:/data]
+    networks: [data]
+    mem_limit: 384m
+    restart: unless-stopped
+    healthcheck:
+      # Require authentication. Authenticated Redis availability is checked by API readiness.
+      test: ["CMD-SHELL", "redis-cli ping 2>&1 | grep -q NOAUTH"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+networks:
+  data:
+    internal: true
+  outbound: {}
+volumes:
+  mysql_data: {}
+  redis_data: {}
+secrets:
+  mysql_ca:
+    file: ${PRIVATE_DIR}/mysql-tls/ca.pem
+  mysql_root:
+    file: ${PRIVATE_DIR}/mysql-root
+  redis_acl:
+    file: ${PRIVATE_DIR}/redis.acl
+  backup_client:
+    file: ${PRIVATE_DIR}/backup-client.cnf

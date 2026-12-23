@@ -114,15 +114,16 @@ const empty = (): PlaceReleaseRows =>
 function authority(
   operation: 'release-reference-plan' | 'release-reference-apply' | 'release-reference-verify',
   host = 'propertylistify-mysql.mysql.database.azure.com',
+  database = 'propertylistify_database',
 ) {
   const authority = resolveDatabaseAuthority({
     operation,
-    explicitDatabaseUrl: `mysql://reader:private@${host}/propertylistify_database`,
+    explicitDatabaseUrl: `mysql://reader:private@${host}/${database}`,
     credentialClass: operation === 'release-reference-apply' ? 'migration' : 'read-only',
     processEnv: {
       NODE_ENV: 'production',
       APP_ENV: 'production',
-      DATABASE_MIGRATION_URL: `mysql://migrator:separate@${host}/propertylistify_database`,
+      DATABASE_MIGRATION_URL: `mysql://migrator:separate@${host}/${database}`,
     },
   });
   const decision = authorizeDatabaseOperation(authority, {
@@ -295,6 +296,17 @@ describe('governed national production Place reference release', () => {
     ).resolves.toMatchObject({ pendingRows: 0 });
     expect(f.statements.some(s => /UPDATE|DELETE|ON DUPLICATE/.test(s))).toBe(false);
   });
+  it('requires the specific portable endpoint even for a production database name', async () => {
+    const f = fixture();
+    f.settings.headCount = 97;
+    f.settings.physicalCount = 0;
+    const request = (host: string) => releaseCanonicalPlaces({
+      ...authority('release-reference-plan', host, 'listify_property_sa'), connection: f.connection,
+    });
+    await expect(request('other.example')).rejects.toThrow(/exact governed production target/);
+    await expect(request('mysql')).resolves.toMatchObject({ readyForDataRelease: false });
+  });
+
   it('returns a prerequisite plan without an applicable digest when production lacks Place schema', async () => {
     const f = fixture();
     f.settings.headCount = 97;

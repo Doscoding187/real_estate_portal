@@ -101,3 +101,44 @@ describe('runtime worktree identity', () => {
     );
   });
 });
+
+describe('portable production artifact', () => {
+  const runtime = (role: 'api' | 'worker') => ({
+    NODE_ENV: 'production', APP_ENV: 'production', BUILD_SHA: 'd'.repeat(40),
+    LISTIFY_PROCESS_ROLE: role,
+    DATABASE_CREDENTIAL_CLASS: role === 'api' ? 'runtime' : 'worker',
+    DATABASE_URL: 'mysql://synthetic:dummy@mysql:3306/listify_property_sa?sslaccept=strict',
+  });
+
+  it.each(['api', 'worker'] as const)('preserves protected approval for %s without Git', role => {
+    const cwd = temporaryArtifact();
+    const operation = role === 'api' ? 'runtime-connect' : 'worker-connect';
+    const authority = resolveDatabaseAuthority({ cwd, operation, processEnv: runtime(role) });
+    expect(authority.context.targetClass).toBe('production');
+    expect(authority.context.worktree).toMatchObject({ registered: false, clean: false });
+    expect(authority.context.tls).toMatchObject({ required: true, certificateVerificationRequired: true });
+    expect(() => authorizeDatabaseOperation(authority, { root: process.cwd() })).toThrow(/approval/);
+    expect(() => authorizeDatabaseOperation(authority, {
+      root: process.cwd(),
+      approval: { operation, actor: 'test', reference: 'fixture',
+        targetFingerprintHash: authority.context.targetFingerprintHash },
+    })).not.toThrow();
+  });
+
+  it('refuses foreign targets, privileged inputs, conflicting roles and incomplete builds', () => {
+    const cwd = temporaryArtifact();
+    const env = runtime('api');
+    for (const change of [
+      { BUILD_SHA: 'abc' }, { DATABASE_CREDENTIAL_CLASS: 'worker' },
+      { DATABASE_URL: env.DATABASE_URL.replace('@mysql:', '@other:') },
+      { DATABASE_MIGRATION_URL: env.DATABASE_URL }, { RAILWAY_ENVIRONMENT: 'production' },
+    ]) {
+      expect(() => resolveDatabaseAuthority({
+        cwd, operation: 'runtime-connect', processEnv: { ...env, ...change },
+      })).toThrow(/Portable/);
+    }
+    expect(() => resolveDatabaseAuthority({
+      cwd, operation: 'worker-connect', processEnv: env,
+    })).toThrow(/Portable/);
+  });
+});

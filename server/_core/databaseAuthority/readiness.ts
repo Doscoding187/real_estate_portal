@@ -1,3 +1,4 @@
+import { isPortableProductionTarget } from './portableTarget';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
@@ -153,6 +154,11 @@ function targetOwnershipLayer(
   authority: ResolvedDatabaseAuthority,
   authorization?: AuthorizedDatabaseOperation,
 ): ReadinessLayer {
+  if (isPortableProductionTarget(authority.context) &&
+      authorization?.targetFingerprintHash === authority.context.targetFingerprintHash) {
+    return layer('ready', 'approved-protected-target',
+      'The exact authorized portable MySQL production target is selected.');
+  }
   if (authority.context.targetClass === 'production' &&
       authority.context.targetFingerprintHash === B08_AZURE_TARGET_FINGERPRINT_HASH &&
       authority.context.databaseName === 'propertylistify_database' &&

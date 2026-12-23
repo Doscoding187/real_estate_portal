@@ -1,8 +1,7 @@
 # syntax=docker/dockerfile:1
 
-# Azure Container Apps image for the API. The frontend stays on Vercel; this
-# image runs the API only (SKIP_FRONTEND=true). Configuration comes from
-# environment variables (Azure Key Vault refs); no .env is baked in.
+# API and separately admitted workers. The frontend stays on Vercel.
+# No credentials, migration jobs or frontend build in the serving image.
 
 FROM node:22-bookworm-slim AS deps
 WORKDIR /app
@@ -13,6 +12,8 @@ COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile --prod
 
 FROM node:22-bookworm-slim AS runtime
+ARG BUILD_SHA
+LABEL org.opencontainers.image.revision=$BUILD_SHA
 WORKDIR /app
 ENV NODE_ENV=production
 ENV APP_ENV=production
@@ -23,6 +24,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY package.json tsconfig.json ./
 COPY shared ./shared
 COPY server ./server
+COPY scripts/runTransactionalEmailSupervisor.ts scripts/emailWorkerSupervisor.ts scripts/runLeadDeliveryWorker.ts scripts/launchWorkerAdmission.ts scripts/launchWorkerAdmissionCheck.ts ./scripts/
 COPY drizzle ./drizzle
 COPY docs/database-authority ./docs/database-authority
 COPY data/place-url-projection-national-v0.1.json ./data/place-url-projection-national-v0.1.json

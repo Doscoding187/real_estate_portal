@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Extract a deliberately selected complete snapshot into a NEW private directory.
+# No database connection, SQL execution, or access to live volumes.
+set -euo pipefail
+umask 077
+id=${1:?full snapshot id}
+dest=${2:?new absolute recovery directory}
+[[ "$id" =~ ^[0-9a-f]{64}$ && "$dest" = /* && ! -e $dest && ! -L $dest ]]
+restic snapshots --json "$id" | python3 -c '
+import json,sys
+rows=json.load(sys.stdin)
+if len(rows)!=1 or rows[0]["id"]!=sys.argv[1] or "listify-complete" not in rows[0].get("tags",[]):
+    sys.exit("Restore refused: no matching completed snapshot")
+' "$id"
+mkdir -m 700 -- "$dest"
+restic dump "$id" /database.sql >"$dest/database.partial"
+test -s "$dest/database.partial"
+mv "$dest/database.partial" "$dest/database.sql"
+(cd "$dest" && sha256sum database.sql > SHA256SUMS)

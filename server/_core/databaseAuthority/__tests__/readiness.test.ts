@@ -349,6 +349,30 @@ describe('truthful layered readiness', () => {
     });
   });
 
+  it('admits the authorized portable production target with native table casing', async () => {
+    const value = fixture();
+    const authority = resolveDatabaseAuthority({
+      operation: 'readiness', cwd: value.root, gitIdentity: value.identity,
+      explicitDatabaseUrl: 'mysql://propertylistify_app_runtime:private@mysql:3306/listify_property_sa',
+      credentialClass: 'runtime',
+      processEnv: { NODE_ENV: 'production', APP_ENV: 'production' },
+    });
+    const authorization = authorizeDatabaseOperation(authority, {
+      root: process.cwd(), approval: {
+        reference: 'B08-READINESS-TEST', actor: 'test-reviewer', operation: 'readiness',
+        targetFingerprintHash: authority.context.targetFingerprintHash, credentialClass: 'runtime',
+      },
+    });
+    const connection = new ReadinessConnection('listify_property_sa');
+    connection.tables = new Set(['widgets', 'sql_migration_history', 'sql_migration_attempts']);
+    connection.history = [{ filename: value.filename, checksum: value.checksum }];
+    const report = await assessAuthorizedDatabaseReadiness({
+      authority, authorization, connection, manifest: value.manifest, root: value.root,
+    });
+    expect(report.layers.targetOwned.code).toBe('approved-protected-target');
+    expect(report.layers.structuralSchema.state).toBe('ready');
+  });
+
   it('admits only the exact protected Azure target and reconciles mode-1 table casing', async () => {
     const value = fixture();
     const authority = resolveDatabaseAuthority({

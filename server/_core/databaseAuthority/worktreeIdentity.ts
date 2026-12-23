@@ -213,6 +213,31 @@ export function readRuntimeWorktreeIdentity(
   options: RuntimeIdentityOptions = {},
 ): GitWorktreeIdentity {
   const env = options.env ?? process.env;
+  // Digest-pinned VPS runtime images contain no Git checkout. This identity
+  // supplies provenance only. It cannot establish ownership or grant access.
+  const role = env.LISTIFY_PROCESS_ROLE;
+  if (role !== undefined) {
+    if (
+      (role !== 'api' && role !== 'worker') ||
+      env.NODE_ENV !== 'production' ||
+      env.APP_ENV !== 'production' ||
+      env.DATABASE_CREDENTIAL_CLASS !== (role === 'api' ? 'runtime' : 'worker') ||
+      !env.BUILD_SHA || !/^[0-9a-f]{40}$/.test(env.BUILD_SHA) ||
+      hasAzureContainerAppsDeploymentIdentity(env) || hasRailwayDeploymentIdentity(env)
+    ) {
+      throw new Error('Portable deployment identity refused: expected a single production role and build.');
+    }
+    const root = realpathSync(cwd);
+    return deriveGitWorktreeIdentity({
+      repositoryRoot: root,
+      gitCommonDirectory: root,
+      worktreePath: root,
+      branch: `portable-vps/${role}`,
+      head: env.BUILD_SHA,
+      registered: false,
+      clean: false,
+    });
+  }
   if (hasAzureContainerAppsDeploymentIdentity(env)) {
     return deriveAzureContainerAppsDeploymentIdentity(cwd, env);
   }
@@ -262,7 +287,7 @@ export function readInstallerWorktreeIdentity(
 ): GitWorktreeIdentity {
   const env = options.env ?? process.env;
   const context = classifyContainerAppsContext(env);
-  if (context === 'app') {
+  if (context === 'app' || env.LISTIFY_PROCESS_ROLE === 'api' || env.LISTIFY_PROCESS_ROLE === 'worker') {
     throw new Error('Legal-release installer refused: it must not run inside an app replica.');
   }
   if (

@@ -1,0 +1,10 @@
+[Unit]
+Description=Property Listify lead delivery batch
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/etc/listify
+ExecStart=/usr/bin/docker compose --profile workers run --no-deps --rm -T lead
+TimeoutStartSec=180
+UMask=0077

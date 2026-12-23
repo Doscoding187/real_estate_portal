@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Deterministic command-boundary test. No Docker daemon, network or systemd.
+set -euo pipefail
+cd "$(dirname "$0")"
+export XDG_RUNTIME_DIR=$(mktemp -d)
+trap 'rm -rf "$XDG_RUNTIME_DIR"' EXIT
+cp roll-api "$XDG_RUNTIME_DIR/"
+cd "$XDG_RUNTIME_DIR"
+export PATH="$PWD:$PATH" old=$(printf %040d 1) new=$(printf %040d 2)
+export digest="sha256:$(printf %064d 1)" candidate="app@sha256:$(printf %064d 2)"
+cat >docker <<'STUB'
+#!/usr/bin/env bash
+set -eu
+case "$*" in
+  *"workers ps "*) ;;
+  *" ps "*) echo anchor ;;
+  "inspect "*".Image"*) echo "$digest" ;;
+  "inspect "*) echo "PAID_MVP_SALES_PAUSED=true" ;;
+  "image inspect "*".Id"*) echo "$digest" ;;
+  "image inspect "*"app@$digest") echo "$old" ;;
+  "image inspect "*) echo "$new" ;;
+  "pull "*|*" config --quiet") ;;
+  *" up "*)
+    [[ $SALES_PAUSED == true && $* == *"--no-deps --pull never -d api" ]]
+    echo "$API_IMAGE" >>actions
+    echo "$BUILD_SHA" >active ;;
+  *) exit 4 ;;
+esac
+STUB
+cat >curl <<'STUB'
+#!/usr/bin/env bash
+sha=$(cat active)
+if [[ $sha == "$new" && $fault == stale ]]; then sha=$old; fi
+service='{"ok":true,"mode":"redis"}'
+echo '{"ok":true,"build":{"sha":"'$sha'"},"db":{"applicationReady":true,"targetFingerprintHash":"fd14aadf80313c8471952dc64ca68706f9472a042ea5a6b358a22049c5bcf893"},"cache":'$service',"authRateLimit":'$service',"publicLeadRateLimit":'$service'}'
+STUB
+printf '#!/bin/sh\nexit 0\n' >sleep
+chmod +x docker curl sleep
+echo "$old" >active
+printf 'BUILD_SHA=%s\nAPI_IMAGE=app@%s\nSALES_PAUSED=true\nPRIVATE_DIR=/unused\n' "$old" "$digest" >.env
+cp .env original
+if fault=stale ./roll-api "$candidate" "$new"; then exit 1; else [[ $? == 1 ]]; fi
+cmp .env original
+[[ $(cat active) == "$old" && $(tail -1 actions) == "app@$digest" ]]
+fault=none ./roll-api "$candidate" "$new"
+grep -qx "BUILD_SHA=$new" .env
+grep -qx "API_IMAGE=$candidate" .env
+grep -qx "SALES_PAUSED=true" .env
+echo "Stale build rolled back. Healthy revision persisted with sales paused."
