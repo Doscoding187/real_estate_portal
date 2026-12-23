@@ -2,15 +2,16 @@
 
 ## 23 December 2026 · Merged local journeys · Paid opening NO-GO
 
-**Integration baseline.** The reviewed local journeys are now merged into `main` at `3d5ce5ef`. This records local integration only: production remains unavailable, the D-008 hosted path is not proven and no paid invitation or spend is authorised.
+**Integration baseline.** The reviewed local journeys are now merged into `main` at `2f4b3177` after PRs #840 and #841. This records local integration only: production remains unavailable, the D-008 hosted path is not proven and no paid invitation or spend is authorised.
 
 | Workstream | Merged evidence | Remaining boundary |
 | --- | --- | --- |
 | Independent Agent | PR #838 merged as `5d8947b5`; local B04 journey and focused billing evidence are recorded in [Agent-MVP](../../engineering/Agent-MVP.md). | Real verification/notification delivery, bank settlement, hosted acceptance and Agent-only paid GO remain unproven and separately gated. |
 | Agency | The 21 December Engineering state records Edward formally accepting B05 at `6646f63e` as locally MVP-complete. | Hosted invitation, real provider delivery, staffed queues and paid opening remain outside this local acceptance. |
 | Developer | PR #839 merged as `3d5ce5ef`; the controlled B06 journey passed 1/1 (2.0m) on `82290adc`, with 5/5 Developer landing tests, lint 0 errors and type-check passing. | Local disposable-target evidence only; production, real providers and paid opening remain unproven. |
+| Portable hosting preparation | PR #841 merged as `2f4b3177` after `51988080`; the attended runbook, Compose and service definitions, portable-target and worker-admission guards, and backup, restore, rollback and staging checks passed 82 targeted tests, lint, type-check, offline script checks and all executed CI checks. | No live Docker daemon, guest boot, full local deployment/restore rehearsal, VM sizing, hosted acceptance or production provisioning has been performed. |
 
-**Next critical path.** Resume D-008 portable hosting preparation: complete the local deployment, fresh-schema and restore rehearsal, then size the candidate for a separate hosting/provisioning approval. Real provider delivery, legal/privacy customer copy, staffed review and bank reconciliation remain required before separately authorised hosted acceptance.
+**Next critical path.** Run the D-008 local deployment, fresh-schema and restore rehearsal on the merged artifact and size the candidate for a separate hosting/provisioning approval. Real provider delivery, legal/privacy customer copy, staffed review and bank reconciliation remain required before separately authorised hosted acceptance.
 
 No paid invitation, deployment, production database operation, DNS/certificate change or hosting purchase is authorised by this entry. APP-022 supersedes Azure recovery and existing backups remain preserved.
 
