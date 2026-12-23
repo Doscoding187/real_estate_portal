@@ -1,12 +1,16 @@
 # Agent Operating Engine — MVP Journey (living report)
 
-_Last updated 2026-12-21 · Commercial NO-GO · PR #838 · Integration review in progress_
+_Last updated 2026-12-23 · Commercial NO-GO · PR #838 merged as `5d8947b5`_
 
 This file is the authoritative engineering record for the Agent MVP
 workstream. It is synchronized to the founder's Obsidian vault
 (`03 - Build and Technical/Engineering Reports/Agent-MVP.md`) by
 `scripts/sync-engineering-report.sh`. Update this file at material
 milestones; never edit the vault copy independently.
+
+## 23 December 2026 · Merge recorded
+
+PR #838 merged into `main` as `5d8947b5`; the current integration baseline is `3d5ce5ef` after PR #839. This records merge and the existing local acceptance evidence only. Production remains unavailable, D-008 remains unproven, and real provider delivery, bank settlement, hosted acceptance and separate paid GO remain outstanding. The unmerged-status statements in the dated sections below describe their original dates and are superseded by this merge record.
 
 ## Objective
 

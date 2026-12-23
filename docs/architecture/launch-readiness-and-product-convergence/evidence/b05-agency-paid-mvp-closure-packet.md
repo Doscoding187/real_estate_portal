@@ -2,6 +2,8 @@
 
 > **Senior review 2026-09-25:** EVIDENCE INCOMPLETE: B10 records a later unsuccessful joined Agency run; current complete proof is required.
 > Current authority: [central register](../03-launch-register.md#paid-mvp-working-disposition--2026-09-25). The packet below preserves its original execution claims.
+>
+> **23 December 2026 status reconciliation:** The 21 December Engineering state records Edward formally accepting B05 at `6646f63e` as locally MVP-complete. The historical packet below is preserved. Hosted acceptance, real provider delivery and paid opening remain open; the [central register](../03-launch-register.md) retains **Paid opening NO-GO**.
 
 ## A. Status
 

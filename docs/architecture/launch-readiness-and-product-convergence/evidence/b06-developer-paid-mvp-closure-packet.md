@@ -2,6 +2,8 @@
 
 > **Senior review 2026-09-25:** EVIDENCE INCOMPLETE: B10 records a later Developer browser crash; current complete proof is required.
 > Current authority: [central register](../03-launch-register.md#paid-mvp-working-disposition--2026-09-25). The packet below preserves its original execution claims.
+>
+> **23 December 2026 re-verification:** On current merged `main`, the controlled B06 browser journey was re-baselined and passed 1/1 (2.0m) on commit `82290adc` (PR #839, merged as `3d5ce5ef`) against the disposable worktree target. The focused Developer landing suite passed 5/5; lint reported 0 errors and type-check passed. This is local evidence only: production, real providers, hosted acceptance and paid opening remain unproven, and the [central register](../03-launch-register.md) retains **Paid opening NO-GO**. The historical claims below are preserved.
 
 ## A. Status
 

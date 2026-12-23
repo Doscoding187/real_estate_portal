@@ -1,5 +1,19 @@
 # Central Launch Register
 
+## 23 December 2026 · Merged local journeys · Paid opening NO-GO
+
+**Integration baseline.** The reviewed local journeys are now merged into `main` at `3d5ce5ef`. This records local integration only: production remains unavailable, the D-008 hosted path is not proven and no paid invitation or spend is authorised.
+
+| Workstream | Merged evidence | Remaining boundary |
+| --- | --- | --- |
+| Independent Agent | PR #838 merged as `5d8947b5`; local B04 journey and focused billing evidence are recorded in [Agent-MVP](../../engineering/Agent-MVP.md). | Real verification/notification delivery, bank settlement, hosted acceptance and Agent-only paid GO remain unproven and separately gated. |
+| Agency | The 21 December Engineering state records Edward formally accepting B05 at `6646f63e` as locally MVP-complete. | Hosted invitation, real provider delivery, staffed queues and paid opening remain outside this local acceptance. |
+| Developer | PR #839 merged as `3d5ce5ef`; the controlled B06 journey passed 1/1 (2.0m) on `82290adc`, with 5/5 Developer landing tests, lint 0 errors and type-check passing. | Local disposable-target evidence only; production, real providers and paid opening remain unproven. |
+
+**Next critical path.** Resume D-008 portable hosting preparation: complete the local deployment, fresh-schema and restore rehearsal, then size the candidate for a separate hosting/provisioning approval. Real provider delivery, legal/privacy customer copy, staffed review and bank reconciliation remain required before separately authorised hosted acceptance.
+
+No paid invitation, deployment, production database operation, DNS/certificate change or hosting purchase is authorised by this entry. APP-022 supersedes Azure recovery and existing backups remain preserved.
+
 ## 21 December 2026 · Independent Agent first · Paid opening NO-GO
 
 **Decision boundary.** Edward directed Agent first and approved professional review before **new** independent Agent invoices for local implementation. The [Agent candidate](../../engineering/Agent-MVP.md) at `f7421810` passed 15 focused billing cases and 2 B04 browser cases locally. It is unmerged. Agency remains closed at `6646f63e`. Neither Agency nor Developer expansion enters this opening. Edward still owns the exact release scope and separate paid GO. Until he signs the narrowed B18 scope, the earlier multi-audience acceptance requirement has no waiver. APP-022 supersedes Azure recovery and any historical execution permission below. Preserve backups.
