@@ -1,17 +1,18 @@
 # Central Launch Register
 
-## 23 December 2026 · Merged local journeys · Paid opening NO-GO
+## 23 December 2026 · Merged local journeys and partial D-008 rehearsal · Paid opening NO-GO
 
-**Integration baseline.** The reviewed local journeys are now merged into `main` at `2f4b3177` after PRs #840 and #841. This records local integration only: production remains unavailable, the D-008 hosted path is not proven and no paid invitation or spend is authorised.
+**Integration baseline.** The reviewed local journeys are merged into `main` at `f85d28a9` after PRs #840–#842. This records local integration and partial synthetic rehearsal only: production remains unavailable, the D-008 hosted path is not proven and no paid invitation or spend is authorised.
 
 | Workstream | Merged evidence | Remaining boundary |
 | --- | --- | --- |
 | Independent Agent | PR #838 merged as `5d8947b5`; local B04 journey and focused billing evidence are recorded in [Agent-MVP](../../engineering/Agent-MVP.md). | Real verification/notification delivery, bank settlement, hosted acceptance and Agent-only paid GO remain unproven and separately gated. |
 | Agency | The 21 December Engineering state records Edward formally accepting B05 at `6646f63e` as locally MVP-complete. | Hosted invitation, real provider delivery, staffed queues and paid opening remain outside this local acceptance. |
 | Developer | PR #839 merged as `3d5ce5ef`; the controlled B06 journey passed 1/1 (2.0m) on `82290adc`, with 5/5 Developer landing tests, lint 0 errors and type-check passing. | Local disposable-target evidence only; production, real providers and paid opening remain unproven. |
-| Portable hosting preparation | PR #841 merged as `2f4b3177` after `51988080`; the attended runbook, Compose and service definitions, portable-target and worker-admission guards, and backup, restore, rollback and staging checks passed 82 targeted tests, lint, type-check, offline script checks and all executed CI checks. | No live Docker daemon, guest boot, full local deployment/restore rehearsal, VM sizing, hosted acceptance or production provisioning has been performed. |
+| Portable hosting preparation | PR #841 merged as `2f4b3177` after `51988080`; the attended runbook, Compose and service definitions, portable-target and worker-admission guards, and backup, restore, rollback and staging checks passed 82 targeted tests, lint, type-check, offline script checks and all executed CI checks. | No live Docker daemon, guest boot, full local deployment/restore rehearsal, VM sizing, hosted acceptance or production provisioning has been performed at that merge. |
+| Portable hosting local rehearsal (partial) | On `f85d28a9`, a disposable 1792-MiB synthetic guest exercised MySQL TLS and Redis auth/persistence, an online 152-row dump/restore with Restic hash verification, and actual `ops/vps/roll-api` stale-candidate rollback; details are in [Agent-MVP](../../engineering/Agent-MVP.md). Relevant `ops/vps` sources are unchanged from `51988080`. | Synthetic MySQL `8.0.46`, Redis `7.0.15` and Node `22.22.3` only, not pinned native MySQL 8.4 or the application schema; no fresh schema through 0223, real image, worker, hosted acceptance, VM3/24-hour load or provisioning. The host lacked the 7,168-MiB available-memory gate for the full guest. |
 
-**Next critical path.** Run the D-008 local deployment, fresh-schema and restore rehearsal on the merged artifact and size the candidate for a separate hosting/provisioning approval. Real provider delivery, legal/privacy customer copy, staffed review and bank reconciliation remain required before separately authorised hosted acceptance.
+**Next critical path.** Approve a separate disposable Database Authority scope for fresh schema through `0223_agent_profile_submission.sql`, and a host meeting the 7,168-MiB available-memory gate with reviewed pinned images for D-008 deployment, restore, rollback, worker and capacity verification. Real provider delivery, legal/privacy customer copy, staffed review and bank reconciliation remain required before separately authorised hosted acceptance.
 
 No paid invitation, deployment, production database operation, DNS/certificate change or hosting purchase is authorised by this entry. APP-022 supersedes Azure recovery and existing backups remain preserved.
 
