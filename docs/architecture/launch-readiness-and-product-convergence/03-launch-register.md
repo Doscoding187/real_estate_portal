@@ -1,5 +1,15 @@
 # Central Launch Register
 
+## 24 December 2026 · Fresh local schema through 0223 verified · Paid opening NO-GO
+
+**Local evidence only.** On merged baseline `0785aea8` (PR #843), an exact worktree-owned disposable target `127.0.0.1:3307/listify_wt_d008_fresh_schema_20261224_dc967dcd3a93` applied all 224 manifest migrations through `0223_agent_profile_submission.sql` in one locked plan. Schema was congruent with zero differences and 47/47 constraints enforced; scoped migration, read-only and runtime identities remained isolated; national Places, launch foundation and Search-to-Lead data verified. `db:readiness` returned `applicationReady: true` for `location-discovery` and `search-to-lead`, and 19 focused profile-review tests passed against the target after migration. Details are in [Agent-MVP](../../engineering/Agent-MVP.md).
+
+**Remaining boundary.** This is local fresh-schema and governed consumer evidence only. No reviewed native MySQL 8.4/Redis image digest, application deployment, worker admission, restore under load, capacity/24-hour run, hosted acceptance or protected operation has been demonstrated. The host remained below the 7,168-MiB full-guest gate, and no production, hosting or paid-opening approval was given.
+
+**Next critical path.** Obtain a host meeting the 7,168-MiB available-memory gate with reviewed pinned MySQL 8.4/Redis and application images for a separately authorised D-008 deployment, restore, rollback, worker and capacity rehearsal, then hosted acceptance. Real provider delivery, legal/privacy customer copy, staffed review and bank reconciliation remain required before separately authorised paid opening.
+
+No paid invitation, deployment, production database operation, DNS/certificate change or hosting purchase is authorised by this entry. APP-022 supersedes Azure recovery and existing backups remain preserved.
+
 ## 23 December 2026 · Merged local journeys and partial D-008 rehearsal · Paid opening NO-GO
 
 **Integration baseline.** The reviewed local journeys are merged into `main` at `f85d28a9` after PRs #840–#842. This records local integration and partial synthetic rehearsal only: production remains unavailable, the D-008 hosted path is not proven and no paid invitation or spend is authorised.

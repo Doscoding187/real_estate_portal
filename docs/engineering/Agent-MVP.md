@@ -1,12 +1,22 @@
 # Agent Operating Engine — MVP Journey (living report)
 
-_Last updated 2026-12-23 · Commercial NO-GO · D-008 local guest harness rehearsal partial · main f85d28a9_
+_Last updated 2026-12-24 · Commercial NO-GO · D-008 fresh local schema through 0223 verified · main 0785aea8_
 
 This file is the authoritative engineering record for the Agent MVP
 workstream. It is synchronized to the founder's Obsidian vault
 (`03 - Build and Technical/Engineering Reports/Agent-MVP.md`) by
 `scripts/sync-engineering-report.sh`. Update this file at material
 milestones; never edit the vault copy independently.
+
+## 24 December 2026 · Fresh disposable schema through 0223 verified locally
+
+**Local evidence only. Paid opening NO-GO; production unavailable.** On merged baseline `0785aea8` (PR #843), clean task worktree `infra/d008-fresh-schema-20261224` exercised a fresh exact-worktree target `127.0.0.1:3307/listify_wt_d008_fresh_schema_20261224_dc967dcd3a93` without changing `/mnt/data/listify-portable` or existing databases. No hosting purchase, provider provisioning, DNS/TLS change, protected database operation, worker admission or deployment occurred.
+
+- **Scoped isolation and approvals.** Created only the owned disposable-worktree database, then applied the manifest's 224 migrations through `0223_agent_profile_submission.sql` and verified all 241 application tables. Edward gave phase-scoped approval in conversation for pre-migration identity provisioning plus migration apply/verify, then separately for post-migration runtime provisioning. The identity plan version 1 digest `3241146e4f340ac1cb656052f9f9da93519af3ab1ba180888a31e88c994a753b` used target fingerprint `19b00b8912bbc3d79ec7865b7561222da7b3941ce16cb23a10f215645f866378`. Migration and read-only accounts were created first, then the runtime account after migration. Credentials remained private to the local Authority. No approval file was created.
+- **Migration and schema proof.** Migration plan digest `ba805046ca5a8748c1ab108e4189f1d84e0c0678bf0cb67b1756976871fc46b5` had `acceptedOldHead: null`, expected `0223` and 224 pending migrations. One locked apply applied all 224, from `0000_canonical_launch_baseline.sql` through `0223_agent_profile_submission.sql`. Replanning with accepted old head `0223` returned zero pending. `db:schema:congruency` matched desired and actual digest `abb566374f93511408db67c1f203fc55a7b2d9601790aba67840b4f8361b7831` with no differences and all 47 constraints enforced. Status reported `manifest-head-ready`, `no-incomplete-attempts`, exact worktree ownership and `schema-congruent`.
+- **Reference data and readiness.** Prepared and verified `canonical-places-national-v1` (9/9 provinces, 17,664 Places, 17,655 containment edges), `canonical-launch-foundation-v1` digest `aaac24d45d655d2702348aa948ff53742358d9c6af95f8dfcbf7da3ab758a780` (90-day `developer_launch_access`, `launchFeeMinor: 149900`, entitlement `unlimited_development_portfolio`), and `search-to-lead-v8` digest `41f6bf56cf902a7fe68855a8c515cb516a28e4f7cd6b14f24a5325e4e0fd18a8` (3 eligible properties and one development). `db:readiness --purpose=location-discovery` and `--purpose=search-to-lead` returned `applicationReady: true`; Authority status reported `Application Readiness: ready`. Standalone `db:scenario:verify` refused in development mode as documented; rerunning under `NODE_ENV=test APP_ENV=test` passed, including duplicate-replay handling, excluded-property refusals and role-scoped authorization checks.
+- **Consumer coverage after migration.** Focused `pnpm test:authority` on `agentProfileReview.test.ts` and `integration.agent-profile-reconsideration.test.ts` passed 2 files / 19 tests against the exact disposable target. Coverage included explicit submission, queue and inbox admission, duplicate submission timestamp retention, edit resubmission, rejection/reconsideration, approval without paid entitlement and audit cleanup. Post-test status, Search-to-Lead readiness and the governed scenario verifier remained ready.
+- **Remaining D-008 boundary.** This proves the fresh merged schema path, scoped local identities, reference data and governed consumer checks only. No reviewed MySQL 8.4/Redis image digest, application deployment, worker admission, restore under load, capacity/24-hour run or hosted acceptance exists. Latest host measurement had 2,942 MiB available against the 7,168-MiB full-guest gate; host `restic` remains absent and full `db:authority:check` remains unconfirmed. `ops/vps` and runtime images are unchanged.
 
 ## 23 December 2026 · D-008 local guest harness rehearsal (partial)
 
