@@ -1,12 +1,21 @@
 # Agent Operating Engine — MVP Journey (living report)
 
-_Last updated 2026-12-26 · VM3 technical rehearsal passed · commercial HOLD · draft #846 · no deployment_
+_Last updated 2026-12-26 · VM3 architecture approved · 10/10 CI passed · draft #846 · no deployment_
 
 This file is the authoritative engineering record for the Agent MVP
 workstream. It is synchronized to the founder's Obsidian vault
 (`03 - Build and Technical/Engineering Reports/Agent-MVP.md`) by
 `scripts/sync-engineering-report.sh`. Update this file at material
 milestones; never edit the vault copy independently.
+
+## 26 December 2026 · VM3 order and production preparation
+
+**Current decision.** Edward approved one Elitehost VM3 for the website, API, native MySQL, Redis, Caddy and workers. Retain external S3 storage and encrypted off-host backups. The target budget excludes recurring Vercel. Preserve the accepted Agent Engine. This supersedes earlier provider and runner holds. No order, merge, deployment, credentials, shared database, certificate, billing, DNS or sales change.
+
+- **Hosted verification complete.** [All ten checks](https://github.com/Doscoding187/real_estate_portal/actions/runs/51951360212) succeeded on [draft #846](https://github.com/Doscoding187/real_estate_portal/pull/846), branch `infra/vm3-prepurchase-20261226` at `0e59e6e6` on merged `c9435dcd` (synthetic merge `0350ba79`). The [last job](https://github.com/Doscoding187/real_estate_portal/actions/runs/51951360212/job/160625543274) passed, with 4,582 passes and 87 skips in its final Vitest batch. No CI job was skipped. No product changes. The qualification below remains synthetic. Local evidence updates from `183ac17c` onward are outside the tested PR.
+- **Local handover.** Supplied the one-page order sheet, provisioning instructions and a proposed runtime and worker grant review for all 243 tables. Checked 13 shell blocks, 19 package commands, digest pins and the example inputs with Compose 2.40.3, `ops/vps/stage` and `check-stack` offline. No service start. The approved architecture still needs a reviewed native installation procedure bound to the new target. Azure and CI bootstraps are ineligible.
+- **Before ordering.** Verify the itemised VM3 monthly quote, VAT, immediate charge, recovery access and cancellation. Expected R425.77/month, R479.62 with additional VM VAT, subject to S3, FX and existing free allowances. Confirm separate handling of the failed Vercel renewal and any overlap. Get Edward’s written approval for the actual order and any automatic provisioning.
+- **Before opening.** Separately control Vercel main deployment before merge, qualify the approved merged SHA, publish a paired immutable release privately and verify physical host, TLS, identities and protected fresh release. Require hosted capacity, controlled delivery, off-host restore, rollback, approved web cutover and staffed Agent acceptance. Preserve mail, DNS and team dependencies during Vercel exit. Production remains unavailable and paid intake stays closed.
 
 ## 26 December 2026 · Final bounded pre-purchase result
 
