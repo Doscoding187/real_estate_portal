@@ -13,7 +13,7 @@ import { resolveDatabaseAuthority } from '../../server/_core/databaseAuthority/c
 import { emailCapture } from './artifacts';
 
 const apiOrigin = 'http://localhost:5000';
-const reviewerEmail = 'ple-reviewer@listify.local';
+let reviewerEmail = 'ple-reviewer@listify.local';
 const runId = randomUUID();
 const agentEmail = `b04-agent-${runId}@invalid.example`;
 const agentPassword = `B04!${randomUUID()}9a`;
@@ -661,8 +661,11 @@ test.describe('B04 Independent Agent paid MVP value loop', () => {
     // run them as the runtime-backed demo seed identity instead of the
     // DDL-only migration role bound to test-fixture on local targets.
     const authority = resolveDatabaseAuthority({ operation: 'demo-seed' });
+    const isolatedCI =
+      authority.context.targetClass === 'disposable-test' &&
+      authority.context.credentialSource === 'isolated-ci-role-url';
     if (
-      authority.context.targetClass !== 'disposable-worktree' ||
+      (!isolatedCI && authority.context.targetClass !== 'disposable-worktree') ||
       authority.context.targetFingerprintHash !== process.env.DATABASE_AUTHORITY_PARENT_FINGERPRINT
     ) {
       throw new Error('B04 browser proof requires the exact owned disposable target.');
@@ -671,7 +674,23 @@ test.describe('B04 Independent Agent paid MVP value loop', () => {
       authority,
       authorizeDatabaseOperation(authority, { root: process.cwd() }),
     );
-    reviewerPassword();
+    const password = reviewerPassword();
+    if (isolatedCI) {
+      // A fresh synthetic account only. Never promote or overwrite an existing reviewer.
+      const { hashPleReviewerPassword } = await import(
+        '../../server/_core/databaseAuthority/dataAdapters/pleReviewerFixture'
+      );
+      reviewerEmail = `b04-review-${runId}@invalid.example`;
+      await connection.execute(
+        `INSERT INTO users
+          (openId, email, passwordHash, name, firstName, lastName, loginMethod,
+           emailVerified, role, plan, trialStatus, onboarding_complete, onboarding_step,
+           subscription_tier, subscription_status, isSubaccount)
+         VALUES (?, ?, ?, 'B04 Reviewer', 'B04', 'Reviewer', 'email', 1,
+                 'super_admin', 'trial', 'active', 1, 0, 'free', 'trial', 0)`,
+        [`b04-${runId}`, reviewerEmail, await hashPleReviewerPassword(password)],
+      );
+    }
   });
 
   test.afterAll(async () => {

@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Share one aggregate budget across the service containers and the test step.
+# Only on a fresh hosted Actions VM. The command still runs as the runner.
+set -euo pipefail
+[[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted && ${APP_ENV:-} == test ]]
+slice=/sys/fs/cgroup/vmthree.slice
+[[ $(docker info -f '{{.CgroupDriver}}') == systemd && -d $slice ]]
+sudo systemctl set-property --runtime vmthree.slice MemoryMax=6144M MemorySwapMax=0 CPUQuota=200%
+[[ $(cat "$slice/memory.max") == 6442450944 ]]
+cat "$slice/cpu.max" "$slice/memory.max"
+# A transient scope retains the exact runner environment without exporting values
+# to the system manager. The runner stays outside the workload cgroup.
+umask 077
+script=$(mktemp)
+trap 'rm -f "$script"; cat "$slice/memory.peak" "$slice/memory.events" "$slice/cpu.stat"' EXIT
+{
+  for var in PATH HOME USER CI GITHUB_ACTIONS GITHUB_WORKSPACE RUNNER_ENVIRONMENT RUNNER_TEMP NODE_ENV APP_ENV JWT_SECRET APP_URL FRONTEND_URL VITE_API_URL VITE_API_BASE_URL REDIS_URL MYSQL_SERVICE LOCAL_PLE_REVIEWER_PASSWORD DATABASE_URL DATABASE_RUNTIME_URL DATABASE_WORKER_URL DATABASE_MIGRATION_URL DATABASE_VERIFIER_URL; do
+    if [[ -v $var ]]; then printf 'export %s=%q\n' "$var" "${!var}"; fi
+  done
+  echo 'grep -q "/vmthree.slice/" /proc/self/cgroup || exit 1'
+  printf 'cd %q\nexec taskset -c 0,1 ' "$PWD"
+  printf '%q ' "$@"
+  printf '\n'
+} >"$script"
+sudo systemd-run --quiet --scope --slice=vmthree.slice setpriv --reuid="$(id -u)" --regid="$(id -g)" --init-groups bash "$script"

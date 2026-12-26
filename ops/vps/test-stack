@@ -22,12 +22,16 @@ for name in ('mysql-root','backup-client.cnf','mysql-tls/ca.pem','mysql-tls/serv
 sha = token_hex(20)
 target = 'mysql://mysql:3306/listify_property_sa'
 descriptor = [f'PRIVATE_DIR={private}',f'BUILD_SHA={sha}','SALES_PAUSED=true']
-for service in ('mysql','redis','api'):
-    descriptor.append(f'{service.upper()}_IMAGE={service}@sha256:{token_hex(32)}')
+descriptor.extend([
+    'MYSQL_IMAGE=mysql@sha256:5f6879400661ce93f2d9080c9855cb8b3e2a65b1a509986abb21e78f44268b00',
+    'REDIS_IMAGE=redis@sha256:a99021b1e36a5820dbd79c04eba297494feeb9e7840f340da0cbbcd0f245ba07',
+    f'API_IMAGE=api@sha256:{token_hex(32)}'
+])
 (root/'descriptor').write_text('\n'.join(descriptor)+'\n')
 
 redis = token_hex(32)
-(private/'redis.acl').write_text('user default on #'+sha256(redis.encode()).hexdigest()+' ~* &* +@all -@dangerous\n')
+(private/'redis.acl').write_text(Path('ops/vps/redis.acl.template').read_text().replace(
+    'PASSWORD_SHA256', sha256(redis.encode()).hexdigest()))
 app = 'https://www.propertylistifysa.co.za'
 env = dict(
     NODE_ENV='production', APP_ENV='production', BUILD_SHA=sha,
@@ -60,6 +64,23 @@ refuse() {
   if ops/vps/stage "$root/$1" "$root/descriptor"; then echo "Incorrectly accepted $1" >&2; exit 1; fi
 }
 refuse installation
+# Only change the disposable staged copy to exercise fail-closed checks.
+cp "$root/installation/compose.yaml" "$root/reviewed"
+for edit in 's/require-secure-transport=ON/require-secure-transport=OFF/' 's/"--appendonly", "yes"/"--appendonly", "no"/'; do
+  sed "$edit" "$root/reviewed" >"$root/installation/compose.yaml"
+  if env -i PATH="$PATH" HOME="$HOME" COMPOSE_BIN="${COMPOSE_BIN:-}" "$root/installation/check-stack"; then
+    echo "Incorrectly accepted changed data service command" >&2
+    exit 1
+  fi
+done
+cp "$root/private/redis.acl" "$root/validacl"
+echo 'user default on nopass ~* +@all' >"$root/private/redis.acl"
+refuse redis-nopass
+cp "$root/validacl" "$root/private/redis.acl"
+cp "$root/descriptor" "$root/valid"
+sed -i 's/mysql@sha256:5/mysql@sha256:6/' "$root/descriptor"
+refuse wrong-mysql
+cp "$root/valid" "$root/descriptor"
 sed -i 's/SALES_PAUSED=true/SALES_PAUSED=false/' "$root/descriptor"
 refuse open
 sed -i 's/SALES_PAUSED=false/SALES_PAUSED=true/' "$root/descriptor"

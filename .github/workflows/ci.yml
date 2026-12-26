@@ -51,7 +51,7 @@ jobs:
 
     services:
       mysql:
-        image: mysql:8.4.7@sha256:0426ec38c7a10aa45ba383887df7878f74ee70e2fd589c7b69207f3577901903
+        image: mysql:8.4.13.1@sha256:5f6879400661ce93f2d9080c9855cb8b3e2a65b1a509986abb21e78f44268b00
         env:
           MYSQL_ROOT_PASSWORD: test_password
           MYSQL_DATABASE: listify_test
@@ -288,7 +288,7 @@ jobs:
 
     services:
       mysql:
-        image: mysql:8.4.7@sha256:0426ec38c7a10aa45ba383887df7878f74ee70e2fd589c7b69207f3577901903
+        image: mysql:8.4.13.1@sha256:5f6879400661ce93f2d9080c9855cb8b3e2a65b1a509986abb21e78f44268b00
         env:
           MYSQL_ROOT_PASSWORD: test_password
           MYSQL_DATABASE: listify_test
@@ -464,7 +464,7 @@ jobs:
 
     services:
       mysql:
-        image: mysql:8.4.7@sha256:0426ec38c7a10aa45ba383887df7878f74ee70e2fd589c7b69207f3577901903
+        image: mysql:8.4.13.1@sha256:5f6879400661ce93f2d9080c9855cb8b3e2a65b1a509986abb21e78f44268b00
         env:
           MYSQL_ROOT_PASSWORD: test_password
           MYSQL_DATABASE: listify_test
@@ -609,5 +609,19 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Build the Azure container image
-        run: docker build --target runtime --tag property-listify-api:ci .
+      - uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.24.0'
+
+      - name: Build and inspect the paired VM3 image without publishing
+        run: bash ops/vps/build-image property-listify-api:ci
+
+      - name: Verify routes and recover from a rejected revision on the disposable runner
+        if: github.head_ref == 'infra/vm3-prepurchase-20261226' && github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends caddy
+          bash ops/vps/ci-image

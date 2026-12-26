@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Synthetic qualification only. Never accepts a destination, SQL input or an external repository.
+set -euo pipefail
+umask 077
+[[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted && ${APP_ENV:-} == test && ${NODE_ENV:-} == test ]]
+[[ ${MYSQL_SERVICE:-} =~ ^[0-9a-f]{64}$ ]]
+image=mysql:8.4.13.1@sha256:5f6879400661ce93f2d9080c9855cb8b3e2a65b1a509986abb21e78f44268b00
+[[ $(docker inspect -f '{{.Image}}' "$MYSQL_SERVICE") == "$(docker image inspect -f '{{.Id}}' "$image")" ]]
+[[ $(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$MYSQL_SERVICE" | grep '^MYSQL_DATABASE=') == MYSQL_DATABASE=listify_test ]]
+dir=$(mktemp -d)
+export RESTIC_REPOSITORY="$dir/repo" RESTIC_PASSWORD_FILE="$dir/key"
+openssl rand -hex 32 >"$dir/key"
+restic init >/dev/null
+# Only the ephemeral service's read-only user is passed to the source dump process.
+export MYSQL_PWD=$(node -e '
+const u = new URL(process.env.DATABASE_VERIFIER_URL)
+if (u.host !== "127.0.0.1:3306" || u.pathname !== "/listify_test" || u.username !== "listify_ci_verifier") process.exit(1)
+process.stdout.write(decodeURIComponent(u.password))')
+[[ -n $MYSQL_PWD ]]
+dump=(mysqldump --single-transaction --quick --no-tablespaces --set-gtid-purged=OFF --hex-blob --skip-triggers --skip-add-drop-table --skip-add-locks --skip-comments --skip-extended-insert --skip-dump-date)
+# The baseline has no triggers. Refuse to omit any on future runs.
+[[ $(docker exec "$MYSQL_SERVICE" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -Nse "SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()" listify_test') == 0 ]]
+# Start two independent integration processes with provider doubles. No live transports.
+workers=()
+for suite in lead-delivery-authority transactional-email-delivery; do
+  pnpm test:authority -- --project server --minWorkers=1 --maxWorkers=1 --no-file-parallelism "server/__tests__/integration.$suite.test.ts" >"$dir/$suite" 2>&1 &
+  workers+=("$!")
+done
+sleep 4
+start=$(date +%s)
+for pid in "${workers[@]}"; do kill -0 "$pid"; done
+ops/vps/backup-stream docker exec -e MYSQL_PWD "$MYSQL_SERVICE" "${dump[@]}" -ulistify_ci_verifier listify_test >"$dir/backup"
+echo "Encrypted backup elapsed $(( $(date +%s)-start )) seconds"
+failed=0
+for pid in "${workers[@]}"; do wait "$pid" || failed=1; done
+for suite in lead-delivery-authority transactional-email-delivery; do
+  grep -E 'Test Files| Tests |FAIL |AssertionError:' "$dir/$suite" | cut -c1-190 | tail -8 || true
+  grep -Eq 'Tests +[1-9][0-9]* passed' "$dir/$suite" || failed=1
+done
+restic check --read-data >/dev/null
+id=$(restic snapshots --json --tag listify-complete | python3 -c 'import json,sys; s=json.load(sys.stdin);assert len(s)==1;print(s[0]["id"])')
+start=$(date +%s)
+ops/vps/restore-stream "$id" "$dir/recovered"
+file="$dir/recovered/database.sql"
+# Fresh MySQL on a separate anonymous volume without network, no host mounts or original credentials.
+unset MYSQL_PWD
+export MYSQL_ROOT_PASSWORD=$(openssl rand -hex 32)
+target=$(docker run -d --network none --cpuset-cpus=0,1 --memory=2300m --memory-swap=2300m -e MYSQL_ROOT_PASSWORD -e MYSQL_DATABASE=listify_test "$image" --innodb-buffer-pool-size=1G --default-time-zone=+00:00)
+trap 'docker stop -t 15 "$target" >/dev/null' EXIT
+for i in {1..90}; do
+  if docker exec "$target" sh -c 'test "$(cat /proc/1/comm)" = mysqld && MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -e "SELECT 1" listify_test' >/dev/null 2>&1; then break; fi
+  sleep 1
+done
+export MYSQL_PWD=$MYSQL_ROOT_PASSWORD
+[[ $(docker exec -e MYSQL_PWD "$target" mysql -uroot -Nse 'SHOW TABLES' listify_test | wc -l) == 0 ]]
+docker exec -i -e MYSQL_PWD "$target" mysql -uroot listify_test <"$file" 2>"$dir/import-errors"
+docker exec -e MYSQL_PWD "$target" "${dump[@]}" -uroot listify_test >"$dir/redump"
+# Compare every DDL line plus the multiset of all row values from the consistent snapshot.
+for f in "$file" "$dir/redump"; do
+  grep -v '^INSERT INTO ' "$f" >"$f.schema"
+  grep '^INSERT INTO ' "$f" | LC_ALL=C sort -S 64M >"$f.rows"
+done
+cmp "$file.schema" "$dir/redump.schema"
+cmp "$file.rows" "$dir/redump.rows"
+tables=$(grep -c '^CREATE TABLE' "$file")
+[[ $tables -ge 241 ]]
+echo "Independent recovery matched $tables tables and $(wc -l <"$file.rows") rows in $(( $(date +%s)-start )) seconds"
+docker stats --no-stream --format '{{.MemUsage}} {{.CPUPerc}}' "$MYSQL_SERVICE" "$target"
+exit "$failed"

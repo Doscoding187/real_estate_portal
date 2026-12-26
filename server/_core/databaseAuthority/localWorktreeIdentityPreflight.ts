@@ -559,8 +559,14 @@ export async function inspectLocalWorktreeIdentityPreflight(input: {
     value: text(row.Value ?? row.value),
   }));
   const observedVariableNames = new Set(authenticationVariables.map(variable => variable.name));
+  // MySQL 8.4 removed default_authentication_plugin. Keep all proxy checks and
+  // authentication_policy mandatory, including when a version is unavailable.
+  const mysql84 =
+    /^8\.4\.\d+(?:[-+.]|$)/.test(serverVersion ?? '') &&
+    !/mariadb|tidb/i.test(`${serverVersion} ${serverVersionComment}`);
   const authenticationVariablesMissing = AUTHENTICATION_VARIABLE_NAMES.filter(
-    name => !observedVariableNames.has(name),
+    name =>
+      !(mysql84 && name === 'default_authentication_plugin') && !observedVariableNames.has(name),
   );
   const authenticationVariablesStatus: PreflightStatus =
     variableRows === null || authenticationVariablesMissing.length > 0 ? 'unverified' : 'verified';

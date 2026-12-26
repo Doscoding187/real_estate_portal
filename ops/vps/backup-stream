@@ -2,5 +2,12 @@
 # Only publish snapshots whose producer and encrypted repository write both succeeded.
 set -euo pipefail
 run=$(cat /proc/sys/kernel/random/uuid)
-"$@" | restic backup --stdin --stdin-filename database.sql --tag "$run"
+# A successful producer with zero output must never advance the recovery point.
+"$@" | python3 -c '
+import shutil,sys
+first=sys.stdin.buffer.read(1)
+if not first: sys.exit("Empty backup stream refused")
+sys.stdout.buffer.write(first)
+shutil.copyfileobj(sys.stdin.buffer, sys.stdout.buffer)
+' | restic backup --stdin --stdin-filename database.sql --tag "$run"
 restic tag --tag "$run" --add listify-complete --remove "$run"
