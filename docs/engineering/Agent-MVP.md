@@ -1,6 +1,6 @@
 # Agent Operating Engine — MVP Journey (living report)
 
-_Last updated 2026-12-26 · VM3 disposable verification · draft #846 · no deployment_
+_Last updated 2026-12-26 · VM3 technical rehearsal passed · commercial HOLD · draft #846 · no deployment_
 
 This file is the authoritative engineering record for the Agent MVP
 workstream. It is synchronized to the founder's Obsidian vault
@@ -8,7 +8,21 @@ workstream. It is synchronized to the founder's Obsidian vault
 `scripts/sync-engineering-report.sh`. Update this file at material
 milestones; never edit the vault copy independently.
 
-## 26 December 2026 · Disposable runner qualification
+## 26 December 2026 · Final bounded pre-purchase result
+
+[Draft PR #846](https://github.com/Doscoding187/real_estate_portal/pull/846) remains unmerged on `infra/vm3-prepurchase-20261226`. The following evidence supersedes the interim run notes below. Keep purchase and sales paused until the all-in cost and exit from overlapping hosting are resolved. No provider or production changes were made.
+
+**Technical rehearsal passed on `0e59e6e6`.** GitHub tested merge revision `0350ba79` in [run 51951360212](https://github.com/Doscoding187/real_estate_portal/actions/runs/51951360212). Dedicated infrastructure branch with commits `658f7b27`, `a36f21c6`, `125f275e` and `0e59e6e6` on `c9435dcd`. No change to Agent features or the migration baseline.
+
+- [Database](https://github.com/Doscoding187/real_estate_portal/actions/runs/51951360212/job/160623862188) passed all 224 migrations through 0223 on MySQL 8.4.13.1 (server 8.4.13), 241 application tables, all 47 enforced CHECKs, credential grants, FK and lifecycle checks. Local and hosted `pnpm db:authority:check` passed 918 tests.
+- [Constrained verification](https://github.com/Doscoding187/real_estate_portal/actions/runs/51951360212/job/160623862220) passed both B04 browser cases, 26 Agent and renewal integrations, 10 lead and 15 transactional email tests. Both worker test processes overlapped all 4.518 s of the encrypted backup. A separate blank MySQL instance matched all 162,366 rows, 243 tables including ledgers, 3,393 physical columns, DDL and next-ID checks in 25 s from extraction. The earlier discrepancy was redundant charset spelling. Physical column metadata is checked independently.
+- Shared two-CPU quota, affinity and 6 GiB memory limit with swap off for MySQL, Redis and the active test steps. Peak 3.55 GiB, zero OOM kills. The test runtime and browser ran inside this limit. The build, separate restore instance and isolated paired image checks ran outside it. Worker provider transports were simulated.
+- [Paired image](https://github.com/Doscoding187/real_estate_portal/actions/runs/51951360212/job/160623862335) built and passed Caddy routes, maintenance and admission checks. Recreated the healthy web container after rejecting an invalid revision in 1 s. The rollout script used simulated readiness and Docker responses. No image was published.
+- [Repository checks](https://github.com/Doscoding187/real_estate_portal/actions/runs/51951360212/job/160625543279) passed `pnpm run lint:tsnocheck-baseline`, `pnpm run lint:check` and `pnpm run type-check`. Local ESLint had 0 errors. Local TypeScript exhausted the limited heap. Hosted TypeScript passed. `git diff --check`, the application build and the separate geography browser job passed. See the live checks for the broader repository suite.
+
+Keep commercial and hosting decisions separate. The runner cannot establish actual disk and network behavior, production credentials, provider delivery, off-host restore times or a full live service rollback. Require separate approval before purchase, protected provisioning, deployment, DNS, billing or paid intake.
+
+## 26 December 2026 · Interim runner qualification
 
 **Draft only.** [PR #846](https://github.com/Doscoding187/real_estate_portal/pull/846), branch `infra/vm3-prepurchase-20261226`, commits `658f7b27` and `a36f21c6` on merged `c9435dcd`. No production, customer, sales or provider action. No product changes.
 
