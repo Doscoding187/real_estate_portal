@@ -130,7 +130,12 @@ describe('isolated CI physical credential boundary', () => {
     // The jobs that reach the isolated CI database are named, so a new job that
     // touches it has to be added here deliberately. Each named job provisions
     // its own migration identity and its own runtime identity.
-    const BOOTSTRAP_JOBS = ['db-contract-verification', 'test', 'browser-journey'];
+    const BOOTSTRAP_JOBS = [
+      'db-contract-verification',
+      'test',
+      'browser-journey',
+      'vm-three-verification',
+    ];
     for (const job of BOOTSTRAP_JOBS) {
       const block =
         workflow.match(new RegExp(`\\n  ${job}:[\\s\\S]*?(?=\\n  [a-z-]+:)`))?.[0] ?? '';

@@ -17,7 +17,7 @@ const u = new URL(process.env.DATABASE_VERIFIER_URL)
 if (u.host !== "127.0.0.1:3306" || u.pathname !== "/listify_test" || u.username !== "listify_ci_verifier") process.exit(1)
 process.stdout.write(decodeURIComponent(u.password))')
 [[ -n $MYSQL_PWD ]]
-dump=(mysqldump --single-transaction --quick --no-tablespaces --set-gtid-purged=OFF --hex-blob --skip-triggers --skip-add-drop-table --skip-add-locks --skip-comments --skip-extended-insert --skip-dump-date)
+dump=(mysqldump --no-autocommit --single-transaction --quick --no-tablespaces --set-gtid-purged=OFF --hex-blob --skip-triggers --skip-add-drop-table --skip-add-locks --skip-comments --skip-extended-insert --skip-dump-date)
 # The baseline has no triggers. Refuse to omit any on future runs.
 [[ $(docker exec "$MYSQL_SERVICE" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -Nse "SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()" listify_test') == 0 ]]
 # Start two independent integration processes with provider doubles. No live transports.
@@ -60,8 +60,44 @@ for f in "$file" "$dir/redump"; do
   grep -v '^INSERT INTO ' "$f" >"$f.schema"
   grep '^INSERT INTO ' "$f" | LC_ALL=C sort -S 64M >"$f.rows"
 done
-cmp "$file.schema" "$dir/redump.schema"
-cmp "$file.rows" "$dir/redump.rows"
+# Report only the table of a row mismatch. Do not print row contents.
+if ! cmp "$file.rows" "$dir/redump.rows"; then
+  LC_ALL=C comm -3 "$file.rows" "$dir/redump.rows" | cut -d '`' -f 2 | LC_ALL=C sort | uniq -c
+  exit 1
+fi
+echo "All $(wc -l <"$file.rows") restored rows match the consistent snapshot"
+# Compare all DDL, including keys, constraints, column order and table options.
+# A next-ID watermark can advance during import, but must never regress.
+python3 - "$file.schema" "$dir/redump.schema" <<'PYTHON'
+from pathlib import Path
+import re,sys
+def schema(file):
+    lines = Path(file).read_bytes().splitlines()
+    counters = {}
+    table = None
+    for i,line in enumerate(lines):
+        if line.startswith(b'CREATE TABLE '):
+            table = line.split(b'`')[1]
+        if line.startswith(b') ENGINE='):
+            counter = re.search(rb' AUTO_INCREMENT=([0-9]+)', line)
+            counters[table] = int(counter[1]) if counter else 1
+            lines[i] = re.sub(rb' AUTO_INCREMENT=[0-9]+', b'', line)
+    return lines,counters
+before,old = schema(sys.argv[1])
+after,new = schema(sys.argv[2])
+if before != after:
+    import difflib
+    changes = difflib.unified_diff([s.decode('utf8','replace') for s in before],
+                                   [s.decode('utf8','replace') for s in after],n=1)
+    for i,line in enumerate(changes):
+        if i == 20: break
+        print(line[:200])
+    raise SystemExit("Restored DDL mismatch")
+for name,watermark in old.items():
+    if new[name] < watermark: raise SystemExit("ID regression on " + name.decode())
+    if new[name] > watermark: print("Next ID advanced",name.decode(),watermark,new[name])
+print("All schema definitions and next-ID checks passed")
+PYTHON
 tables=$(grep -c '^CREATE TABLE' "$file")
 [[ $tables -ge 241 ]]
 echo "Independent recovery matched $tables tables and $(wc -l <"$file.rows") rows in $(( $(date +%s)-start )) seconds"

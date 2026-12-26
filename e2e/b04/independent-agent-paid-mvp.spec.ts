@@ -10,6 +10,7 @@ import {
 } from '../../server/_core/databaseAuthority/connectionAuthority';
 import { resolveDatabaseAuthority } from '../../server/_core/databaseAuthority/context';
 
+import { installSyntheticLegalRelease } from '../../server/test-utils/legalReleaseFixture';
 import { emailCapture } from './artifacts';
 
 const apiOrigin = 'http://localhost:5000';
@@ -42,6 +43,7 @@ const primaryAgentCredentials: AgentCredentials = {
   phoneNumber: '+27820000010',
 };
 
+let ciLegal: Awaited<ReturnType<typeof installSyntheticLegalRelease>> | undefined;
 let connection: AuthoritySqlConnection | undefined;
 let fixtureAgent: { userId: number; agentId: number } | undefined;
 let fixturePaymentReference = '';
@@ -176,6 +178,7 @@ async function registerAndVerifyAgent(
   await registration.locator('input[name="phoneNumber"]').fill(credentials.phoneNumber);
   await registration.locator('input[name="password"]').fill(credentials.password);
   await registration.locator('input[name="confirmPassword"]').fill(credentials.password);
+  await expect(registration.locator('#registration-terms')).toBeVisible();
   await registration.locator('#registration-terms').click();
   const registrationResponse = page.waitForResponse(
     candidate =>
@@ -676,6 +679,9 @@ test.describe('B04 Independent Agent paid MVP value loop', () => {
     );
     const password = reviewerPassword();
     if (isolatedCI) {
+      // A blank CI schema has no active consent bundle. Use the governed fixture
+      // through test-fixture authority, without changing the runtime grants.
+      ciLegal = await installSyntheticLegalRelease();
       // A fresh synthetic account only. Never promote or overwrite an existing reviewer.
       const { hashPleReviewerPassword } = await import(
         '../../server/_core/databaseAuthority/dataAdapters/pleReviewerFixture'
@@ -697,7 +703,11 @@ test.describe('B04 Independent Agent paid MVP value loop', () => {
     try {
       await archiveJourneyArtifacts();
     } finally {
-      await connection?.end();
+      try {
+        await ciLegal?.cleanup();
+      } finally {
+        await connection?.end();
+      }
     }
   });
 
