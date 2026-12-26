@@ -64,6 +64,15 @@ start=$(date +%s)
 ops/vps/restore-stream "$id" "$dir/recovered"
 file="$dir/recovered/database.sql"
 # Fresh MySQL on a separate anonymous volume without network, no host mounts or original credentials.
+# MySQL may show an explicit CHARACTER SET after a logical restore. Compare
+# effective column definitions including charset and collation on both servers.
+columns='SELECT TABLE_NAME, ORDINAL_POSITION, COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE,
+  HEX(COLUMN_DEFAULT), CHARACTER_SET_NAME, COLLATION_NAME, COLUMN_KEY, EXTRA,
+  HEX(COLUMN_COMMENT), HEX(GENERATION_EXPRESSION), SRS_ID
+  FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()
+  ORDER BY BINARY TABLE_NAME, ORDINAL_POSITION'
+docker exec -e MYSQL_PWD "$MYSQL_SERVICE" mysql -ulistify_ci_verifier -NB -e "$columns" listify_test >"$dir/source-columns"
+test -s "$dir/source-columns"
 unset MYSQL_PWD
 export MYSQL_ROOT_PASSWORD=$(openssl rand -hex 32)
 target=$(docker run -d --network none --cpuset-cpus=0,1 --memory=2300m --memory-swap=2300m -e MYSQL_ROOT_PASSWORD -e MYSQL_DATABASE=listify_test "$image" --innodb-buffer-pool-size=1G --default-time-zone=+00:00)
@@ -76,6 +85,9 @@ export MYSQL_PWD=$MYSQL_ROOT_PASSWORD
 [[ $(docker exec -e MYSQL_PWD "$target" mysql -uroot -Nse 'SHOW TABLES' listify_test | wc -l) == 0 ]]
 docker exec -i -e MYSQL_PWD "$target" mysql -uroot listify_test <"$file" 2>"$dir/import-errors"
 docker exec -e MYSQL_PWD "$target" "${dump[@]}" -uroot listify_test >"$dir/redump"
+docker exec -e MYSQL_PWD "$target" mysql -uroot -NB -e "$columns" listify_test >"$dir/restored-columns"
+cmp "$dir/source-columns" "$dir/restored-columns"
+echo "Matched $(wc -l <"$dir/source-columns") physical columns including effective character sets and collations"
 # Compare every DDL line plus the multiset of all row values from the consistent snapshot.
 for f in "$file" "$dir/redump"; do
   grep -v '^INSERT INTO ' "$f" >"$f.schema"
@@ -99,6 +111,10 @@ def schema(file):
     for i,line in enumerate(lines):
         if line.startswith(b'CREATE TABLE '):
             table = line.split(b'`')[1]
+        # Only remove redundant spelling immediately before the same collation.
+        # The full information_schema comparison above is independent of this.
+        if line.startswith(b'  `'):
+            lines[i] = re.sub(rb' CHARACTER SET ([a-zA-Z0-9]+)(?= COLLATE \1_)', b'', line)
         if line.startswith(b') ENGINE='):
             counter = re.search(rb' AUTO_INCREMENT=([0-9]+)', line)
             counters[table] = int(counter[1]) if counter else 1
