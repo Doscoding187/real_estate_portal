@@ -20,22 +20,43 @@ process.stdout.write(decodeURIComponent(u.password))')
 dump=(mysqldump --no-autocommit --single-transaction --quick --no-tablespaces --set-gtid-purged=OFF --hex-blob --skip-triggers --skip-add-drop-table --skip-add-locks --skip-comments --skip-extended-insert --skip-dump-date)
 # The baseline has no triggers. Refuse to omit any on future runs.
 [[ $(docker exec "$MYSQL_SERVICE" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -Nse "SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE()" listify_test') == 0 ]]
-# Start two independent integration processes with provider doubles. No live transports.
+# Start the existing delivery integrations together. Use real Vitest readiness
+# and the measured process intervals instead of assuming a fixed startup time.
+suites=(lead-delivery-authority transactional-email-delivery)
 workers=()
-for suite in lead-delivery-authority transactional-email-delivery; do
-  pnpm test:authority -- --project server --minWorkers=1 --maxWorkers=1 --no-file-parallelism "server/__tests__/integration.$suite.test.ts" >"$dir/$suite" 2>&1 &
+for suite in "${suites[@]}"; do
+  (
+    status=0
+    pnpm test:authority -- --project server --minWorkers=1 --maxWorkers=1 --no-file-parallelism "server/__tests__/integration.$suite.test.ts" >"$dir/$suite" 2>&1 || status=$?
+    date +%s%3N >"$dir/$suite.end"
+    exit "$status"
+  ) &
   workers+=("$!")
 done
-sleep 4
-start=$(date +%s)
-for pid in "${workers[@]}"; do kill -0 "$pid"; done
-ops/vps/backup-stream docker exec -e MYSQL_PWD "$MYSQL_SERVICE" "${dump[@]}" -ulistify_ci_verifier listify_test >"$dir/backup"
-echo "Encrypted backup elapsed $(( $(date +%s)-start )) seconds"
 failed=0
+for suite in "${suites[@]}"; do
+  for i in {1..150}; do
+    if [[ -e $dir/$suite.end ]] || grep -q 'RUN ' "$dir/$suite" 2>/dev/null; then break; fi
+    sleep 0.1
+  done
+  if ! grep -q 'RUN ' "$dir/$suite"; then
+    echo "Worker test did not signal readiness: $suite"
+    failed=1
+  fi
+done
+start=$(date +%s%3N)
+ops/vps/backup-stream docker exec -e MYSQL_PWD "$MYSQL_SERVICE" "${dump[@]}" -ulistify_ci_verifier listify_test >"$dir/backup"
+finish=$(date +%s%3N)
+echo "Encrypted backup elapsed $((finish-start)) ms"
 for pid in "${workers[@]}"; do wait "$pid" || failed=1; done
-for suite in lead-delivery-authority transactional-email-delivery; do
-  grep -E 'Test Files| Tests |FAIL |AssertionError:' "$dir/$suite" | cut -c1-190 | tail -8 || true
-  grep -Eq 'Tests +[1-9][0-9]* passed' "$dir/$suite" || failed=1
+for suite in "${suites[@]}"; do
+  end=$(cat "$dir/$suite.end")
+  if (( end > finish )); then end=$finish; fi
+  echo "$suite process overlap with backup $((end-start)) ms"
+  if (( end <= start )); then failed=1; fi
+  sed -E 's/\x1B\[[0-9;]*[mK]//g' "$dir/$suite" >"$dir/summary"
+  grep -E 'Test Files| Tests |FAIL |Error:|refused|Cannot find|ELIFECYCLE' "$dir/summary" | cut -c1-190 | tail -12 || true
+  grep -Eq 'Tests +[1-9][0-9]* passed' "$dir/summary" || failed=1
 done
 restic check --read-data >/dev/null
 id=$(restic snapshots --json --tag listify-complete | python3 -c 'import json,sys; s=json.load(sys.stdin);assert len(s)==1;print(s[0]["id"])')

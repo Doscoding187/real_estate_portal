@@ -1,12 +1,21 @@
 # Agent Operating Engine — MVP Journey (living report)
 
-_Last updated 2026-12-26 · HOLD purchase · VM3 paired release locally rehearsed in part · unmerged on c9435dcd_
+_Last updated 2026-12-26 · VM3 disposable verification · draft #846 · no deployment_
 
 This file is the authoritative engineering record for the Agent MVP
 workstream. It is synchronized to the founder's Obsidian vault
 (`03 - Build and Technical/Engineering Reports/Agent-MVP.md`) by
 `scripts/sync-engineering-report.sh`. Update this file at material
 milestones; never edit the vault copy independently.
+
+## 26 December 2026 · Disposable runner qualification
+
+**Draft only.** [PR #846](https://github.com/Doscoding187/real_estate_portal/pull/846), branch `infra/vm3-prepurchase-20261226`, commits `658f7b27` and `a36f21c6` on merged `c9435dcd`. No production, customer, sales or provider action. No product changes.
+
+- The [pinned DB job](https://github.com/Doscoding187/real_estate_portal/actions/runs/51949782201/job/160618877516) passed on MySQL Community 8.4.13 from image 8.4.13.1. Fresh chain through 0223, schema congruency, consumer readiness, 47 enforced CHECKs, FK and lifecycle verification and actual grants matching the isolated CI plan. Native production bootstrap remains a separate authority decision.
+- The [paired image job](https://github.com/Doscoding187/real_estate_portal/actions/runs/51949782201/job/160618877738) passed the clean build, non-root artifact guard, network-isolated web container recreation after a rejected revision, routing and simulated rollback. No registry publication or full database-backed production rollback.
+- [Restricted runner](https://github.com/Doscoding187/real_estate_portal/actions/runs/51949782201/job/160618877305) passed both Agent browser cases with governed synthetic legal content and a fresh synthetic reviewer, plus 26 Agent and renewal integrations. Aggregate 2 CPU quota and 6 GiB cap included the database, Redis, test runtime, browser and Vite. Peak 4,034,609,152 bytes and zero OOM kills. Provider I/O, persistent delivery and simultaneous production traffic remain unproven.
+- The first recovery run flagged a schema difference. The second stopped at a worker timing assumption before a new snapshot. Require measured overlap, successful tests, full restored row and DDL comparison, and a separate operational review before ordering. Keep spend and commercial acceptance on hold pending the outcome.
 
 ## 26 December 2026 · VM3 paired release rehearsal
 
