@@ -51,7 +51,7 @@ jobs:
 
     services:
       mysql:
-        image: mysql:8.4.7@sha256:0426ec38c7a10aa45ba383887df7878f74ee70e2fd589c7b69207f3577901903
+        image: mysql:8.4.13.1@sha256:5f6879400661ce93f2d9080c9855cb8b3e2a65b1a509986abb21e78f44268b00
         env:
           MYSQL_ROOT_PASSWORD: test_password
           MYSQL_DATABASE: listify_test
@@ -288,7 +288,7 @@ jobs:
 
     services:
       mysql:
-        image: mysql:8.4.7@sha256:0426ec38c7a10aa45ba383887df7878f74ee70e2fd589c7b69207f3577901903
+        image: mysql:8.4.13.1@sha256:5f6879400661ce93f2d9080c9855cb8b3e2a65b1a509986abb21e78f44268b00
         env:
           MYSQL_ROOT_PASSWORD: test_password
           MYSQL_DATABASE: listify_test
@@ -464,7 +464,7 @@ jobs:
 
     services:
       mysql:
-        image: mysql:8.4.7@sha256:0426ec38c7a10aa45ba383887df7878f74ee70e2fd589c7b69207f3577901903
+        image: mysql:8.4.13.1@sha256:5f6879400661ce93f2d9080c9855cb8b3e2a65b1a509986abb21e78f44268b00
         env:
           MYSQL_ROOT_PASSWORD: test_password
           MYSQL_DATABASE: listify_test
@@ -565,6 +565,128 @@ jobs:
           --project="Desktop Chrome"
           --reporter=line
 
+  vm-three-verification:
+    name: VM3 disposable verification
+    permissions:
+      contents: read
+    if: github.head_ref == 'infra/vm3-prepurchase-20261226' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      CI: 'true'
+      APP_ENV: test
+      NODE_ENV: test
+      JWT_SECRET: ci-disposable-session-signing-key-not-for-production
+      APP_URL: http://localhost:5000
+      FRONTEND_URL: http://localhost:5177
+      VITE_API_URL: http://localhost:5000
+      VITE_API_BASE_URL: http://localhost:5000
+
+    services:
+      mysql:
+        image: mysql:8.4.13.1@sha256:5f6879400661ce93f2d9080c9855cb8b3e2a65b1a509986abb21e78f44268b00
+        env:
+          MYSQL_ROOT_PASSWORD: test_password
+          MYSQL_DATABASE: listify_test
+        ports:
+          - 127.0.0.1:3306:3306
+        options: >-
+          --cgroup-parent=vmthree.slice --cpuset-cpus=0,1 --memory=2300m --memory-swap=2300m
+          --health-cmd="mysqladmin ping"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=8
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.24.0'
+          cache: 'pnpm'
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install the browser
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Provision isolated CI migration identity
+        env:
+          DATABASE_URL: ''
+          LISTIFY_E2E_DATABASE_URL: ''
+          DATABASE_BOOTSTRAP_URL: mysql://root:test_password@127.0.0.1:3306/listify_test
+          ISOLATED_CI_BOOTSTRAP_PHASE: migration-only
+        run: pnpm db:ci:identities:bootstrap
+
+      - name: Apply fresh canonical migrations
+        run: pnpm db:migrate:test
+
+      - name: Provision isolated CI runtime identities
+        env:
+          DATABASE_URL: ''
+          LISTIFY_E2E_DATABASE_URL: ''
+          DATABASE_BOOTSTRAP_URL: mysql://root:test_password@127.0.0.1:3306/listify_test
+          ISOLATED_CI_BOOTSTRAP_PHASE: full
+        run: pnpm db:ci:identities:bootstrap
+
+      # All admitted Place territories are the single geography reference data lane.
+      # OSM-only assertions remain disposable-only; this is not a production release.
+      - name: Prepare admitted Place integration fixtures
+        run: pnpm db:places:prepare-national
+
+      - name: Verify admitted Place integration fixtures
+        run: pnpm db:places:verify-national
+
+      - name: Prepare canonical disposable foundation data
+        run: pnpm db:foundation:prepare
+
+      - name: Verify canonical disposable foundation data
+        run: pnpm db:foundation:verify
+
+      - name: Prepare canonical disposable scenario data
+        env:
+          LOCAL_DEMO_AGENCY_PASSWORD: ci-local-demo-password
+        run: pnpm db:scenario:prepare
+
+      - name: Verify canonical disposable scenario data
+        run: pnpm db:scenario:verify
+
+      - name: Start isolated cache and measure the available host
+        run: |
+          nproc
+          free -m
+          df -h .
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends restic
+          docker run -d --name vm3redis --cgroup-parent=vmthree.slice --cpuset-cpus=0,1 --memory=384m --memory-swap=384m -p 127.0.0.1:6379:6379 redis@sha256:a99021b1e36a5820dbd79c04eba297494feeb9e7840f340da0cbbcd0f245ba07 redis-server --appendonly yes --maxmemory 192mb --maxmemory-policy noeviction --requirepass ci-ephemeral-only
+          echo 'REDIS_URL=redis://default:ci-ephemeral-only@127.0.0.1:6379' >> "$GITHUB_ENV"
+          echo 'B04_READY=true' >> "$GITHUB_ENV"
+      - name: Agent registration through EFT and retained follow-up, plus account isolation
+        run: |
+          export LOCAL_PLE_REVIEWER_PASSWORD=$(openssl rand -hex 24)
+          echo "::add-mask::$LOCAL_PLE_REVIEWER_PASSWORD"
+          bash ops/vps/ci-limit pnpm test:browser:authority -- --config playwright.b04-independent-agent.config.ts --reporter=line
+      - name: Agent and renewal integration
+        if: ${{ !cancelled() && env.B04_READY == 'true' }}
+        run: |
+          bash ops/vps/ci-limit pnpm test:authority -- --project server --minWorkers=1 --maxWorkers=1 --no-file-parallelism server/__tests__/integration.agent-launch-journey.test.ts server/__tests__/commercial-launch-access-s4.integration.test.ts
+      - name: Worker concurrency, encrypted snapshot and isolated database recovery
+        if: ${{ !cancelled() && env.B04_READY == 'true' }}
+        env:
+          MYSQL_SERVICE: ${{ job.services.mysql.id }}
+        run: bash ops/vps/ci-limit bash ops/vps/ci-recovery
+
   build:
     name: Build Application
     runs-on: ubuntu-latest
@@ -609,5 +731,19 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Build the Azure container image
-        run: docker build --target runtime --tag property-listify-api:ci .
+      - uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.24.0'
+
+      - name: Build and inspect the paired VM3 image without publishing
+        run: bash ops/vps/build-image property-listify-api:ci
+
+      - name: Verify routes and recover from a rejected revision on the disposable runner
+        if: github.head_ref == 'infra/vm3-prepurchase-20261226' && github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends caddy
+          bash ops/vps/ci-image

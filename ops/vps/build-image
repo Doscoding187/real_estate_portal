@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Local release assembly on a clean build machine. No registry push.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+tag=${1:?local image tag required}
+[[ -z $(git status --porcelain) ]] || { echo "Clean checkout required." >&2; exit 1; }
+sha=$(git rev-parse HEAD)
+# Use only tracked inputs and a clean output path, never local env files.
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+git archive "$sha" | tar -x -C "$scratch"
+cd "$scratch"
+env -i PATH="$PATH" HOME="$HOME" pnpm install --frozen-lockfile
+env -i PATH="$PATH" HOME="$HOME" BUILD_SHA="$sha" VITE_DEPLOY_ENV=production \
+  VITE_APP_URL=https://www.propertylistifysa.co.za \
+  VITE_API_URL=https://api.propertylistifysa.co.za \
+  VITE_API_BASE_URL=https://api.propertylistifysa.co.za pnpm build:frontend
+node --import tsx --input-type=module - "$sha" <<'JS'
+import { portableShopfront } from './server/_core/portableShopfront.ts';
+portableShopfront('dist/public', process.argv[2]);
+JS
+if find dist/public \( -name '.env*' -o -type l \) -print -quit | grep -q .; then
+  echo "Unexpected private or linked file in web output" >&2
+  exit 1
+fi
+# The ordinary runtime target and .dockerignore stay API-only. BuildKit's
+# second context exposes only the freshly emitted public directory.
+{ cat Dockerfile; printf '\nCOPY --from=shopfront / /app/dist/public/\n'; } |
+  docker buildx build --load --platform linux/amd64 --build-context shopfront=./dist/public \
+    --build-arg BUILD_SHA="$sha" --tag "$tag" --file - .
+[[ $(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$tag") == "$sha" ]]
+docker run --rm --network none "$tag" node --import tsx --input-type=module -e \
+  'import {portableShopfront} from "./server/_core/portableShopfront.ts"; portableShopfront("/app/dist/public", process.argv[1])' "$sha"

@@ -7,7 +7,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, unquote
 
 def require(value, problem):
     if not value:
@@ -27,13 +27,30 @@ def checked():
             require(not service.get('ports'), name+' published ports')
         if name in ['mysql','redis']:
             require(list(service['networks']) == ['data'], name+' network')
+    pins = {
+        'mysql': 'mysql@sha256:5f6879400661ce93f2d9080c9855cb8b3e2a65b1a509986abb21e78f44268b00',
+        'redis': 'redis@sha256:a99021b1e36a5820dbd79c04eba297494feeb9e7840f340da0cbbcd0f245ba07',
+    }
+    for service, pin in pins.items():
+        require(services[service]['image'] == pin, service+' unreviewed build')
+    require(services['mysql']['command'] == [
+        '--require-secure-transport=ON', '--innodb-buffer-pool-size=1G',
+        '--ssl-ca=/tls/ca.pem', '--ssl-cert=/tls/server.pem', '--ssl-key=/tls/server-key.pem',
+        '--default-time-zone=+00:00'], 'mysql transport or server settings')
+    require(services['redis']['command'] == [
+        'redis-server', '--aclfile', '/run/secrets/redis_acl', '--appendonly', 'yes',
+        '--maxmemory', '192mb', '--maxmemory-policy', 'noeviction'], 'Redis ACL or persistence settings')
+    api = services['api']['environment']
+    require(api['PORT']=='5000' and api['LISTIFY_PORTABLE_SHOPFRONT']=='true'
+            and api['SKIP_FRONTEND']=='true' and api['LISTIFY_PROCESS_ROLE']=='api', 'shopfront binding')
     ports = services['api']['ports']
-    require(len(ports)==1 and ports[0]['host_ip']=='127.0.0.1' and str(ports[0]['published'])=='5000', 'API binding')
+    require(len(ports)==1 and ports[0]['host_ip']=='127.0.0.1' and str(ports[0]['published'])=='5000' and ports[0]['target']==5000, 'API binding')
     target = 'mysql://mysql:3306/listify_property_sa'
     fingerprint = hashlib.sha256(target.encode()).hexdigest()
     for name in ['api','email','lead']:
         env = services[name]['environment']
         require(services[name]['image']==services['api']['image'], 'image mismatch')
+        require(env['BUILD_SHA']==api['BUILD_SHA'], 'revision mismatch')
         require(re.fullmatch('[0-9a-f]{40}',env['BUILD_SHA']), 'commit')
         for key in ['PAID_MVP_ADMITTED_OWNERS','PAID_MVP_SALES_OPEN_UNTIL','PAID_MVP_ENABLED_PRODUCT_KEYS','PAID_MVP_RELEASE_ID','PAID_MVP_APPROVAL_REF',
                     'DATABASE_MIGRATION_URL','DATABASE_ADMIN_URL','MYSQL_ROOT_PASSWORD',
@@ -51,6 +68,12 @@ def checked():
         require(env['DATABASE_CREDENTIAL_CLASS']==role and env['DATABASE_AUTHORITY_APPROVED_FINGERPRINT']==fingerprint, name+' authority')
         redis = urlsplit(env['REDIS_URL'])
         require(redis.scheme=='redis' and redis.hostname=='redis' and redis.port==6379 and redis.password, name+' Redis binding')
+        require(redis.username == 'default' and not redis.path and not redis.query and not redis.fragment,
+                name+' Redis credential shape')
+        acl = Path(model['secrets']['redis_acl']['file']).read_text()
+        expected = Path('redis.acl.template').read_text().replace(
+            'PASSWORD_SHA256', hashlib.sha256(unquote(redis.password).encode()).hexdigest())
+        require(acl.strip()==expected.strip(), name+' Redis ACL mismatch')
         require(env['MEDIA_STORAGE_ADAPTER']=='s3' and env['BILLING_PROOF_STORAGE_ADAPTER']=='s3'
                 and env['BILLING_PROOF_S3_REGION']=='af-south-1' and env['AWS_REGION']=='af-south-1'
                 and env['S3_BUCKET_NAME']==env['AWS_S3_BUCKET']!=env['BILLING_PROOF_S3_BUCKET']

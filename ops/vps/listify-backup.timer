@@ -2,7 +2,8 @@
 Description=Schedule the Property Listify database backup
 
 [Timer]
-OnCalendar=*-*-* *:00/15:00
+OnCalendar=*-*-* *:00/10:00
+AccuracySec=5s
 Persistent=true
 Unit=listify-backup.service
 

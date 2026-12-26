@@ -10,10 +10,11 @@ import {
 } from '../../server/_core/databaseAuthority/connectionAuthority';
 import { resolveDatabaseAuthority } from '../../server/_core/databaseAuthority/context';
 
+import { installSyntheticLegalRelease } from '../../server/test-utils/legalReleaseFixture';
 import { emailCapture } from './artifacts';
 
 const apiOrigin = 'http://localhost:5000';
-const reviewerEmail = 'ple-reviewer@listify.local';
+let reviewerEmail = 'ple-reviewer@listify.local';
 const runId = randomUUID();
 const agentEmail = `b04-agent-${runId}@invalid.example`;
 const agentPassword = `B04!${randomUUID()}9a`;
@@ -42,6 +43,7 @@ const primaryAgentCredentials: AgentCredentials = {
   phoneNumber: '+27820000010',
 };
 
+let ciLegal: Awaited<ReturnType<typeof installSyntheticLegalRelease>> | undefined;
 let connection: AuthoritySqlConnection | undefined;
 let fixtureAgent: { userId: number; agentId: number } | undefined;
 let fixturePaymentReference = '';
@@ -176,6 +178,7 @@ async function registerAndVerifyAgent(
   await registration.locator('input[name="phoneNumber"]').fill(credentials.phoneNumber);
   await registration.locator('input[name="password"]').fill(credentials.password);
   await registration.locator('input[name="confirmPassword"]').fill(credentials.password);
+  await expect(registration.locator('#registration-terms')).toBeVisible();
   await registration.locator('#registration-terms').click();
   const registrationResponse = page.waitForResponse(
     candidate =>
@@ -661,8 +664,11 @@ test.describe('B04 Independent Agent paid MVP value loop', () => {
     // run them as the runtime-backed demo seed identity instead of the
     // DDL-only migration role bound to test-fixture on local targets.
     const authority = resolveDatabaseAuthority({ operation: 'demo-seed' });
+    const isolatedCI =
+      authority.context.targetClass === 'disposable-test' &&
+      authority.context.credentialSource === 'isolated-ci-role-url';
     if (
-      authority.context.targetClass !== 'disposable-worktree' ||
+      (!isolatedCI && authority.context.targetClass !== 'disposable-worktree') ||
       authority.context.targetFingerprintHash !== process.env.DATABASE_AUTHORITY_PARENT_FINGERPRINT
     ) {
       throw new Error('B04 browser proof requires the exact owned disposable target.');
@@ -671,14 +677,37 @@ test.describe('B04 Independent Agent paid MVP value loop', () => {
       authority,
       authorizeDatabaseOperation(authority, { root: process.cwd() }),
     );
-    reviewerPassword();
+    const password = reviewerPassword();
+    if (isolatedCI) {
+      // A blank CI schema has no active consent bundle. Use the governed fixture
+      // through test-fixture authority, without changing the runtime grants.
+      ciLegal = await installSyntheticLegalRelease();
+      // A fresh synthetic account only. Never promote or overwrite an existing reviewer.
+      const { hashPleReviewerPassword } = await import(
+        '../../server/_core/databaseAuthority/dataAdapters/pleReviewerFixture'
+      );
+      reviewerEmail = `b04-review-${runId}@invalid.example`;
+      await connection.execute(
+        `INSERT INTO users
+          (openId, email, passwordHash, name, firstName, lastName, loginMethod,
+           emailVerified, role, plan, trialStatus, onboarding_complete, onboarding_step,
+           subscription_tier, subscription_status, isSubaccount)
+         VALUES (?, ?, ?, 'B04 Reviewer', 'B04', 'Reviewer', 'email', 1,
+                 'super_admin', 'trial', 'active', 1, 0, 'free', 'trial', 0)`,
+        [`b04-${runId}`, reviewerEmail, await hashPleReviewerPassword(password)],
+      );
+    }
   });
 
   test.afterAll(async () => {
     try {
       await archiveJourneyArtifacts();
     } finally {
-      await connection?.end();
+      try {
+        await ciLegal?.cleanup();
+      } finally {
+        await connection?.end();
+      }
     }
   });
 

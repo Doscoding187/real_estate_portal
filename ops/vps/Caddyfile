@@ -1,3 +1,57 @@
-{$API_HOST} {
-    reverse_proxy 127.0.0.1:5000
+# Direct connection only, no CDN or delegated proxy IPs. Default to closed
+# for external clients. Change the allow-list only through attended admission.
+(admission) {
+	@denied not remote_ip {$LISTIFY_ALLOWED_CIDRS:127.0.0.1/32}
+	respond @denied 403
+}
+
+(api_upstream) {
+	reverse_proxy 127.0.0.1:5000 {
+		header_up Host api.propertylistifysa.co.za
+	}
+}
+
+propertylistifysa.co.za {
+	route {
+		import admission
+		redir https://www.propertylistifysa.co.za{uri} 307
+	}
+}
+
+api.propertylistifysa.co.za {
+	route {
+		import admission
+		import api_upstream
+	}
+}
+
+www.propertylistifysa.co.za {
+	route {
+		import admission
+		@metadata path /robots.txt /sitemap.xml /sitemap-*.xml
+		handle @metadata {
+			reverse_proxy 127.0.0.1:5000 {
+				header_up Host api.propertylistifysa.co.za
+				header_down X-Frame-Options DENY
+				header_down X-Content-Type-Options nosniff
+				header_down Referrer-Policy strict-origin-when-cross-origin
+				header_down Permissions-Policy "camera=(), microphone=(), geolocation=(self)"
+			}
+		}
+		handle {
+			reverse_proxy 127.0.0.1:5000 {
+				header_up Host www.propertylistifysa.co.za
+			}
+		}
+	}
+	handle_errors {
+		header {
+			Cache-Control "no-store"
+			Retry-After "120"
+			X-Robots-Tag "noindex, nofollow, noarchive"
+			X-Content-Type-Options "nosniff"
+			X-Frame-Options "DENY"
+		}
+		respond "Property Listify is temporarily unavailable." 503
+	}
 }

@@ -1,12 +1,51 @@
 # Agent Operating Engine — MVP Journey (living report)
 
-_Last updated 2026-12-24 · Commercial NO-GO · D-008 fresh local schema through 0223 verified · main 0785aea8_
+_Last updated 2026-12-26 · VM3 disposable verification · draft #846 · no deployment_
 
 This file is the authoritative engineering record for the Agent MVP
 workstream. It is synchronized to the founder's Obsidian vault
 (`03 - Build and Technical/Engineering Reports/Agent-MVP.md`) by
 `scripts/sync-engineering-report.sh`. Update this file at material
 milestones; never edit the vault copy independently.
+
+## 26 December 2026 · Disposable runner qualification
+
+**Draft only.** [PR #846](https://github.com/Doscoding187/real_estate_portal/pull/846), branch `infra/vm3-prepurchase-20261226`, commits `658f7b27` and `a36f21c6` on merged `c9435dcd`. No production, customer, sales or provider action. No product changes.
+
+- The [pinned DB job](https://github.com/Doscoding187/real_estate_portal/actions/runs/51949782201/job/160618877516) passed on MySQL Community 8.4.13 from image 8.4.13.1. Fresh chain through 0223, schema congruency, consumer readiness, 47 enforced CHECKs, FK and lifecycle verification and actual grants matching the isolated CI plan. Native production bootstrap remains a separate authority decision.
+- The [paired image job](https://github.com/Doscoding187/real_estate_portal/actions/runs/51949782201/job/160618877738) passed the clean build, non-root artifact guard, network-isolated web container recreation after a rejected revision, routing and simulated rollback. No registry publication or full database-backed production rollback.
+- [Restricted runner](https://github.com/Doscoding187/real_estate_portal/actions/runs/51949782201/job/160618877305) passed both Agent browser cases with governed synthetic legal content and a fresh synthetic reviewer, plus 26 Agent and renewal integrations. Aggregate 2 CPU quota and 6 GiB cap included the database, Redis, test runtime, browser and Vite. Peak 4,034,609,152 bytes and zero OOM kills. Provider I/O, persistent delivery and simultaneous production traffic remain unproven.
+- The first recovery run flagged a schema difference. The second stopped at a worker timing assumption before a new snapshot. Require measured overlap, successful tests, full restored row and DDL comparison, and a separate operational review before ordering. Keep spend and commercial acceptance on hold pending the outcome.
+
+## 26 December 2026 · VM3 paired release rehearsal
+
+**HOLD purchase and paid intake.** Keep Elitehost VM3 as the candidate. The remaining technical purchase tests can run on a separate disposable Linux amd64 runner. They do not require renting a server. No live probes, purchases, account, DNS, certificate, shared database or production changes were made.
+
+**Unmerged work.** Branch `infra/vm3-prepurchase-20261226` on merged `c9435dcdf3d073c65ad9caf07c1cdefc3787a65d` (#844). Local changes only, no PR, image publication or deployment. The Agent product, migrations and commercial rules are unchanged. This milestone supersedes the earlier API-only routing and image selection findings below. See `ops/vps/README.md` for installation, gates, worker admission, backup and rollback.
+
+- One application image pairs a production web build with the API by full Git revision. Caddy defaults to restricted direct clients, redirects the apex to HTTPS www with 307, pins the upstream Host, and handles robots and sitemap responses through the API. Only the loopback API port is published. CPU and memory contention and a shared failure domain are the trade-offs. Keep builds off the VM.
+- The portable production handler checks the revision, prepared HTML and app shell. Existing maintenance and development redirect logic stays in use. Require the real approved build inputs and an end-to-end session test before switching. The existing Vercel integration still targets main. Coordinate triggers, DNS ownership, mail records and the rollback window before merging or retiring the old service.
+- MySQL 8.4 no longer reports [default_authentication_plugin](https://dev.mysql.com/doc/refman/8.4/en/mysql-nutshell.html). The diagnostic now accounts for this on the 8.4 line. Authentication policy and proxy checks remain mandatory. No grant or authority relaxation. The local disposable-worktree target was classified and inspected only. No schema apply or account provisioning.
+- Compose checks now reject unexpected data service images or commands, invalid Redis ACLs and an unpaired web role. Redis AOF replay previously lost rate-limit expiry under the restricted ACL. Adding PEXPIREAT preserved both the counter and expiry after restart. Backup runs are scheduled every ten minutes, with empty and failed streams excluded from successful recovery points. A timer alone cannot establish recovery objectives.
+
+### Local evidence and limits
+
+Verified official linux/amd64 manifest, image configuration and selected executable layer hashes. The following are qualification candidates. Full container startup and a published application digest remain open.
+
+| Component | SHA-256 of platform manifest | Observed locally |
+| --- | --- | --- |
+| [MySQL 8.4.13.1](https://hub.docker.com/v2/repositories/library/mysql/tags/8.4.13.1) | `5f6879400661ce93f2d9080c9855cb8b3e2a65b1a509986abb21e78f44268b00` | Server and dump report 8.4.13. Compose flags passed mysqld --validate-config. Help confirmed secure transport, 1 GiB buffer pool, policy and three proxy flags, no mandatory or auto-generated PK. Dump options parsed. No engine initialization, TLS handshake or migration run. |
+| [Redis 8.2.13](https://hub.docker.com/v2/repositories/library/redis/tags/8.2.13) | `a99021b1e36a5820dbd79c04eba297494feeb9e7840f340da0cbbcd0f245ba07` | Private socket only. Anonymous and CONFIG denial, authenticated cache, script, AOF and expiry across restart passed. |
+| [Node 22.24.0 bookworm slim](https://hub.docker.com/v2/repositories/library/node/tags/22.24.0-bookworm-slim) | `3f85f6ebae3420802287ac84c5d8f12390b5b594d1348c23940151ea59a2e3e6` | v22.24.0 ran the web and staged environment checks. The paired container build remains pending. |
+
+- Real Caddy 2.6.2 on loopback, Express and the existing production-mode web artifact at `3d5ce5ef`, with synthetic API, readiness and redirect responses. Passed allowed and denied clients including spoofed headers, apex path and query, host separation, metadata and security headers, national and Agent HTML, deep link, asset, SHA rejection, redirect safety, maintenance GET/HEAD and upstream loss. No customer traffic, ACME, live mail or database. The compared frontend inputs were unchanged through the integration base. This artifact is only a test fixture.
+- Compose 2.40.3 rendered and validated synthetic staging inputs. Restic 0.16.4 completed a 16 MiB encrypted stream round trip, repository integrity and byte comparison. Partial, empty and overwrite cases failed safely. Simulated API and web revision mismatches returned to the old revision with intake paused. No running Docker engine was available. These checks do not establish independent database restore, transactional reconciliation or timed rollback.
+- `pnpm db:authority:check` passed 918 tests in 81 files, 112 classified utilities, inventory of 241 tables and 224 migrations and lifecycle checks. The focused four-file run after pinning passed 37 tests with overlap. The [merged database job](https://github.com/Doscoding187/real_estate_portal/actions/runs/51610242419/job/159520427428) proved the fresh chain through 0223, 47 physical CHECKs and identities on **8.4.7**. The new CI configuration pins all three database services to the candidate. No run on that patch has been claimed.
+- The guest launcher requires 7,168 MiB available including host reserve. One sample showed 2,378 MiB available and under 1 MiB swap free. No cache purges, swap changes, service stops or memory override. Use an existing clean runner with Docker and adequate headroom. A smaller guest cannot qualify VM3.
+
+### Qualification boundary
+
+The next gate is a private-data-free rehearsal on a standard hosted runner. Use the exact image pins, isolated test identities and synthetic transactions. Keep billing and account records outside the public repository. Prior approval, listing, EFT and CRM decisions stand. Require separate purchase, native bootstrap, hosted acceptance and Agent-only opening decisions. No production work is authorized.
 
 ## 24 December 2026 · Fresh disposable schema through 0223 verified locally
 
