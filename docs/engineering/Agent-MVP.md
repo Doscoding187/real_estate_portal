@@ -1,12 +1,22 @@
 # Agent Operating Engine — MVP Journey (living report)
 
-_Last updated 2026-12-27 · VM3 running · private authentication pending · draft #846 · no deployment_
+_Last updated 2026-12-27 · VM3 host prepared · key verification and reboot pending · draft #846 · no deployment_
 
 This file is the authoritative engineering record for the Agent MVP
 workstream. It is synchronized to the founder's Obsidian vault
 (`03 - Build and Technical/Engineering Reports/Agent-MVP.md`) by
 `scripts/sync-engineering-report.sh`. Update this file at material
 milestones; never edit the vault copy independently.
+
+## 27 December 2026 · VM3 initial host preparation
+
+Edward signed into the recovery console. The provider view, console and private SSH connection agreed on the server identity, including the Ed25519 host fingerprint. The Ubuntu 24.04.5 LTS amd64 KVM guest has two EPYC 7443 vCPUs, 5,925 MiB usable RAM, no swap and a 100 GiB virtual disk with 94 GiB free. The 4,908 MiB combined application ceilings leave 1,017 MiB for the OS and other processes at peak. Hosted workload acceptance remains outstanding.
+
+**Host changes only.** Signed Ubuntu package indexes refreshed with zero pending upgrades. Docker 29.1.3, Compose 2.40.3, Restic 0.16.4 and Caddy 2.6.2 installed. Both Caddy units are masked until authorized proxy setup. Journal and container logs bounded, automatic updates and time sync enabled. UFW defaults deny ingress and routing on both IP families. Docker has public uplink forwarding guards and loopback binding defaults. The internal data and outbound networks have zero endpoints. Verified no images, volumes or containers, no failed units and only SSH listening externally.
+
+**Incomplete security work.** The initial SSH rule still allows port 22 from any source and the initial root and password authentication settings remain in place. Finish the operator-owned encrypted SSH key and validate an independent named sudo login before restricting access. Verify recovery, restrict SSH to the approved administration source and confirm a new login before rebooting into the installed 6.8.0-163 kernel. Recheck access, forwarding, time, resources and service health after boot. Never record credentials in this report.
+
+Only host preparation was authorized. The application remains unavailable. No database, application deployment, DNS, certificate or commercial action. No changes to the unmerged implementation on draft #846, branch `infra/vm3-prepurchase-20261226` with CI at `0e59e6e6`.
 
 ## 27 December 2026 · VM3 activation verified
 
