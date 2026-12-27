@@ -4,16 +4,11 @@
 
 ## Protected-operation approval
 
-Edward, as founder, may directly authorize a specifically scoped protected
-operation through an authenticated founder instruction or an attributable
-approved company record. Chief of Staff coordination is optional. This role is
-not a required intermediary and cannot independently authorize operations
-without an explicit delegation from Edward.
-
-Every protected operation retains its existing exact-target, credential,
-plan-digest, acknowledgement, migration, recovery, and least-privilege gates.
-Agents prepare the evidence and never authorize their own protected work.
-Follow the approval sequence in 01-database-operating-playbook.md.
+Edward may directly authorize scoped protected work through an authenticated
+founder instruction or attributable company record. Chief of Staff coordination
+is optional. Existing target, credential, plan, acknowledgement, migration and
+recovery gates remain. Agents cannot authorize their own work. See
+01-database-operating-playbook.md.
 
 Read this file before database work, then read `01-database-operating-playbook.md`.
 Machine-readable pointers and permissions are in `authority-manifest.json` and `operation-policy.json`.
