@@ -87,6 +87,27 @@ or global agent configuration changes as a default.
 
 ## Mandatory database rule
 
+## Protected production authorization
+
+Edward, as Property Listify SA founder, may authorize a specifically scoped
+production operation directly through an authenticated founder instruction or
+an explicitly attributable approved company record. Chief of Staff coordination
+is optional and is not a prerequisite. The Chief of Staff does not
+independently authorize production work unless Edward has explicitly delegated
+that exact authority and scope.
+
+Approval applies only to its named operation and target. A protected plan must
+also have founder approval of its exact target fingerprint, credential class,
+plan digest where applicable, and acknowledgement scope before apply. Prepare
+the read-only plan first when those details are not yet known. Agents cannot
+author or assert their own approval, invent an approval reference or actor, or
+treat broad intent, a merge, or green CI as operational approval.
+
+All existing target verification, credential separation, least-privilege,
+migration, recovery, deployment, DNS, and commercial approval requirements
+remain in force. The Chief of Staff may coordinate or transmit a founder
+decision, but is not a mandatory intermediary.
+
 For database-related agent work, load
 `.agent/skills/property-listify-database-authority/SKILL.md`, then read
 `docs/database-authority/00-database-authority-agent-entry.md` and its mandatory

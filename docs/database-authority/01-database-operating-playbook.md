@@ -226,10 +226,27 @@ history, or approval.
 
 ### Phase 4 — Review and approve
 
+Edward, as Property Listify SA founder, may directly authorize a specifically
+scoped production operation through an authenticated founder instruction or
+an explicitly attributable approved company record. Chief of Staff involvement
+is optional coordination. It is not a prerequisite and does not independently
+authorize production work unless Edward explicitly delegated that authority and
+scope.
+
 Compare the plan to the requested outcome, canonical model, affected consumer,
 and preservation/forward-recovery requirements. For protected work, record the
-approval reference, actor, exact target fingerprint, operation name, plan
-digest, and expected acknowledgement scope.
+approval reference, founder as actor, exact target fingerprint, operation name,
+credential class, plan digest where available, and expected acknowledgement
+scope. The approval must name the operation and target. If the plan digest or
+actual target binding is not yet known, prepare the read-only plan first and
+request approval after presenting those details. Database bootstrap, migration
+apply, serving grants, recovery, deployment, DNS and commercial activation each
+retain distinct authorization boundaries. A broad intent to proceed does not
+approve an unspecified protected operation.
+
+An agent may prepare evidence and plans, but cannot author, assert, or supply
+its own founder approval. Never fabricate an approval reference, actor or
+acknowledgement.
 
 Approval is never inherited from:
 

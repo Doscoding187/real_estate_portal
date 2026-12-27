@@ -1,5 +1,19 @@
 # Database Change Protocol
 
+## Founder approval path for protected changes
+
+A protected production change may be authorized directly by Edward as founder
+through an authenticated founder instruction or an explicitly attributable
+approved company record. Chief of Staff coordination is optional and is not a
+mandatory intermediary. The Chief of Staff cannot independently approve unless
+Edward explicitly delegated the exact authority and scope.
+
+The approval still applies to a named operation and exact target. Capture the
+approved credential class, plan digest, and acknowledgement scope when the plan
+is available. Identity bootstrap, migration application, serving grants,
+recovery, and deployment remain separate authorization decisions. An agent
+must not author or assert its own approval.
+
 **Status:** canonical Database Authority v3 protocol
 **Owner:** Database and Release Engineering
 

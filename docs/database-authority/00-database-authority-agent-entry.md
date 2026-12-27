@@ -2,6 +2,14 @@
 
 **Status:** Database Authority v3 control-plane entry
 
+## Protected-operation approval
+
+Edward may directly authorize scoped protected work through an authenticated
+founder instruction or attributable company record. Chief of Staff coordination
+is optional. Existing target, credential, plan, acknowledgement, migration and
+recovery gates remain. Agents cannot authorize their own work. See
+01-database-operating-playbook.md.
+
 Read this file before database work, then read `01-database-operating-playbook.md`.
 Machine-readable pointers and permissions are in `authority-manifest.json` and `operation-policy.json`.
 
