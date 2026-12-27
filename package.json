@@ -243,6 +243,8 @@
     "db:platform-settings:verify": "tsx scripts/databaseAuthorityCli.ts platform-settings:verify",
     "db:release:ack": "tsx scripts/databaseAuthorityCli.ts worktree:ack --operation=release-apply --credential=migration",
     "db:release:apply": "tsx scripts/databaseAuthorityCli.ts release:apply",
+    "db:vm3:plan": "tsx scripts/databaseAuthorityCli.ts vm3:plan",
+    "db:vm3:apply": "tsx scripts/databaseAuthorityCli.ts vm3:apply",
     "db:release:plan": "tsx scripts/databaseAuthorityCli.ts release:plan",
     "db:release:reference:ack": "tsx scripts/databaseAuthorityCli.ts worktree:ack --operation=release-reference-apply --credential=migration",
     "db:release:reference:apply": "tsx scripts/databaseAuthorityCli.ts release-reference:apply",

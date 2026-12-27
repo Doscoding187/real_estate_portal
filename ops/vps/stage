@@ -29,7 +29,7 @@ for name in ['api.env','worker.env','mysql-root','redis.acl','backup-client.cnf'
 PY
 mkdir -m 700 -- "$dest"
 install -m 600 "$descriptor" "$dest/.env"
-install -m 600 Caddyfile compose.yaml listify-{backup,lead}.{service,timer} "$dest/"
+install -m 600 Caddyfile compose.yaml redis.acl.template listify-{backup,lead}.{service,timer} "$dest/"
 install -m 700 check-stack roll-api backup-stream restore-stream "$dest/"
 # Compose prefers inherited variables over .env. Only allow tool paths.
 env -i PATH="$PATH" HOME="$HOME" COMPOSE_BIN="${COMPOSE_BIN:-}" "$dest/check-stack"

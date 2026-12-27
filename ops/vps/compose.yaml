@@ -39,6 +39,8 @@ services:
     environment:
       <<: *runtime-env
       LISTIFY_PROCESS_ROLE: api
+      PORT: "5000"
+      LISTIFY_PORTABLE_SHOPFRONT: "true"
       DATABASE_CREDENTIAL_CLASS: runtime
     ports: ["127.0.0.1:5000:5000"]
     restart: unless-stopped
@@ -61,6 +63,7 @@ services:
     secrets: [mysql_root, backup_client]
     volumes:
       - mysql_data:/var/lib/mysql
+      - mysql_socket:/var/run/mysqld
       - ${PRIVATE_DIR}/mysql-tls:/tls:ro
     networks: [data]
     mem_limit: 2300m
@@ -91,6 +94,7 @@ networks:
   outbound: {}
 volumes:
   mysql_data: {}
+  mysql_socket: {}
   redis_data: {}
 secrets:
   mysql_ca:

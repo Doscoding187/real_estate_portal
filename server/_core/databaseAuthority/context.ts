@@ -1,4 +1,4 @@
-import { PORTABLE_TARGET } from './portableTarget';
+import { PORTABLE_TARGET, resolveVm3Binding } from './portableTarget';
 import { RECOVERY_VALIDATION_FINGERPRINT } from './recoveryValidationTarget';
 import {
   assertRehearsalSourceBinding,
@@ -38,6 +38,7 @@ const LOCAL_LOOPBACK_PORTS = new Set(['3307']);
 // above remains pinned to 127.0.0.1:3307.
 const TEST_LOOPBACK_PORTS = new Set(['3306', '3307']);
 const REGISTERED_PROTECTED_REMOTE_TARGETS: Readonly<Record<string, 'production'>> = Object.freeze({
+  [PORTABLE_TARGET]: 'production',
   [RECOVERY_VALIDATION_FINGERPRINT]: 'production',
   'mysql://propertylistify-mysql.mysql.database.azure.com:3306/propertylistify_database':
     'production',
@@ -552,7 +553,7 @@ export function resolveDatabaseAuthority(input: {
       ? credentialClass
       : null);
   const resolvedAt = input.resolvedAt ?? new Date();
-  const context: ResolvedDatabaseContext = deepFreeze({
+  const context: ResolvedDatabaseContext = {
     rehearsal: targetClass === 'disposable-rehearsal' ? rehearsalBindingForContext : undefined,
     contextVersion: 1,
     contextId: randomUUID(),
@@ -598,7 +599,9 @@ export function resolveDatabaseAuthority(input: {
       ownershipMatches,
       cleanMainOwnershipMatches,
     },
-  });
+  };
+  context.vm3 = resolveVm3Binding(context, processEnv, targetDatabaseUrl, credentialUrl, identity.originMainHead);
+  deepFreeze(context);
 
   return Object.freeze({
     context,

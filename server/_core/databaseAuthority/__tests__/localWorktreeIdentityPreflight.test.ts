@@ -183,6 +183,43 @@ describe('read-only local worktree identity preflight', () => {
     ).toThrow('exact registered target, owner, and fingerprint binding differs');
   });
 
+  it.each([
+    ['8.4.7', '', 'verified'],
+    ['8.4.13.1', '', 'verified'],
+    ['8.4.13-1.el9', 'authentication_policy', 'unverified'],
+    ['8.4.13', 'mysql_native_password_proxy_users', 'unverified'],
+    ['8.0.46', '', 'unverified'],
+    ['8.4.7-TiDB', '', 'unverified'],
+    ['8.40.1', '', 'unverified'],
+    ['', '', 'unverified'],
+  ])('audits version %s with additional missing variable "%s"', async (version, missing, status) => {
+    const context = setup();
+    const connection = fakeConnection(statement => {
+      if (statement.startsWith('SELECT VERSION()')) {
+        return [{ server_version: version, version_comment: 'MySQL Community Server' }];
+      }
+      const rows = emptyInventory(statement, context.expected.databaseName);
+      if (!statement.startsWith('SHOW GLOBAL VARIABLES')) return rows;
+      return rows.filter(row => {
+        const { Variable_name: name } = row as { Variable_name: string };
+        return name !== 'default_authentication_plugin' && name !== missing;
+      });
+    });
+    const report = await inspectLocalWorktreeIdentityPreflight({
+      authority: context.authority,
+      decision: context.decision,
+      connection,
+      expected: context.expected,
+      profileRoot: context.profileRoot,
+    });
+    expect(report.status).toBe(status);
+    expect(report.server.authenticationVariablesMissing).toEqual(
+      status === 'verified' ? [] : [missing || 'default_authentication_plugin'],
+    );
+    expect(report.executionAuthority).toBe('none');
+    expect(connection.execute).not.toHaveBeenCalled();
+  });
+
   it('reports an existing empty schema accurately and returns no execution authority', async () => {
     const context = setup();
     const connection = fakeConnection(statement =>

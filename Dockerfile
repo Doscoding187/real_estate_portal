@@ -1,9 +1,10 @@
 # syntax=docker/dockerfile:1
 
-# API and separately admitted workers. The frontend stays on Vercel.
+# API and separately admitted workers. ops/vps/build-image adds the verified web artifact.
 # No credentials, migration jobs or frontend build in the serving image.
 
-FROM node:22-bookworm-slim AS deps
+FROM node:22.24.0-bookworm-slim@sha256:3f85f6ebae3420802287ac84c5d8f12390b5b594d1348c23940151ea59a2e3e6 AS base
+FROM base AS deps
 WORKDIR /app
 ENV PNPM_HOME=/pnpm
 ENV PATH="$PNPM_HOME:$PATH"
@@ -11,7 +12,7 @@ RUN corepack enable
 COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile --prod
 
-FROM node:22-bookworm-slim AS runtime
+FROM base AS runtime
 ARG BUILD_SHA
 LABEL org.opencontainers.image.revision=$BUILD_SHA
 WORKDIR /app

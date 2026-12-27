@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Real container replacement with an invalid revision. No registry push or live DB.
+set -euo pipefail
+[[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted ]]
+sha=$(git rev-parse HEAD)
+anchor=$(docker image inspect property-listify-api:ci -f '{{.Id}}')
+[[ $sha == "$(docker image inspect "$anchor" -f '{{index .Config.Labels "org.opencontainers.image.revision"}}')" ]]
+dir=$(mktemp -d)
+entry='import express from "express";
+import {portableShopfront} from "./server/_core/portableShopfront.ts";
+const app=express();
+app.use(portableShopfront("/app/dist/public",process.env.BUILD_SHA));
+app.listen(5000,"127.0.0.1");'
+launch() {
+  instance=$(docker run -d --network none --cpus 2 --memory 1200m --memory-swap 1200m     --cap-drop ALL --security-opt no-new-privileges --env PAID_MVP_SALES_PAUSED=true     --env BUILD_SHA="$1" "$anchor" node --import tsx --input-type=module -e "$entry")
+}
+ready() {
+  for _ in {1..20}; do
+    if docker exec "$instance" node -e '
+      require("node:http").get({host:"127.0.0.1",port:5000,path:"/version.json",
+        headers:{Host:"www.propertylistifysa.co.za"}},r=>{let s="";r.on("data",d=>s+=d);
+        r.on("end",()=>process.exit(r.statusCode===200 && JSON.parse(s).gitSha===process.env.BUILD_SHA ? 0:1))})' 2>/dev/null; then return 0; fi
+    sleep 1
+  done
+  return 1
+}
+launch "$sha"
+ready
+docker cp "$instance:/app/dist/public" "$dir/site"
+docker stop "$instance" >/dev/null
+start=$(date +%s)
+launch 0000000000000000000000000000000000000000
+[[ $(timeout 30 docker wait "$instance") != 0 ]]
+docker logs "$instance" 2>&1 | grep 'Shopfront does not match' >/dev/null
+launch "$sha"
+ready
+echo "Recreated healthy paired web artifact after rejected revision in $(( $(date +%s)-start )) seconds"
+docker stop "$instance" >/dev/null
+pnpm install --frozen-lockfile
+node --import tsx ops/vps/test-shopfront.mts "$dir/site" "$sha"
+ops/vps/test-roll
+ops/vps/test-stack

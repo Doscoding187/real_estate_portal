@@ -51,6 +51,9 @@ export type DatabaseOperationPolicy = {
 };
 
 export type ProtectedDatabaseApproval = {
+  vm3Binding?: string;
+  vm3Operation?: string;
+  vm3Plan?: string;
   reference: string;
   actor: string;
   operation: DatabaseOperation;
@@ -100,6 +103,9 @@ export function protectedDatabaseApprovalFromEnvironment(
     }
   }
   return {
+    vm3Binding: env.DATABASE_AUTHORITY_APPROVED_VM3,
+    vm3Operation: env.DATABASE_AUTHORITY_APPROVED_VM3_OPERATION,
+    vm3Plan: env.DATABASE_AUTHORITY_APPROVED_VM3_PLAN,
     reference: reference ?? '',
     actor: actor ?? '',
     operation: authority.context.operation,
@@ -118,6 +124,7 @@ export function protectedDatabaseApprovalFromEnvironment(
 }
 
 export type AuthorizedDatabaseOperation = {
+  vm3Plan?: string;
   decisionVersion: 1;
   decisionId: string;
   contextId: string;
@@ -421,6 +428,17 @@ export function authorizeDatabaseOperation(
   ) {
     assertProtectedApproval(context, input.approval);
   }
+  if (context.vm3 || input.approval?.vm3Binding || context.operation.startsWith('vm3-')) {
+    const approval = input.approval;
+    if (!context.vm3 || !approval || approval.vm3Binding !== context.vm3.digest ||
+        approval.credentialClass !== context.credentialClass ||
+        (context.credentialClass !== 'worker' && context.credentialClass !== 'runtime' &&
+          approval.vm3Operation !== context.operation) ||
+        ((context.operation.startsWith('vm3-') || context.operation === 'release-apply') &&
+          !/^[a-f0-9]{64}$/.test(approval.vm3Plan ?? ''))) {
+      throw new Error('VM3 requires exact environment, role and operation approval.');
+    }
+  }
   if (context.targetClass === 'disposable-rehearsal') {
     assertStructuredRehearsalApproval(context, input.approval);
   }
@@ -435,6 +453,7 @@ export function authorizeDatabaseOperation(
 
   const decision: AuthorizedDatabaseOperation = Object.freeze({
     decisionVersion: 1,
+    vm3Plan: input.approval?.vm3Plan,
     decisionId: `${context.contextId}:${context.operation}`,
     contextId: context.contextId,
     operation: context.operation,

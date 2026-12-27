@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""Socket-only disposable test. No access to host Redis, deployment files or credentials."""
+from hashlib import sha256
+import os
+from pathlib import Path
+from secrets import token_hex
+from subprocess import check_output, DEVNULL, Popen
+from tempfile import TemporaryDirectory
+import time
+
+template = Path(__file__).with_name('redis.acl.template').read_text()
+version = check_output(['redis-server', '--version'], text=True)
+if 'v=8.2.13 ' not in version:
+    raise SystemExit('Use the reviewed Redis 8.2.13 binary.')
+os.umask(0o077)
+with TemporaryDirectory() as folder:
+    password = token_hex(32)
+    socket = Path(folder) / 'redis.sock'
+    acl = Path(folder) / 'redis.acl'
+    acl.write_text(template.replace('PASSWORD_SHA256', sha256(password.encode()).hexdigest()))
+
+    def run(*args, auth=True):
+        env = {'PATH': os.environ['PATH']}
+        if auth:
+            env['REDISCLI_AUTH'] = password
+        return check_output(['redis-cli', '-s', str(socket), *args],
+                            text=True, env=env, timeout=5).strip()
+
+    for attempt in range(2):
+        server = Popen(['redis-server', '--port', '0', '--unixsocket', str(socket),
+                        '--unixsocketperm', '700', '--aclfile', str(acl), '--appendonly', 'yes',
+                        '--maxmemory', '192mb', '--maxmemory-policy', 'noeviction'],
+                       cwd=folder, stdout=DEVNULL, env={'PATH': os.environ['PATH']})
+        try:
+            for _ in range(100):
+                if socket.exists():
+                    break
+                time.sleep(0.05)
+            assert 'NOAUTH' in run('PING', auth=False)
+            assert run('PING') == 'PONG'
+            assert 'NOPERM' in run('CONFIG', 'GET', 'maxmemory')
+            assert 'used_memory_rss:' in run('INFO', 'memory')
+            if not attempt:
+                assert run('SET', 'synthetic:data', 'retained') == 'OK'
+                script = "local n=redis.call('INCR',KEYS[1]); redis.call('PEXPIRE',KEYS[1],ARGV[1]); return n"
+                assert run('EVAL', script, '1', 'synthetic:limit', '60000') == '1'
+            assert run('GET', 'synthetic:data') == 'retained'
+            assert run('GET', 'synthetic:limit') == '1'
+            # AOF writes PEXPIREAT for PEXPIRE. Without it the limiter loses its TTL on restart.
+            assert 0 < int(run('PTTL', 'synthetic:limit')) <= 60000
+            assert 'synthetic:data' in run('KEYS', 'synthetic:*')
+        finally:
+            server.terminate()
+            server.wait(timeout=10)
+print('Redis 8.2.13 authentication, ACL, cache, rate limiter and AOF restart passed.')

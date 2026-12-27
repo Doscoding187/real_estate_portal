@@ -231,7 +231,12 @@ describe('migration execution authority', () => {
     // chain, then every job that needs a database independently applies its own
     // fresh chain. The jobs that do so are named, so a new job that reaches the
     // database has to be added here deliberately rather than slip in.
-    const CHAIN_JOBS = ['db-contract-verification', 'test', 'browser-journey'];
+    const CHAIN_JOBS = [
+      'db-contract-verification',
+      'test',
+      'browser-journey',
+      'vm-three-verification',
+    ];
     for (const job of CHAIN_JOBS) {
       const block = ci.match(new RegExp(`\\n  ${job}:[\\s\\S]*?(?=\\n  [a-z-]+:)`))?.[0] ?? '';
       expect(block, `${job} must apply its own fresh canonical chain`).toContain(

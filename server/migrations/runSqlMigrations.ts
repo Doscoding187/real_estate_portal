@@ -388,7 +388,7 @@ export function canonicalBaselineCutoverError(
   return null;
 }
 
-async function readDatabaseMigrationState(
+export async function readDatabaseMigrationState(
   connection: AuthoritySqlConnection,
   manifest: ValidatedMigrationManifest,
 ): Promise<DatabaseMigrationState> {
@@ -500,6 +500,7 @@ function assertMigrationControlState(input: {
 }
 
 export function buildMigrationPlan(input: {
+  vm3Binding?: string;
   manifest: ValidatedMigrationManifest;
   targetFingerprintHash: string;
   applied: AppliedMigration[];
@@ -570,6 +571,7 @@ export function buildMigrationPlan(input: {
       statementCount: migration.statementCount,
     }));
   const digestMaterial = {
+    ...(input.vm3Binding ? { vm3Binding: input.vm3Binding } : {}),
     manifestDigest: manifest.manifestDigest,
     targetFingerprintHash: input.targetFingerprintHash,
     acceptedOldHead: oldHead,
@@ -867,6 +869,19 @@ export async function runSqlMigrations(options: SqlMigrationOptions = {}) {
   if (mode === 'apply' && options.expectedNewHead === undefined) {
     throw new Error('Migration apply refused: expected new manifest head must be explicit.');
   }
+  if (authority.context.vm3) {
+    const { EXPECTED_MANIFEST_DIGEST, EXPECTED_MIGRATION_HEAD, EXPECTED_MIGRATION_COUNT } =
+      await import('../_core/databaseAuthority/localWorktreeAccountPlan');
+    if (options.connectionFactory ||
+        (operation === 'release-apply' && authorization.vm3Plan !== options.expectedPlanDigest) ||
+        manifest.manifestDigest !== EXPECTED_MANIFEST_DIGEST ||
+        manifest.orderedMigrations.length !== EXPECTED_MIGRATION_COUNT ||
+        options.expectedNewHead !== EXPECTED_MIGRATION_HEAD ||
+        (options.acceptedOldHead !== null &&
+         !(operation === 'release-plan' && options.acceptedOldHead === EXPECTED_MIGRATION_HEAD))) {
+      throw new Error('VM3 requires the approved fresh 0223 release or a completed ledger review.');
+    }
+  }
   assertExpectedReleasePlanDigest(operation, options.expectedPlanDigest);
   assertRehearsalReleaseScope({
     targetClass: authority.context.targetClass,
@@ -898,8 +913,12 @@ export async function runSqlMigrations(options: SqlMigrationOptions = {}) {
       acceptedOldHead: options.acceptedOldHead,
       allowFreshEstablishment: true,
     });
+    if (authority.context.vm3 && options.acceptedOldHead === null && initialControlState !== 'fresh-establishment') {
+      throw new Error('VM3 initial release requires a fresh target without control tables.');
+    }
     const plan = buildMigrationPlan({
       manifest,
+      vm3Binding: authority.context.vm3?.digest,
       targetFingerprintHash: authority.context.targetFingerprintHash,
       applied: initialState.applied,
       incompleteAttempts: initialState.incompleteAttempts,
@@ -935,6 +954,7 @@ export async function runSqlMigrations(options: SqlMigrationOptions = {}) {
     }
     const lockedPlan = buildMigrationPlan({
       manifest,
+      vm3Binding: authority.context.vm3?.digest,
       targetFingerprintHash: authority.context.targetFingerprintHash,
       applied: lockedState.applied,
       incompleteAttempts: lockedState.incompleteAttempts,

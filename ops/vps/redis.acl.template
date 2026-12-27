@@ -1,0 +1,1 @@
+user default on #PASSWORD_SHA256 ~* -@all +ping +hello +quit +client|setinfo +info +dbsize +get +set +setex +exists +del +keys +ttl +pttl +expire +pexpire +pexpireat +incr +decr +eval

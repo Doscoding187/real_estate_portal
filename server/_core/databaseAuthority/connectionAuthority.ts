@@ -1,8 +1,12 @@
-import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { VM3_HOST_KEY, VM3_USERS } from './portableTarget';
+import type { ResolvedDatabaseContext } from './types';
+import { createHash, randomUUID } from 'node:crypto';
 import * as canonicalSchema from '../../../drizzle/schema';
 import { loadAndValidateMigrationManifest } from '../../migrations/migrationManifest';
 import {
   normalizedDesiredSchema,
+  summarizeCheckConstraintEnforcement,
   normalizedPhysicalSchema,
   compareNormalizedSchemas,
 } from './schemaCongruency';
@@ -109,6 +113,7 @@ async function verifySelectedTarget(
   connection: { execute: (statement: string) => Promise<unknown> },
   authority: ResolvedDatabaseAuthority,
 ): Promise<void> {
+  if (authority.context.vm3) await verifyVm3Session(connection, authority.context.vm3);
   const selected = await selectedDatabase(connection);
   if (selected !== authority.context.databaseName) {
     throw new DatabaseTargetMismatchError(authority.context.targetFingerprintHash);
@@ -125,7 +130,7 @@ export async function createAuthoritySqlConnection(
   }
   const databaseUrl = readDatabaseCredentialUrl(authority.credential);
   try {
-    const config = buildMysqlConnectionSecurityConfig(databaseUrl, authority.context.runtimeMode);
+    const config = connectionConfig(databaseUrl, authority.context);
     const connection = await mysql.createConnection({
       ...config,
       timezone: 'Z',
@@ -170,7 +175,7 @@ export async function createAuthorityRuntimePool(
   const databaseUrl = readDatabaseCredentialUrl(authority.credential);
   let pool: mysql.Pool | undefined;
   try {
-    const config = buildMysqlConnectionSecurityConfig(databaseUrl, authority.context.runtimeMode);
+    const config = connectionConfig(databaseUrl, authority.context);
     const createdPool = mysql.createPool({
       ...config,
       timezone: 'Z',
@@ -181,6 +186,7 @@ export async function createAuthorityRuntimePool(
       keepAliveInitialDelay: 0,
     });
     pool = createdPool;
+    if (authority.context.vm3) guardVm3Pool(createdPool, authority.context.vm3);
     // mysql2 emits `connection` before a newly created socket is leased from
     // the pool. Queueing this command here establishes UTC for every physical
     // connection, not only the verifier connection below.
@@ -550,5 +556,135 @@ export async function createAuthorityRehearsalSession(
     };
   } finally {
     if (!initialized) await Promise.all(connections.map(c => c.end()));
+  }
+}
+
+function vm3Ca(binding: NonNullable<ResolvedDatabaseContext['vm3']>) {
+  const ca = readFileSync('/run/secrets/mysql_ca', 'utf8');
+  if (createHash('sha256').update(ca).digest('hex') !== binding.ca) throw new Error('VM3 CA mismatch.');
+  return ca;
+}
+
+function connectionConfig(url: string, context: ResolvedDatabaseContext) {
+  const config = buildMysqlConnectionSecurityConfig(url, context.runtimeMode);
+  if (!context.vm3) return config;
+  return { ...config, ssl: { ...config.ssl, ca: vm3Ca(context.vm3), verifyIdentity: true, rejectUnauthorized: true } };
+}
+
+export async function verifyVm3Session(
+  connection: Pick<AuthoritySqlConnection, 'execute'>,
+  binding: NonNullable<ResolvedDatabaseContext['vm3']>,
+) {
+  const [rows]: any = await connection.execute(
+    'SELECT @@server_uuid AS uuid, CURRENT_USER() AS account_name, VERSION() AS version_string, ' +
+    '@@require_secure_transport AS secure_transport, @@lower_case_table_names AS casing, ' +
+    '@@session.time_zone AS session_zone, @@partial_revokes AS partial_revokes, CURRENT_ROLE() AS active_roles',
+  );
+  const row = rows[0];
+  if (row?.uuid !== binding.uuid || row.account_name !== binding.account ||
+      !/^8\.4\.13(?:\.1)?$/.test(row.version_string) || Number(row.secure_transport) !== 1 ||
+      Number(row.casing) !== 0 || row.session_zone !== '+00:00' || Number(row.partial_revokes) !== 0 ||
+      row.active_roles !== 'NONE') throw new Error('VM3 server, account or session mismatch.');
+  if (binding.account !== 'root@localhost') {
+    const [tls]: any = await connection.execute("SHOW SESSION STATUS LIKE 'Ssl_cipher'");
+    if (!tls[0]?.Value) throw new Error('VM3 TLS session required.');
+  }
+}
+
+// Verify each physical connection before mysql2 hands it to its first borrower.
+// An asynchronous 'connection' event alone cannot block a queued application query.
+function guardVm3Pool(pool: mysql.Pool, binding: NonNullable<ResolvedDatabaseContext['vm3']>) {
+  const verified = new WeakSet<object>();
+  const lease = pool.pool.getConnection.bind(pool.pool);
+  pool.pool.getConnection = callback => lease((error, connection) => {
+    if (error || verified.has(connection)) return callback(error, connection);
+    void verifyVm3Session(connection.promise(), binding).then(() => {
+      verified.add(connection);
+      callback(null, connection);
+    }, () => {
+      connection.destroy();
+      callback(new Error('VM3 pool identity refused.'), connection);
+    });
+  });
+}
+
+async function openVm3Socket(authority: ResolvedDatabaseAuthority, password: string) {
+  const binding = authority.context.vm3!;
+  vm3Ca(binding);
+  const [scheme, blob] = readFileSync('/run/vm3/ssh_host_ed25519_key.pub', 'utf8').split(' ');
+  if (scheme !== 'ssh-ed25519' || !blob ||
+      'SHA256:' + createHash('sha256').update(Buffer.from(blob, 'base64')).digest('base64').replace(/=+$/, '') !== VM3_HOST_KEY) throw new Error('VM3 host mismatch.');
+  const socket = await mysql.createConnection({
+    socketPath: '/var/run/mysqld/mysqld.sock', user: 'root', password, multipleStatements: false,
+    timezone: 'Z', connectTimeout: 10000,
+  });
+  try {
+    await configureUtcSession(socket);
+    await verifyVm3Session(socket, binding);
+    return socket;
+  } catch {
+    await socket.end();
+    throw new Error('VM3 socket identity refused.');
+  }
+}
+
+export async function provisionVm3(
+  authority: ResolvedDatabaseAuthority, decision: AuthorizedDatabaseOperation,
+) {
+  assertAuthorizedDatabaseOperation(authority, decision, ['vm3-bootstrap', 'vm3-serving-grants']);
+  const { buildMigrationPlan, queryMigrationRows, readDatabaseMigrationState } = await import('../../migrations/runSqlMigrations');
+  const { vm3Account, verifyVm3Grants, vm3GrantPlan, vm3Secret } = await import('./vm3Provisioning');
+  const { reviewedAccountSources, EXPECTED_MODEL_DIGEST } = await import('./localWorktreeAccountPlan');
+  type Role = keyof typeof VM3_USERS;
+  const database = 'listify_property_sa';
+  const { context } = authority;
+  const plan = vm3GrantPlan(context);
+  if (decision.vm3Plan !== plan.digest) throw new Error('VM3 reviewed grant plan mismatch.');
+  const secrets = new Map((Object.keys(VM3_USERS) as Role[]).map(role => [role, vm3Secret(role)]));
+  if (new Set([...secrets.values(), vm3Secret('mysql-root')]).size !== secrets.size + 1) {
+    throw new Error('VM3 secrets must be distinct.');
+  }
+  const connection: AuthoritySqlConnection = await openVm3Socket(authority, vm3Secret('mysql-root'));
+  let stage = 'preflight';
+  try {
+    const rows = (sql: string, values?: string[]) => queryMigrationRows(connection, sql, values);
+    const { manifest: { manifest } } = reviewedAccountSources(context.repository.root);
+    const lock = await rows('SELECT GET_LOCK(?, 0) AS acquired', [manifest.document.lockName]);
+    if (lock[0]?.acquired !== 1) throw new Error();
+    const names = (Object.keys(VM3_USERS) as Role[]).filter(role =>
+      plan.createDatabase || role === 'runtime' || role === 'worker').map(role => VM3_USERS[role]);
+    if ((await rows(`SELECT User FROM mysql.user WHERE User IN (${names.map(() => '?').join(',')}) OR User = '' OR (User = 'root' AND Host <> 'localhost')`, names)).length) throw new Error();
+    if (plan.createDatabase) {
+      if ((await rows('SELECT SCHEMA_NAME FROM information_schema.schemata WHERE SCHEMA_NAME = ?', [database])).length) throw new Error();
+      stage = 'fresh database';
+      await connection.query(plan.createDatabase);
+    } else {
+      stage = 'completed ledger and schema';
+      await connection.query('USE `listify_property_sa`');
+      const state = await readDatabaseMigrationState(connection, manifest);
+      const review = buildMigrationPlan({
+        manifest, ...state, targetFingerprintHash: context.targetFingerprintHash,
+        vm3Binding: context.vm3!.digest, acceptedOldHead: plan.head, expectedNewHead: plan.head,
+      });
+      if (!state.historyTablePresent || !state.attemptTablePresent || state.applied.length !== plan.count ||
+          review.pending.length || state.incompleteAttempts.length) throw new Error();
+      const desired = normalizedDesiredSchema(canonicalSchema);
+      const actual = await normalizedPhysicalSchema(connection, 'mysql', desired);
+      if (desired.digest !== EXPECTED_MODEL_DIGEST || !compareNormalizedSchemas(desired, actual).congruent ||
+          !summarizeCheckConstraintEnforcement(actual).allEnforced) throw new Error();
+    }
+    for (const item of plan.accounts) {
+      stage = item.role;
+      await connection.query(item.create, [secrets.get(item.role)]);
+      for (const sql of item.grants) await connection.query(sql);
+      const observed = await rows('SHOW GRANTS FOR ' + vm3Account(item.role));
+      verifyVm3Grants(item.role, observed.map(row => String(Object.values(row)[0])), item.grants);
+    }
+    return { operation: context.operation, digest: plan.digest, verified: plan.accounts.map(a => a.role) };
+  } catch {
+    // MySQL errors may echo a CREATE USER statement. DDL implicitly commits.
+    throw new Error(`VM3 provisioning stopped at ${stage}. Inspect partial state before any retry.`);
+  } finally {
+    await connection.end();
   }
 }

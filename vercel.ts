@@ -6,7 +6,7 @@ const production =
 export const config = {
   // The production Git trigger is restored for the recorded frontend release step, so the
   // production deploy happens from the integration base at merge time.
-  git: { deploymentEnabled: { main: true } },
+  git: { deploymentEnabled: { main: true, 'infra/vm3-prepurchase-20261226': false } },
   buildCommand: 'pnpm build:frontend',
   outputDirectory: 'dist/public',
   framework: null,

@@ -8,8 +8,15 @@ import { appendFileSync, chmodSync } from 'node:fs';
 import { homedir } from 'node:os';
 
 const authority = resolveDatabaseAuthority({ operation: 'runtime-connect' });
+// Only the B04 synthetic browser job can use the existing GitHub service binding.
+const isolatedB04 =
+  authority.context.targetClass === 'disposable-test' &&
+  authority.context.credentialSource === 'isolated-ci-role-url' &&
+  process.env.PROPERTY_LISTIFY_GOVERNED_BROWSER_TEST_PRODUCT_KEYS === 'agent_launch_access' &&
+  process.env.PROPERTY_LISTIFY_GOVERNED_BROWSER_TEST_FIXTURE === 'true' &&
+  Boolean(process.env.PROPERTY_LISTIFY_GOVERNED_B04_EMAIL_CAPTURE_PATH);
 if (
-  authority.context.targetClass !== 'disposable-worktree' ||
+  (!isolatedB04 && authority.context.targetClass !== 'disposable-worktree') ||
   authority.context.targetFingerprintHash !==
     process.env.DATABASE_AUTHORITY_PARENT_FINGERPRINT
 ) {
@@ -18,7 +25,7 @@ if (
 // The authorized browser wrapper pins its child to this worktree's exact
 // target; never substitute the database belonging to a previous review branch.
 authorizeDatabaseOperation(authority);
-const central = dotenv.config({
+const central = isolatedB04 ? process.env : dotenv.config({
   path: `${homedir()}/.config/property-listify/local.env`,
   quiet: true,
 }).parsed;

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Attended API-only roll. Stop delivery jobs first. Never change schema here.
+# Attended paired shopfront/API roll. Stop delivery jobs first. Never change schema here.
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")"
@@ -25,6 +25,10 @@ docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$current" | grep 
 old_sha=$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$previous")
 [[ $old_sha =~ ^[a-f0-9]{40}$ ]]
 ready() {
+  curl --max-time 5 --silent --fail -H 'Host: www.propertylistifysa.co.za' http://127.0.0.1:5000/version.json |
+    python3 -c 'import json,sys
+v=json.load(sys.stdin)
+sys.exit(0 if v.get("gitSha")==sys.argv[1] and v.get("env")=="production" else 1)' "$1" 2>/dev/null || return 1
   curl --max-time 5 --silent --fail http://127.0.0.1:5000/api/readiness |
     python3 -c 'import json,sys
 r=json.load(sys.stdin)

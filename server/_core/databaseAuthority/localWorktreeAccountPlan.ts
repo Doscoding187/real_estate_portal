@@ -16,12 +16,12 @@ import {
   type LocalWorktreeCredentialRole,
 } from './localWorktreeCredentialStore';
 
-const EXPECTED_MANIFEST_DIGEST = 'e4d9bc9db3852b7fd2532b7a5d5f8e11f975dba456529f3db830cf18f3754a1d';
-const EXPECTED_MODEL_DIGEST = 'abb566374f93511408db67c1f203fc55a7b2d9601790aba67840b4f8361b7831';
-const EXPECTED_MIGRATION_HEAD = '0223_agent_profile_submission.sql';
-const EXPECTED_MIGRATION_COUNT = 224;
+export const EXPECTED_MANIFEST_DIGEST = 'e4d9bc9db3852b7fd2532b7a5d5f8e11f975dba456529f3db830cf18f3754a1d';
+export const EXPECTED_MODEL_DIGEST = 'abb566374f93511408db67c1f203fc55a7b2d9601790aba67840b4f8361b7831';
+export const EXPECTED_MIGRATION_HEAD = '0223_agent_profile_submission.sql';
+export const EXPECTED_MIGRATION_COUNT = 224;
 const EXPECTED_0197_MODEL_DIGEST = '869f441f3131b0f1bf4b56d416d049292bb48204918f8172d3699625c3208da7';
-const READ_ONLY_MIGRATION_TABLES = ['sql_migration_history', 'sql_migration_attempts'] as const;
+export const READ_ONLY_MIGRATION_TABLES = ['sql_migration_history', 'sql_migration_attempts'] as const;
 // Tables written by the canonical Places reference-data adapter
 // (places:prepare-national runs as the migration identity). No migration
 // inserts into them, so source analysis alone would grant no DML.
@@ -130,12 +130,12 @@ function sha256(value: unknown): string {
   return createHash('sha256').update(typeof value === 'string' ? value : JSON.stringify(value)).digest('hex');
 }
 
-function quotedIdentifier(value: string): string {
+export function quotedIdentifier(value: string): string {
   if (!/^[A-Za-z0-9_]+$/.test(value)) throw new Error('Local account plan refused: invalid SQL identifier.');
   return `\`${value}\``;
 }
 
-function quotedGrantSchemaIdentifier(value: string): string {
+export function quotedGrantSchemaIdentifier(value: string): string {
   if (!/^[A-Za-z0-9_]+$/.test(value)) throw new Error('Local account plan refused: invalid schema grant identifier.');
   // In database-level GRANT scopes MySQL treats unescaped `_` and `%` as
   // patterns, even inside quoted identifiers. Escape them to bind the grant
@@ -521,13 +521,7 @@ function runtimePrivilegesByTable(root: string, inventory: CanonicalInventory): 
   return output;
 }
 
-export function buildLocalWorktreeAccountPlan(input: {
-  root?: string;
-  target: LocalWorktreeCredentialBinding;
-  accountVersions?: Partial<Record<LocalWorktreeCredentialRole, number>>;
-}): LocalWorktreeAccountPlan {
-  const root = input.root ?? process.cwd();
-  const target = input.target;
+export function reviewedAccountSources(root: string) {
   const manifest = analyzeMigrations(root);
   const inventory = JSON.parse(
     readFileSync(resolve(root, 'drizzle/schema/canonical-model-inventory.json'), 'utf8'),
@@ -541,13 +535,23 @@ export function buildLocalWorktreeAccountPlan(input: {
     throw new Error('Local account plan refused: canonical model differs from the reviewed 0223 inventory.');
   }
 
+  return { manifest, inventory, runtimeTablePrivileges: runtimePrivilegesByTable(root, inventory) };
+}
+
+export function buildLocalWorktreeAccountPlan(input: {
+  root?: string;
+  target: LocalWorktreeCredentialBinding;
+  accountVersions?: Partial<Record<LocalWorktreeCredentialRole, number>>;
+}): LocalWorktreeAccountPlan {
+  const root = input.root ?? process.cwd();
+  const target = input.target;
+  const { manifest, inventory, runtimeTablePrivileges } = reviewedAccountSources(root);
   const versions = Object.fromEntries(
     LOCAL_WORKTREE_CREDENTIAL_ROLES.map(role => [role, input.accountVersions?.[role] ?? 1]),
   ) as Record<LocalWorktreeCredentialRole, number>;
   const accounts = Object.fromEntries(
     LOCAL_WORKTREE_CREDENTIAL_ROLES.map(role => [role, deriveLocalWorktreeAccountName(target, role, versions[role])]),
   ) as Record<LocalWorktreeCredentialRole, string>;
-  const runtimeTablePrivileges = runtimePrivilegesByTable(root, inventory);
   const runtimeStatements = [...runtimeTablePrivileges.entries()]
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([table, privileges]) => renderGrant(privileges, `${quotedIdentifier(target.databaseName)}.${quotedIdentifier(table)}`, accounts.runtime));

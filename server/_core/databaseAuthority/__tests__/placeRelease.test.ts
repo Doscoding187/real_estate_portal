@@ -1,3 +1,4 @@
+import { deriveGitWorktreeIdentity } from '../worktreeIdentity';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resolveDatabaseAuthority } from '../context';
 import { authorizeDatabaseOperation, expectedDatabaseAcknowledgement } from '../authorization';
@@ -116,20 +117,30 @@ function authority(
   host = 'propertylistify-mysql.mysql.database.azure.com',
   database = 'propertylistify_database',
 ) {
+  const vm3 = host === 'mysql';
+  const root = process.cwd();
   const authority = resolveDatabaseAuthority({
     operation,
-    explicitDatabaseUrl: `mysql://reader:private@${host}/${database}`,
+    ...(vm3 ? { gitIdentity: deriveGitWorktreeIdentity({
+      repositoryRoot: root, gitCommonDirectory: root, worktreePath: root,
+      branch: 'main', head: 'a'.repeat(40), originMainHead: 'a'.repeat(40), clean: true, registered: true,
+    }) } : {}),
+    explicitDatabaseUrl: vm3 ? 'mysql://propertylistify_vm3_inspector:private@mysql:3306/listify_property_sa'
+      : `mysql://reader:private@${host}/${database}`,
     credentialClass: operation === 'release-reference-apply' ? 'migration' : 'read-only',
     processEnv: {
       NODE_ENV: 'production',
       APP_ENV: 'production',
-      DATABASE_MIGRATION_URL: `mysql://migrator:separate@${host}/${database}`,
+      ...(vm3 ? { DATABASE_VM3_SERVER_UUID: '11111111-aaaa-bbbb-cccc-111111111111',
+        DATABASE_VM3_CA_SHA256: 'b'.repeat(64) }
+        : { DATABASE_MIGRATION_URL: `mysql://migrator:separate@${host}/${database}` }),
     },
   });
   const decision = authorizeDatabaseOperation(authority, {
     approval: {
       actor: 'test',
       reference: 'TEST-PLACE-RELEASE',
+      ...(vm3 ? { vm3Operation: operation, vm3Binding: authority.context.vm3!.digest, credentialClass: authority.context.credentialClass } : {}),
       operation,
       targetFingerprintHash: authority.context.targetFingerprintHash,
     },

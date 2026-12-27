@@ -10,6 +10,7 @@ import { registerAuthRoutes } from './authRoutes';
 import { registerFounderGoogleIdentityRoutes } from './founderGoogleIdentityRoutes';
 import { appRouter } from '../routers';
 import { createContext } from './context';
+import { portableShopfront } from './portableShopfront';
 import { serveStatic, setupVite } from './vite';
 import { domainRoutingMiddleware, customDomainMiddleware } from './domainRouter';
 import { initializeCache, shutdownCache } from './cache/redis';
@@ -146,6 +147,14 @@ async function startServer() {
 
   const app = express();
   app.set('trust proxy', resolveTrustProxySetting());
+  if (process.env.LISTIFY_PORTABLE_SHOPFRONT === 'true') {
+    if (runtimeEnvironment !== 'production' || process.env.PORT !== '5000' ||
+        process.env.SKIP_FRONTEND !== 'true' || process.env.LISTIFY_PROCESS_ROLE !== 'api') {
+      throw new Error('Invalid portable shopfront binding.');
+    }
+    app.disable('x-powered-by');
+    app.use(portableShopfront('/app/dist/public', process.env.BUILD_SHA ?? ''));
+  }
   const server = createServer(app);
   activeServer = server;
 
