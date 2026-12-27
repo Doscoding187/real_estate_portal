@@ -107,7 +107,8 @@ describe('portable production artifact', () => {
     NODE_ENV: 'production', APP_ENV: 'production', BUILD_SHA: 'd'.repeat(40),
     LISTIFY_PROCESS_ROLE: role,
     DATABASE_CREDENTIAL_CLASS: role === 'api' ? 'runtime' : 'worker',
-    DATABASE_URL: 'mysql://synthetic:dummy@mysql:3306/listify_property_sa?sslaccept=strict',
+    DATABASE_VM3_SERVER_UUID: '12345678-1234-1234-1234-123456789abc', DATABASE_VM3_CA_SHA256: 'a'.repeat(64),
+    DATABASE_URL: `mysql://${role === 'api' ? 'propertylistify_app_runtime' : 'propertylistify_job_worker'}:dummy@mysql:3306/listify_property_sa?sslaccept=strict`,
   });
 
   it.each(['api', 'worker'] as const)('preserves protected approval for %s without Git', role => {
@@ -121,6 +122,7 @@ describe('portable production artifact', () => {
     expect(() => authorizeDatabaseOperation(authority, {
       root: process.cwd(),
       approval: { operation, actor: 'test', reference: 'fixture',
+        vm3Binding: authority.context.vm3!.digest, credentialClass: authority.context.credentialClass,
         targetFingerprintHash: authority.context.targetFingerprintHash },
     })).not.toThrow();
   });

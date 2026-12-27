@@ -2,6 +2,8 @@ export const DATABASE_OPERATIONS = [
   'runtime-connect',
   'worker-connect',
   'read-only-connect',
+  'vm3-bootstrap',
+  'vm3-serving-grants',
   'ci-identity-bootstrap',
   'inspection-identity-provision',
   'migration-identity-provision',
@@ -112,6 +114,7 @@ export type GitWorktreeIdentity = {
 };
 
 export type ResolvedDatabaseContext = {
+  vm3?: { uuid: string; ca: string; digest: string; account: string };
   rehearsal?: { resourceId: string; purpose: string };
   contextVersion: 1;
   contextId: string;

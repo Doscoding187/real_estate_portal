@@ -42,6 +42,22 @@
       "acknowledgement": "none",
       "evidence": "sanitized-ci-identity-provisioning"
     },
+    "vm3-bootstrap": {
+      "allowedTargetClasses": ["production"],
+      "credentialClasses": ["bootstrap-admin"],
+      "ownership": "none",
+      "approval": "protected-target",
+      "acknowledgement": "exact-target",
+      "evidence": "sanitized-vm3-grant-plan"
+    },
+    "vm3-serving-grants": {
+      "allowedTargetClasses": ["production"],
+      "credentialClasses": ["bootstrap-admin"],
+      "ownership": "none",
+      "approval": "protected-target",
+      "acknowledgement": "exact-target",
+      "evidence": "sanitized-vm3-grant-plan"
+    },
     "inspection-identity-provision": {
       "allowedTargetClasses": ["production"],
       "credentialClasses": ["bootstrap-admin"],

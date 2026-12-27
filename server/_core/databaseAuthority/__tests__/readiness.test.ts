@@ -355,11 +355,11 @@ describe('truthful layered readiness', () => {
       operation: 'readiness', cwd: value.root, gitIdentity: value.identity,
       explicitDatabaseUrl: 'mysql://propertylistify_app_runtime:private@mysql:3306/listify_property_sa',
       credentialClass: 'runtime',
-      processEnv: { NODE_ENV: 'production', APP_ENV: 'production' },
+      processEnv: { DATABASE_VM3_SERVER_UUID: '12345678-1234-1234-1234-123456789abc', DATABASE_VM3_CA_SHA256: 'a'.repeat(64), NODE_ENV: 'production', APP_ENV: 'production' },
     });
     const authorization = authorizeDatabaseOperation(authority, {
       root: process.cwd(), approval: {
-        reference: 'B08-READINESS-TEST', actor: 'test-reviewer', operation: 'readiness',
+        vm3Binding: authority.context.vm3!.digest, reference: 'VM3-READINESS-TEST', actor: 'test-reviewer', operation: 'readiness',
         targetFingerprintHash: authority.context.targetFingerprintHash, credentialClass: 'runtime',
       },
     });

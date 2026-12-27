@@ -149,6 +149,8 @@ type Command =
   | 'context'
   | 'manifest'
   | 'data:manifest'
+  | 'vm3:plan'
+  | 'vm3:apply'
   | 'b08:inspector:provision'
   | 'b08:inspect-metadata'
   | 'b08:migrator:provision'
@@ -366,6 +368,20 @@ async function run(command: Command): Promise<void> {
   if (command === 'data:manifest') {
     assertDataRoleManifest();
     print(DATA_ROLE_MANIFEST);
+    return;
+  }
+
+  if (command === 'vm3:plan' || command === 'vm3:apply') {
+    const operation = requiredOption('operation');
+    if (operation !== 'vm3-bootstrap' && operation !== 'vm3-serving-grants') throw new Error('VM3 phase required.');
+    const { PORTABLE_TARGET } = await import('../server/_core/databaseAuthority/portableTarget');
+    const { vm3GrantPlan } = await import('../server/_core/databaseAuthority/vm3Provisioning');
+    const authority = resolveDatabaseAuthority({ operation, credentialClass: 'bootstrap-admin', explicitDatabaseUrl: PORTABLE_TARGET });
+    if (command === 'vm3:plan') print(vm3GrantPlan(authority.context));
+    else {
+      const { provisionVm3 } = await import('../server/_core/databaseAuthority/connectionAuthority');
+      print(await provisionVm3(authority, authorizationFor(authority, requiredOption('ack'))));
+    }
     return;
   }
 
@@ -1276,6 +1292,8 @@ const commands = new Set<Command>([
   'context',
   'manifest',
   'data:manifest',
+  'vm3:plan',
+  'vm3:apply',
   'b08:inspector:provision',
   'b08:inspect-metadata',
   'b08:migrator:provision',
