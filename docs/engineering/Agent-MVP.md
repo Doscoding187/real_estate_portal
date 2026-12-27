@@ -1,12 +1,18 @@
 # Agent Operating Engine — MVP Journey (living report)
 
-_Last updated 2026-12-26 · VM3 architecture approved · 10/10 CI passed · draft #846 · no deployment_
+_Last updated 2026-12-27 · VM3 paid · activation unconfirmed · draft #846 · no deployment_
 
 This file is the authoritative engineering record for the Agent MVP
 workstream. It is synchronized to the founder's Obsidian vault
 (`03 - Build and Technical/Engineering Reports/Agent-MVP.md`) by
 `scripts/sync-engineering-report.sh`. Update this file at material
 milestones; never edit the vault copy independently.
+
+## 27 December 2026 · VM3 payment confirmed
+
+Edward purchased one Elitehost VM3 (2c6g100) with Ubuntu 24.04 LTS. The order confirms R359 monthly. The receipt confirms R312.17 plus R46.83 VAT, paid in full for 27 December 2026 through 26 January 2027. No VM3 balance remains. This supersedes the purchase gate, VAT contingency and first-of-month assumption below. The steady infrastructure estimate is R425.77/month including the existing domain reserve and projected S3 usage. Separate account balances and transition costs require reconciliation.
+
+**Next objective.** Confirm provider activation and recovery access before requesting Edward’s separate authority through the Chief of Staff for host work. No activation was established by the receipt. Production remains unavailable. No host access, deployment, DNS, credential, billing or database actions were taken by Engineering. [Draft #846](https://github.com/Doscoding187/real_estate_portal/pull/846) on `infra/vm3-prepurchase-20261226` remains unmerged. CI evidence on `0e59e6e6` and the local preparation recorded below are unchanged. No live validation or paid intake.
 
 ## 26 December 2026 · VM3 order and production preparation
 
