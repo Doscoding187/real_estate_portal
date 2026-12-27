@@ -1,12 +1,20 @@
 # Agent Operating Engine — MVP Journey (living report)
 
-_Last updated 2026-12-27 · VM3 initial provisioning verified · commercial HOLD · draft #846 · no deployment_
+_Last updated 2026-12-27 · VM3 Database Authority candidate · commercial HOLD · draft #846 · no deployment_
 
 This file is the authoritative engineering record for the Agent MVP
 workstream. It is synchronized to the founder's Obsidian vault
 (`03 - Build and Technical/Engineering Reports/Agent-MVP.md`) by
 `scripts/sync-engineering-report.sh`. Update this file at material
 milestones; never edit the vault copy independently.
+
+## 27 December 2026 · Protected VM3 establishment candidate
+
+**Unmerged.** `infra/vm3-authority-20261227` at `e52c07c0` extends the VM3 candidate at `853129a8` for draft #846. The aim is to establish a fresh native MySQL target using the existing CLI, policy, ledger, schema and role authorities. Azure provisioning stays restricted to its registered target. VM3 adds a pinned host, CA and server UUID, socket-only administration, protected bootstrap and serving plans, and the existing release runner for the immutable 224-file manifest through `0223_agent_profile_submission.sql`. The worker keeps its existing admission and denial checks. The backup uses SELECT and SHOW VIEW on the exact schema and the trigger-free dump settings for this baseline.
+
+**Local evidence.** Frozen install and authority status confirmed the canonical manifest `e4d9bc9db3852b7fd2532b7a5d5f8e11f975dba456529f3db830cf18f3754a1d`. All 922 static authority tests across 82 files passed, along with the 241-table inventory, lifecycle and utility checks. An isolated driver simulation exercised the bootstrap path, wrong host, CA, UUID, lock contention, account and schema collision, duplicate secrets and redaction on error. Offline Compose staging refused a changed worker binding. The encrypted 16 MiB Restic round trip, partial producer and overwrite refusals passed. A simulated SQL connection cannot verify native grants or actual recovery. Require green CI for the exact PR head.
+
+**Production remains on hold.** No production connection, credential creation, migration, application rollout, DNS or commercial change in this phase. Edward's separate approval through the Chief of Staff is required for first startup and secret custody, the exact environment-bound bootstrap plan, release from an empty ledger, then serving grants. Follow `ops/vps/README.md`. The next objective after review, CI and integration is to record the real UUID and CA on the independently verified host. Reference data, legal installation, worker activation, deployment and sales retain their own gates.
 
 ## 27 December 2026 · Initial VM3 provisioning complete
 
