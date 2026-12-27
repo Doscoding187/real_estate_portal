@@ -57,6 +57,27 @@ inside an approved workstream:
 - fixtures or seeds that write retired columns or relationships; or
 - broad error handling that hides database-authority defects behind defaults.
 
+## Founder authorization for protected operations
+
+Edward, as Property Listify SA founder, can directly authorize a specifically
+scoped production operation through an authenticated founder instruction or an
+explicitly attributable approved company record. Chief of Staff involvement is
+optional coordination. It is not a mandatory authorization intermediary and
+carries no independent authority unless Edward explicitly delegates a specific
+scope.
+
+This changes who may provide founder authorization. It does not grant standing
+production access. Each protected operation still requires its own explicit
+scope, exact target and credential boundaries, operation-specific plan digest
+where applicable, and required acknowledgement. Unavailable target facts must
+be inspected through a separately approved read-only step before the mutation
+plan can be approved. Migration, identity bootstrap, grants, recovery,
+deployment, DNS, and commercial activation remain separately authorized.
+
+Agents cannot authorize their own protected operations or invent an approver,
+approval reference, target identity, plan digest, or acknowledgement. A merge
+or successful validation is not an operational approval.
+
 ## Compatibility exceptions
 
 A database compatibility exception exists only when Edward explicitly approves
