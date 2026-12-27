@@ -1,12 +1,18 @@
 # Agent Operating Engine — MVP Journey (living report)
 
-_Last updated 2026-12-27 · VM3 paid · activation unconfirmed · draft #846 · no deployment_
+_Last updated 2026-12-27 · VM3 running · private authentication pending · draft #846 · no deployment_
 
 This file is the authoritative engineering record for the Agent MVP
 workstream. It is synchronized to the founder's Obsidian vault
 (`03 - Build and Technical/Engineering Reports/Agent-MVP.md`) by
 `scripts/sync-engineering-report.sh`. Update this file at material
 milestones; never edit the vault copy independently.
+
+## 27 December 2026 · VM3 activation verified
+
+Edward authorized initial host provisioning only. The authenticated Elitehost management view shows the expected VM3 running with 2 CPU cores, 6 GB memory, 100 GB storage and Ubuntu 24.04 LTS. The recovery console reached the Ubuntu 24.04.5 LTS login screen. This supersedes the earlier activation uncertainty. The historical account balance is outside this workstream.
+
+**Next objective.** Verify the SSH host identity through the console and establish private operator authentication. Test an independent administrator session and recovery access before tightening SSH. Guest capacity, hardening, firewall and container engine validation remain pending. No live changes at this checkpoint. Infrastructure branch `infra/vm3-prepurchase-20261226` remains unmerged on draft #846 with CI evidence on `0e59e6e6`. Protected data operations, application deployment, DNS, certificates and commercial opening remain outside the authorization.
 
 ## 27 December 2026 · VM3 payment confirmed
 
