@@ -1,12 +1,20 @@
 # Agent Operating Engine — MVP Journey (living report)
 
-_Last updated 2026-12-27 · VM3 host prepared · key verification and reboot pending · draft #846 · no deployment_
+_Last updated 2026-12-27 · VM3 initial provisioning verified · commercial HOLD · draft #846 · no deployment_
 
 This file is the authoritative engineering record for the Agent MVP
 workstream. It is synchronized to the founder's Obsidian vault
 (`03 - Build and Technical/Engineering Reports/Agent-MVP.md`) by
 `scripts/sync-engineering-report.sh`. Update this file at material
 milestones; never edit the vault copy independently.
+
+## 27 December 2026 · Initial VM3 provisioning complete
+
+**Host only.** This supersedes the initial SSH and reboot items below. Verified the Ed25519 host identity through the provider console. The dedicated operator public key matched the local agent, the supplied randomart and the installed key. An independent named SSH session proved password-protected sudo before any restriction. The initial timer failed safely because the runtime filesystem disallows program execution. Restored the original policy, staged the recovery script in a root-only location, validated sshd and repeated with a working six-minute rollback timer. Verified a fresh login after the reload and again after limiting port 22 to the current administration IPv4. Cancelled the timer. Direct root, password and keyboard-interactive SSH are disabled. The named operator has no direct Docker socket access.
+
+**Reboot verified.** Ubuntu 24.04.5 LTS booted kernel 6.8.0-163-generic. The original privileged session ended. The pinned client profile reconnected with public-key authentication only. The Xterm.js recovery login prompt returned and both console getty services are active. NTP synchronized, system state running, zero failed units, no pending reboot, approximately 5.3 GiB available and 94 GiB free on the root filesystem at idle. UFW, Docker, containerd, AppArmor and automatic security updates are active. The Docker forwarding guard ran successfully at boot. Both expected bridge interfaces returned. Caddy and caddy-api remain masked pending approved proxy configuration and certificate readiness. SSH was the only external listener. Connections to TCP 80, 443, 5000, 3306, 6379, 2019, 2375 and 2376 timed out from the administration network. No second external source was tested.
+
+**Recovery and next decision.** If the administrator public IP changes, use Elitehost Access → Xterm.js to authorize only the new confirmed source address, verify a new key login, then retire the previous address. Preserve console access. Keep Caddy masked until separately authorized, then review the configuration before unmasking only the intended service. No application or data-plane workloads were launched. Hosted load, backup recovery, provider delivery and release acceptance remain untested. Draft #846 on `infra/vm3-prepurchase-20261226` remains unmerged with build evidence on `0e59e6e6`. Next gate is review and explicit approval of the native database installation and grants. No database, application release, DNS, certificates, billing or commercial action.
 
 ## 27 December 2026 · VM3 initial host preparation
 
