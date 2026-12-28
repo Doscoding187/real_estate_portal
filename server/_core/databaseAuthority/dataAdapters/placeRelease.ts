@@ -7,7 +7,7 @@ import {
   B08_AZURE_TARGET_FINGERPRINT_HASH,
   type AuthorizedDatabaseOperation,
 } from '../authorization';
-import { createAuthoritySqlConnection, type AuthoritySqlConnection } from '../connectionAuthority';
+import { createAuthoritySqlConnection, inspectVm3PlaceSchema, type AuthoritySqlConnection } from '../connectionAuthority';
 import { resolveDatabaseAuthority } from '../context';
 import type { ResolvedDatabaseAuthority } from '../types';
 import { loadAndValidateMigrationManifest } from '../../../migrations/migrationManifest';
@@ -383,9 +383,7 @@ export async function previewCanonicalPlaceRelease(input: PlaceReleaseInput) {
   return runPlaceRelease(input, true);
 }
 
-// Local per-table CREATE grants can hide columns from information_schema.
-// Read the full inventory via the existing verifier, then close it before
-// acquiring the writer lock. Never substitute a connection for a protected job.
+// The disposable verifier is local only. VM3 has a separate bound inspector.
 async function inspectPreviewSchema(
   writer: ResolvedDatabaseAuthority,
   desired: ReturnType<typeof normalizedDesiredSchema>,
@@ -462,7 +460,9 @@ async function runPlaceRelease(input: PlaceReleaseInput, disposablePreview: bool
   const physicalSchema =
     disposablePreview && apply && target.targetClass === 'disposable-worktree'
       ? await inspectPreviewSchema(input.authority, desiredSchema)
-      : await normalizedPhysicalSchema(input.connection, target.provider, desiredSchema);
+      : apply && target.vm3
+        ? await inspectVm3PlaceSchema(input.authority, input.decision)
+        : await normalizedPhysicalSchema(input.connection, target.provider, desiredSchema);
   const congruency = compareNormalizedSchemas(desiredSchema, physicalSchema);
   if (!congruency.congruent || !summarizeCheckConstraintEnforcement(physicalSchema).allEnforced)
     throw new Error(

@@ -185,6 +185,7 @@ URL.
 | Local schema | `db:migrate:plan` | `db:migrate:apply` on the owned disposable target |
 | Protected schema | `db:release:plan` | `db:release:apply` with exact approval, digest, and acknowledgement |
 | Commercial reference data | `db:release:reference:plan` | `db:release:reference:apply`, then `:verify` |
+| VM3 release identity grants | `db:vm3:plan --operation=vm3-reference-grants` | `db:vm3:apply --operation=vm3-reference-grants` with a separate target-bound approval, plan digest, and acknowledgement |
 | Failed migration attempt | Preserve sanitized evidence | Stop; no standing recovery command exists |
 | Physical schema check | `db:schema:congruency` | MySQL physical schema inventory and canonical comparison |
 | Local data role | Role `:verify` or read-only readiness | Role `:prepare`, then role `:verify` on an owned disposable target |
@@ -192,6 +193,17 @@ URL.
 The exact command names, acknowledgement format, and exception scope are
 owned by `operation-policy.json`, the Authority Manifest, and the Database
 Change Protocol. This table routes work; it does not authorize it.
+
+For VM3, `vm3-reference-grants` is a separate bootstrap-admin socket operation
+that proves the existing migration identity and its complete baseline grants,
+then adds only the missing commercial catalogue `INSERT` privilege on `plans`.
+The baseline already supplies `SELECT` on `plans` and `SELECT, INSERT` on
+`plan_entitlements`. The plan also binds the already required
+Places and legal grant sets so the precondition and postcondition are checked
+together. It creates no account and applies no data. Stop on baseline drift.
+The VM3 Places apply uses the verified inspector for full schema visibility
+before the writer lock. Only the migrator performs writes. A failed release
+requires inspection, a fresh plan and separate founder approval before retry.
 
 ### Phase 2 — Inspect authority
 

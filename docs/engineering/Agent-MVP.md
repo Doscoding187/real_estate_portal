@@ -1,6 +1,18 @@
 # Agent Operating Engine — MVP Journey (living report)
 
-_Last updated 2026-12-27 · VM3 Database Authority candidate · commercial HOLD · draft #846 · no deployment_
+_Last updated 2026-12-28 · VM3 Database Authority candidate · commercial HOLD · production legal release verified_
+
+## 28 December 2026 · VM3 legal release and reference-grant correction
+
+**Production legal release verified.** Under the separately approved, target-bound legal release plan, Database Authority installed and verified `property-listify-legal-2026-11-07.1` against the VM3 target. The legal active pointer changed; the operation did not alter migrations, acceptance records, schema or serving grants.
+
+**Reference data remains held.** Branch `infra/vm3-reference-grants-20261228` from `72ed0e6b` (#847) is under review. The commercial release was denied INSERT on `plans` before installation. The only grant proposed is that missing INSERT for the migration identity. The existing baseline supplies SELECT on `plans` and SELECT and INSERT on `plan_entitlements`. The socket operation checks the full baseline and resulting inventory. It requires separate approval.
+
+**Places preflight reproduced locally.** All 266 table privilege sets matched the retained VM3 bootstrap plan. On the owned MySQL 8.0.46 schema at 0223 the verified inspector saw zero differences and 47 enforced checks. The same schema comparison under the migration role after the accepted ledger check returned 698 differences, sufficient to refuse before a transaction. The historical VM3 error was sanitized, so the original cause remains unconfirmed. The candidate checks schema through the same VM3 inspector before taking the migrator lock. A mocked test refused the wrong account and physical drift before writes, then completed with a verified inspector. The earlier 923-test result predates this change.
+
+**VM3 service inspection.** Edward authorized read-only checks and post-merge planning only. The pinned MySQL and Redis containers were healthy with no published ports on the internal bridge. Host key, persisted UUID and verified CA reproduced the approved environment binding. The disposable service stopped cleanly. No production grants or reference writes occurred. Next, complete CI, merge, then generate fresh grant and reference plans from the exact merged revision for independent approval.
+
+**Backup readiness remains open.** Restic is present on VM3, but an S3 repository, dedicated scoped credentials, recovery-key custody and the automated backup timer have not been configured or verified. No public application deployment, DNS cutover or commercial activation has occurred.
 
 This file is the authoritative engineering record for the Agent MVP
 workstream. It is synchronized to the founder's Obsidian vault

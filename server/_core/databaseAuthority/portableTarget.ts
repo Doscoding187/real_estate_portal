@@ -39,7 +39,7 @@ export function resolveVm3Binding(
   credential: string | undefined, originMain: string | null | undefined,
 ) {
   const { operation, credentialClass: role, worktree } = context;
-  const admin = operation === 'vm3-bootstrap' || operation === 'vm3-serving-grants';
+  const admin = ['vm3-bootstrap', 'vm3-serving-grants', 'vm3-reference-grants'].includes(operation);
   if (context.targetFingerprint !== PORTABLE_TARGET) {
     if (env.DATABASE_VM3_SERVER_UUID || env.DATABASE_VM3_CA_SHA256 ||
         env.DATABASE_AUTHORITY_APPROVED_VM3) throw new Error('VM3 target mismatch.');
@@ -47,6 +47,7 @@ export function resolveVm3Binding(
   }
   const expected: Partial<Record<ResolvedDatabaseContext['operation'], string[]>> = {
     'vm3-bootstrap': ['bootstrap-admin'], 'vm3-serving-grants': ['bootstrap-admin'],
+    'vm3-reference-grants': ['bootstrap-admin'],
     'release-plan': ['read-only'], 'release-apply': ['migration'], diagnostics: ['read-only'],
     'release-reference-plan': ['read-only'], 'release-reference-verify': ['read-only'],
     'release-reference-apply': ['migration'], 'legal-release-plan': ['read-only'],

@@ -4,7 +4,7 @@ import { expectedDatabaseAcknowledgement } from './authorization';
 import { buildIsolatedCiGrantPlan } from './isolatedCiCredentials';
 import { assertIsolatedCiGrants } from './isolatedCiGrantVerification';
 import {
-  READ_ONLY_MIGRATION_TABLES, quotedGrantSchemaIdentifier,
+  COMMERCIAL_REFERENCE_MIGRATION_GRANTS, READ_ONLY_MIGRATION_TABLES, quotedGrantSchemaIdentifier,
   quotedIdentifier, reviewedAccountSources,
 } from './localWorktreeAccountPlan';
 import { isPortableProductionTarget, VM3_USERS } from './portableTarget';
@@ -17,7 +17,7 @@ export const vm3Account = (role: Role) => `'${VM3_USERS[role]}'@'${role === 'bac
 
 export function vm3GrantPlan(context: ResolvedDatabaseContext) {
   if (!context.vm3 || !isPortableProductionTarget(context) || context.credentialClass !== 'bootstrap-admin' ||
-      !['vm3-bootstrap', 'vm3-serving-grants'].includes(context.operation)) {
+      !['vm3-bootstrap', 'vm3-serving-grants', 'vm3-reference-grants'].includes(context.operation)) {
     throw new Error('VM3 provisioning target refused.');
   }
   const root = context.repository.root;
@@ -38,15 +38,36 @@ export function vm3GrantPlan(context: ResolvedDatabaseContext) {
     worker: buildIsolatedCiGrantPlan({ root, databaseName: database, roleUsers: VM3_USERS }).statementsByCredential.worker,
   };
   const bootstrap = context.operation === 'vm3-bootstrap';
-  const roles: Role[] = bootstrap ? ['read-only', 'migration', 'backup'] : ['runtime', 'worker'];
+  const referenceGrants = context.operation === 'vm3-reference-grants';
+  const roles: Role[] = bootstrap
+    ? ['read-only', 'migration', 'backup']
+    : referenceGrants ? ['migration'] : ['runtime', 'worker'];
+  const baseMigration = source.tablePrivileges.map(item =>
+    grant('migration', item.privileges, item.table));
+  const basePrivileges = new Map(source.tablePrivileges.map(item => [item.table, new Set(item.privileges)]));
+  const expectedPrivileges = new Map([...basePrivileges].map(([table, privileges]) => [table, new Set(privileges)]));
+  for (const item of COMMERCIAL_REFERENCE_MIGRATION_GRANTS) {
+    const privileges = expectedPrivileges.get(item.table) ?? new Set<string>();
+    for (const privilege of item.privileges) privileges.add(privilege);
+    expectedPrivileges.set(item.table, privileges);
+  }
+  const expectedMigration = [...expectedPrivileges].map(([table, privileges]) =>
+    grant('migration', [...privileges].sort(), table));
+  const commercialDelta = COMMERCIAL_REFERENCE_MIGRATION_GRANTS.flatMap(item => {
+    const existing = basePrivileges.get(item.table) ?? new Set<string>();
+    const missing = item.privileges.filter(privilege => !existing.has(privilege));
+    return missing.length ? [grant('migration', missing, item.table)] : [];
+  });
   const plan = {
     operation: context.operation, binding: context.vm3.digest, fingerprint: context.targetFingerprintHash,
     revision: context.repository.head, manifest: source.manifest.manifestDigest,
     head: source.manifest.document.expectedHead, count: source.migrations.length,
     createDatabase: bootstrap ? 'CREATE DATABASE `listify_property_sa` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci' : null,
     accounts: roles.map(role => ({
-      role, create: `CREATE USER ${vm3Account(role)} IDENTIFIED BY ?${role === 'backup' ? '' : ' REQUIRE SSL'}`,
-      grants: statements[role],
+      role,
+      create: referenceGrants ? null : `CREATE USER ${vm3Account(role)} IDENTIFIED BY ?${role === 'backup' ? '' : ' REQUIRE SSL'}`,
+      grants: referenceGrants ? commercialDelta : statements[role],
+      ...(referenceGrants ? { existingGrants: baseMigration, expectedGrants: expectedMigration } : {}),
     })),
     acknowledgement: expectedDatabaseAcknowledgement(context),
   };

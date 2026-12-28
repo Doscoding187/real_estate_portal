@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import mysql from 'mysql2/promise';
 import { deriveGitWorktreeIdentity } from '../worktreeIdentity';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resolveDatabaseAuthority } from '../context';
@@ -16,10 +18,19 @@ import {
 } from '../dataAdapters/placeRelease';
 
 const controls = vi.hoisted(() => ({
+  connect: vi.fn(),
   sourceVersion: 'source-1',
   physicalDrift: false,
   heldParent: false,
 }));
+vi.mock('node:fs', async importOriginal => {
+  const fs = await importOriginal<typeof import('node:fs')>();
+  return {
+    ...fs,
+    readFileSync: (path: string, ...args: []) =>
+      path === '/run/secrets/mysql_ca' ? 'fixture-ca' : fs.readFileSync(path, ...args),
+  };
+});
 vi.mock('../dataAdapters/canonicalPlaces', () => ({
   loadCanonicalPlacePackage: (root: string, ref: { territoryId: string }) => {
     const territoryIds = [
@@ -132,7 +143,10 @@ function authority(
       NODE_ENV: 'production',
       APP_ENV: 'production',
       ...(vm3 ? { DATABASE_VM3_SERVER_UUID: '11111111-aaaa-bbbb-cccc-111111111111',
-        DATABASE_VM3_CA_SHA256: 'b'.repeat(64) }
+        DATABASE_VM3_CA_SHA256: createHash('sha256').update('fixture-ca').digest('hex'),
+        ...(operation === 'release-reference-apply' ? {
+          DATABASE_MIGRATION_URL: 'mysql://propertylistify_release_migrator:separate@mysql:3306/listify_property_sa',
+        } : {}) }
         : { DATABASE_MIGRATION_URL: `mysql://migrator:separate@${host}/${database}` }),
     },
   });
@@ -230,9 +244,13 @@ function fixture() {
   };
 }
 beforeEach(() => {
+  // Shared integration setup needs the real driver before the fixture takes over.
+  controls.connect.mockReset().mockRejectedValue(new Error('Unexpected MySQL connection'));
+  const connection = vi.spyOn(mysql, 'createConnection').mockImplementation(controls.connect);
   controls.sourceVersion = 'source-1';
   controls.physicalDrift = false;
   controls.heldParent = false;
+  return () => connection.mockRestore();
 });
 describe('governed national production Place reference release', () => {
   it('refuses an admitted package with unregistered licensing before target data reads or writes', async () => {
@@ -306,6 +324,50 @@ describe('governed national production Place reference release', () => {
       }),
     ).resolves.toMatchObject({ pendingRows: 0 });
     expect(f.statements.some(s => /UPDATE|DELETE|ON DUPLICATE/.test(s))).toBe(false);
+  });
+  it('checks the complete schema with the pinned VM3 inspector before the writer takes its lock', async () => {
+    const f = fixture();
+    const vm3 = (op: 'release-reference-plan' | 'release-reference-apply') =>
+      authority(op, 'mysql', 'listify_property_sa');
+    const plan = await releaseCanonicalPlaces({ ...vm3('release-reference-plan'), connection: f.connection });
+    expect(controls.connect).not.toHaveBeenCalled();
+    const session = {
+      uuid: '11111111-aaaa-bbbb-cccc-111111111111',
+      account_name: 'propertylistify_vm3_inspector@%',
+      active_roles: 'NONE', version_string: '8.4.13', secure_transport: 1,
+      casing: 0, partial_revokes: 0, session_zone: '+00:00',
+    };
+    const end = vi.fn(async () => {
+      expect(f.statements.some(sql => sql.includes('GET_LOCK'))).toBe(false);
+    });
+    controls.connect.mockResolvedValue({
+      execute: async (sql: string) => {
+        if (sql.startsWith('SHOW')) return [[{ Value: 'TLS_AES_256_GCM_SHA384' }]];
+        if (sql.startsWith('SELECT DATABASE()')) return [[{ database_name: 'listify_property_sa' }]];
+        if (sql.startsWith('SET time_zone')) return [[]];
+        if (sql.startsWith('SELECT @@server_uuid')) return [[session]];
+        throw new Error('Unexpected inspector statement');
+      },
+      end,
+    });
+    const apply = () => releaseCanonicalPlaces({
+      ...vm3('release-reference-apply'), connection: f.connection, expectedPlanDigest: plan.planDigest!,
+    });
+    session.account_name = 'propertylistify_release_migrator@%';
+    await expect(apply()).rejects.toThrow(/connection failed/);
+    session.account_name = 'propertylistify_vm3_inspector@%';
+    controls.physicalDrift = true;
+    await expect(apply()).rejects.toThrow(/physical schema/);
+    expect(f.statements.some(sql => /GET_LOCK|INSERT|START TRANSACTION/.test(sql))).toBe(false);
+    controls.physicalDrift = false;
+    await expect(apply()).resolves.toMatchObject({ pendingRows: 0 });
+    expect(controls.connect).toHaveBeenCalledTimes(3);
+    expect(controls.connect.mock.calls[2][0]).toMatchObject({
+      uri: expect.stringContaining('propertylistify_vm3_inspector:'),
+      ssl: { verifyIdentity: true, rejectUnauthorized: true, ca: 'fixture-ca' },
+    });
+    expect(end).toHaveBeenCalledTimes(3);
+    expect(f.snapshot.place).toHaveLength(19);
   });
   it('requires the specific portable endpoint even for a production database name', async () => {
     const f = fixture();

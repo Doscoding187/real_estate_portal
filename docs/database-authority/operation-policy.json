@@ -58,6 +58,14 @@
       "acknowledgement": "exact-target",
       "evidence": "sanitized-vm3-grant-plan"
     },
+    "vm3-reference-grants": {
+      "allowedTargetClasses": ["production"],
+      "credentialClasses": ["bootstrap-admin"],
+      "ownership": "none",
+      "approval": "protected-target",
+      "acknowledgement": "exact-target",
+      "evidence": "sanitized-vm3-reference-grant-plan"
+    },
     "inspection-identity-provision": {
       "allowedTargetClasses": ["production"],
       "credentialClasses": ["bootstrap-admin"],

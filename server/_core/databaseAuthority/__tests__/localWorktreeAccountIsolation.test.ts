@@ -510,6 +510,14 @@ describe('source-bound role and disposal plans', () => {
         table: placeTable, privileges: expect.arrayContaining(['INSERT', 'SELECT', 'UPDATE']),
       });
     }
+    for (const legalTable of ['legal_releases', 'legal_active_release']) {
+      expect(plan.migration.tablePrivileges.find(item => item.table === legalTable)).toMatchObject({
+        table: legalTable, privileges: expect.arrayContaining(['INSERT', 'SELECT', 'UPDATE']),
+      });
+    }
+    expect(plan.migration.tablePrivileges.find(item => item.table === 'user_legal_acceptances')).toMatchObject({
+      table: 'user_legal_acceptances', privileges: expect.arrayContaining(['SELECT']),
+    });
     expect(plan.migration.statements).toHaveLength(plan.migration.tablePrivileges.length);
     expect(plan.migration.statements.every(statement =>
       /^GRANT .+ ON `[^`]+`\.`[A-Za-z0-9_]+` TO /.test(statement),

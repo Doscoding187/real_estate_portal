@@ -373,7 +373,9 @@ async function run(command: Command): Promise<void> {
 
   if (command === 'vm3:plan' || command === 'vm3:apply') {
     const operation = requiredOption('operation');
-    if (operation !== 'vm3-bootstrap' && operation !== 'vm3-serving-grants') throw new Error('VM3 phase required.');
+    if (operation !== 'vm3-bootstrap' && operation !== 'vm3-serving-grants' && operation !== 'vm3-reference-grants') {
+      throw new Error('VM3 phase required.');
+    }
     const { PORTABLE_TARGET } = await import('../server/_core/databaseAuthority/portableTarget');
     const { vm3GrantPlan } = await import('../server/_core/databaseAuthority/vm3Provisioning');
     const authority = resolveDatabaseAuthority({ operation, credentialClass: 'bootstrap-admin', explicitDatabaseUrl: PORTABLE_TARGET });
