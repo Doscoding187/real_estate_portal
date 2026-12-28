@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { VM3_HOST_KEY, VM3_USERS } from './portableTarget';
+import { isPortableProductionTarget, VM3_HOST_KEY, VM3_USERS } from './portableTarget';
 import type { ResolvedDatabaseContext } from './types';
 import { createHash, randomUUID } from 'node:crypto';
 import * as canonicalSchema from '../../../drizzle/schema';
@@ -112,8 +112,9 @@ async function selectedDatabase(connection: {
 async function verifySelectedTarget(
   connection: { execute: (statement: string) => Promise<unknown> },
   authority: ResolvedDatabaseAuthority,
+  binding = authority.context.vm3,
 ): Promise<void> {
-  if (authority.context.vm3) await verifyVm3Session(connection, authority.context.vm3);
+  if (binding) await verifyVm3Session(connection, binding);
   const selected = await selectedDatabase(connection);
   if (selected !== authority.context.databaseName) {
     throw new DatabaseTargetMismatchError(authority.context.targetFingerprintHash);
@@ -125,10 +126,49 @@ export async function createAuthoritySqlConnection(
   decision: AuthorizedDatabaseOperation,
 ): Promise<AuthoritySqlConnection> {
   assertAuthorizedDatabaseOperation(authority, decision, SQL_CONNECTION_OPERATIONS);
+  return openVerifiedConnection(authority, authority.credential);
+}
+
+// VM3 already binds the inspector URL and separate writer to the same target.
+// Expose only canonical metadata here, never an alternate SQL connection.
+export async function inspectVm3PlaceSchema(
+  authority: ResolvedDatabaseAuthority,
+  decision: AuthorizedDatabaseOperation,
+) {
+  assertAuthorizedDatabaseOperation(authority, decision, ['release-reference-apply']);
+  const { context } = authority;
+  if (
+    !isPortableProductionTarget(context) ||
+    context.vm3?.account !== VM3_USERS.migration + '@%' ||
+    decision.credentialClass !== 'migration' ||
+    context.credentialSource !== 'protected-migration-url'
+  ) throw new Error('VM3 Place inspector requires the authorized release writer.');
+  const url = new URL(readDatabaseCredentialUrl(authority.targetCredential));
+  if (
+    url.username !== VM3_USERS['read-only'] || !url.password || url.hash ||
+    (url.search && url.search !== '?sslaccept=strict') ||
+    url.protocol + '//' + url.host + url.pathname !== context.targetFingerprint
+  ) throw new Error('VM3 Place inspector target mismatch.');
+  const inspector = await openVerifiedConnection(authority, authority.targetCredential, {
+    ...context.vm3,
+    account: VM3_USERS['read-only'] + '@%',
+  });
+  try {
+    return await normalizedPhysicalSchema(inspector, 'mysql', normalizedDesiredSchema(canonicalSchema));
+  } finally {
+    await inspector.end();
+  }
+}
+
+async function openVerifiedConnection(
+  authority: ResolvedDatabaseAuthority,
+  credential: ResolvedDatabaseAuthority['credential'],
+  binding = authority.context.vm3,
+): Promise<AuthoritySqlConnection> {
   if (authority.context.provider !== 'mysql' || authority.context.dialect !== 'mysql') {
     throw new Error('Database connection refused: only the canonical MySQL provider is supported.');
   }
-  const databaseUrl = readDatabaseCredentialUrl(authority.credential);
+  const databaseUrl = readDatabaseCredentialUrl(credential);
   try {
     const config = connectionConfig(databaseUrl, authority.context);
     const connection = await mysql.createConnection({
@@ -148,7 +188,7 @@ export async function createAuthoritySqlConnection(
     };
     try {
       await configureUtcSession(wrapped);
-      await verifySelectedTarget(wrapped, authority);
+      await verifySelectedTarget(wrapped, authority, binding);
     } catch (error) {
       await wrapped.end();
       throw error;
@@ -631,7 +671,9 @@ async function openVm3Socket(authority: ResolvedDatabaseAuthority, password: str
 export async function provisionVm3(
   authority: ResolvedDatabaseAuthority, decision: AuthorizedDatabaseOperation,
 ) {
-  assertAuthorizedDatabaseOperation(authority, decision, ['vm3-bootstrap', 'vm3-serving-grants']);
+  assertAuthorizedDatabaseOperation(authority, decision, [
+    'vm3-bootstrap', 'vm3-serving-grants', 'vm3-reference-grants',
+  ]);
   const { buildMigrationPlan, queryMigrationRows, readDatabaseMigrationState } = await import('../../migrations/runSqlMigrations');
   const { vm3Account, verifyVm3Grants, vm3GrantPlan, vm3Secret } = await import('./vm3Provisioning');
   const { reviewedAccountSources, EXPECTED_MODEL_DIGEST } = await import('./localWorktreeAccountPlan');
@@ -640,20 +682,35 @@ export async function provisionVm3(
   const { context } = authority;
   const plan = vm3GrantPlan(context);
   if (decision.vm3Plan !== plan.digest) throw new Error('VM3 reviewed grant plan mismatch.');
-  const secrets = new Map((Object.keys(VM3_USERS) as Role[]).map(role => [role, vm3Secret(role)]));
-  if (new Set([...secrets.values(), vm3Secret('mysql-root')]).size !== secrets.size + 1) {
+  const referenceGrants = context.operation === 'vm3-reference-grants';
+  const secrets = referenceGrants
+    ? new Map<Role, string>()
+    : new Map((Object.keys(VM3_USERS) as Role[]).map(role => [role, vm3Secret(role)]));
+  const rootSecret = vm3Secret('mysql-root');
+  if (!referenceGrants && new Set([...secrets.values(), rootSecret]).size !== secrets.size + 1) {
     throw new Error('VM3 secrets must be distinct.');
   }
-  const connection: AuthoritySqlConnection = await openVm3Socket(authority, vm3Secret('mysql-root'));
+  const connection: AuthoritySqlConnection = await openVm3Socket(authority, rootSecret);
   let stage = 'preflight';
   try {
     const rows = (sql: string, values?: string[]) => queryMigrationRows(connection, sql, values);
     const { manifest: { manifest } } = reviewedAccountSources(context.repository.root);
     const lock = await rows('SELECT GET_LOCK(?, 0) AS acquired', [manifest.document.lockName]);
     if (lock[0]?.acquired !== 1) throw new Error();
-    const names = (Object.keys(VM3_USERS) as Role[]).filter(role =>
-      plan.createDatabase || role === 'runtime' || role === 'worker').map(role => VM3_USERS[role]);
-    if ((await rows(`SELECT User FROM mysql.user WHERE User IN (${names.map(() => '?').join(',')}) OR User = '' OR (User = 'root' AND Host <> 'localhost')`, names)).length) throw new Error();
+    if (referenceGrants) {
+      const migrationAccount = await rows(
+        'SELECT User, Host FROM mysql.user WHERE User = ? AND Host = ?',
+        [VM3_USERS.migration, '%'],
+      );
+      const unsafeAccounts = await rows(
+        "SELECT User, Host FROM mysql.user WHERE User = '' OR (User = 'root' AND Host <> 'localhost')",
+      );
+      if (migrationAccount.length !== 1 || unsafeAccounts.length) throw new Error();
+    } else {
+      const names = (Object.keys(VM3_USERS) as Role[]).filter(role =>
+        plan.createDatabase || role === 'runtime' || role === 'worker').map(role => VM3_USERS[role]);
+      if ((await rows(`SELECT User FROM mysql.user WHERE User IN (${names.map(() => '?').join(',')}) OR User = '' OR (User = 'root' AND Host <> 'localhost')`, names)).length) throw new Error();
+    }
     if (plan.createDatabase) {
       if ((await rows('SELECT SCHEMA_NAME FROM information_schema.schemata WHERE SCHEMA_NAME = ?', [database])).length) throw new Error();
       stage = 'fresh database';
@@ -675,10 +732,21 @@ export async function provisionVm3(
     }
     for (const item of plan.accounts) {
       stage = item.role;
-      await connection.query(item.create, [secrets.get(item.role)]);
+      if (referenceGrants) {
+        stage = 'existing migration grant inventory';
+        const before = await rows('SHOW GRANTS FOR ' + vm3Account('migration'));
+        verifyVm3Grants('migration', before.map(row => String(Object.values(row)[0])), item.existingGrants ?? []);
+      } else if (item.create) {
+        await connection.query(item.create, [secrets.get(item.role)]);
+      }
+      stage = item.role;
       for (const sql of item.grants) await connection.query(sql);
       const observed = await rows('SHOW GRANTS FOR ' + vm3Account(item.role));
-      verifyVm3Grants(item.role, observed.map(row => String(Object.values(row)[0])), item.grants);
+      verifyVm3Grants(
+        item.role,
+        observed.map(row => String(Object.values(row)[0])),
+        item.expectedGrants ?? item.grants,
+      );
     }
     return { operation: context.operation, digest: plan.digest, verified: plan.accounts.map(a => a.role) };
   } catch {

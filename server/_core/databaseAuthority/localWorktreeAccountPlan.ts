@@ -46,6 +46,12 @@ const LEGAL_MIGRATION_GRANT_TABLES = [
   { table: 'legal_active_release', privileges: ['SELECT', 'INSERT', 'UPDATE'] },
   { table: 'user_legal_acceptances', privileges: ['SELECT'] },
 ] as const;
+// The canonical commercial reference adapter reads before it inserts. It does
+// not update or delete catalogue rows; intake remains controlled separately.
+export const COMMERCIAL_REFERENCE_MIGRATION_GRANTS = [
+  { table: 'plans', privileges: ['SELECT', 'INSERT'] },
+  { table: 'plan_entitlements', privileges: ['SELECT', 'INSERT'] },
+] as const;
 const GRANT_SOURCE_FILES = [
   'server/_core/databaseAuthority/isolatedCiCredentials.ts',
   'server/_core/databaseAuthority/runtimeGrant0197Plan.ts',
@@ -58,6 +64,9 @@ const GRANT_SOURCE_FILES = [
   'server/_core/databaseAuthority/legalRuntimeGrants.ts',
   'server/_core/databaseAuthority/localWorktreeAccountPlan.ts',
   'server/_core/databaseAuthority/localWorktreeCredentialStore.ts',
+  'server/_core/databaseAuthority/dataAdapters/canonicalCommercial.ts',
+  'server/_core/databaseAuthority/dataAdapters/placeRelease.ts',
+  'server/_core/databaseAuthority/legalReleaseInstallation.ts',
   'server/migrations/runSqlMigrations.ts',
 ] as const;
 
@@ -434,6 +443,8 @@ function analyzeMigrations(root: string) {
     for (const privilege of legalPrivileges) privileges.add(privilege);
     tablePrivileges.set(table, privileges);
   }
+  // Keep the bootstrap baseline unchanged. Commercial catalogue access is a
+  // separately governed, narrow post-bootstrap delta.
   const grantSourceDigests = Object.freeze(Object.fromEntries(GRANT_SOURCE_FILES.map(path => [
     path,
     sha256(readFileSync(resolve(root, path), 'utf8')),

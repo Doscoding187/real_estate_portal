@@ -4,6 +4,7 @@ export const DATABASE_OPERATIONS = [
   'read-only-connect',
   'vm3-bootstrap',
   'vm3-serving-grants',
+  'vm3-reference-grants',
   'ci-identity-bootstrap',
   'inspection-identity-provision',
   'migration-identity-provision',
