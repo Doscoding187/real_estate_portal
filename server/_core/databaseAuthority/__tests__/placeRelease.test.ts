@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import mysql from 'mysql2/promise';
 import { deriveGitWorktreeIdentity } from '../worktreeIdentity';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resolveDatabaseAuthority } from '../context';
@@ -22,7 +23,6 @@ const controls = vi.hoisted(() => ({
   physicalDrift: false,
   heldParent: false,
 }));
-vi.mock('mysql2/promise', () => ({ default: { createConnection: controls.connect } }));
 vi.mock('node:fs', async importOriginal => {
   const fs = await importOriginal<typeof import('node:fs')>();
   return {
@@ -244,9 +244,13 @@ function fixture() {
   };
 }
 beforeEach(() => {
+  // Shared integration setup needs the real driver before the fixture takes over.
+  controls.connect.mockReset().mockRejectedValue(new Error('Unexpected MySQL connection'));
+  const connection = vi.spyOn(mysql, 'createConnection').mockImplementation(controls.connect);
   controls.sourceVersion = 'source-1';
   controls.physicalDrift = false;
   controls.heldParent = false;
+  return () => connection.mockRestore();
 });
 describe('governed national production Place reference release', () => {
   it('refuses an admitted package with unregistered licensing before target data reads or writes', async () => {
