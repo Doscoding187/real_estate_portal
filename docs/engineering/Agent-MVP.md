@@ -1,6 +1,78 @@
 # Agent Operating Engine — MVP Journey (living report)
 
-_Last updated 2026-12-29 · paired VM3 image published · commercial HOLD · no application deployment_
+_Last updated 2026-12-29 22:25 SAST · private VM3 API and homepage preview passed · commercial HOLD_
+
+## 29 December 2026 · Private VM3 homepage preview passed
+
+**Availability reconciliation.** The generated company context's blanket
+`Production — NOT AVAILABLE` status came from the retired Azure checks and the
+public API hostname's no-response state. It is stale for private VM3
+availability. VM3 is the production target, and the pinned paired image for
+`f4f6af0100fb80297c7eb47cfe790702a1b22391` is running privately. The startup
+receipt reported `DB_OK`, `REDIS_OK`, `WORKERS_OFF` and `SALES_PAUSED`; the
+private TLS preview returned the matching production version and API readiness.
+Edward confirmed that the homepage displayed in the dedicated Chrome preview.
+The private start is recorded under APP-028 with plan `660b5a1cba6a14512aeaa6f37e1bd023b548d1adf952500e0ac80239dfe57974`, receipt `4fef4b95aa44a557d9363f089df9c5dee8b1b356d5a27aaf8ce79273f4828f5b` and VM3 binding `8c5c9c40f26913550d74038adc667ca949cfac575e79c87617f32fb9cd1f88d9`.
+
+This is not public availability. The public API still has no public route;
+Caddy/public ingress, DNS and public certificate work remain held. The Azure
+subscription and billing state does not describe the VM3 deployment. Workers,
+dispatch and paid intake remain off. The preview used local hostname routing
+and a temporary, profile-scoped certificate pin; it changed no public DNS,
+system trust or VM3 configuration.
+
+**Bounded hosted Agent acceptance procedure.** Begin each attended session by
+checking the target binding, image digest and `version.json` revision; require
+API readiness with database and Redis healthy, workers off, and paid sales
+paused. Use the private preview only. Review the homepage, Agent entry and
+paused commercial routes without submitting customer or payment data. Record
+the build, UTC time, redacted evidence and any defect.
+
+Do not write acceptance records to VM3 production. The complete Agent product
+journey can be checked without production writes by the existing B04 browser
+test in a job-scoped GitHub Actions MySQL 8.4.13.1 service with ephemeral
+Redis. Its exact command is the CI step in `.github/workflows/ci.yml`:
+`pnpm test:browser:authority -- --config playwright.b04-independent-agent.config.ts --reporter=line`.
+The test generates a `B04 Independent Agent <run-id>` subject,
+`b04-agent-<uuid>@invalid.example` identity, a synthetic reviewer, and
+`b04-prospect-<uuid>@example.test` and `b04-tenant-<uuid>@example.test`
+enquiries. Verification links are captured in the runner's mode-0600
+`/tmp/property-listify-b04-<workspace-hash>-email-capture.jsonl` file. The
+fixture has no real mailbox, Resend send or bank transaction.
+
+Within that disposable database only, B04 writes registration and profile
+records, an invoice and payment notice, synthetic finance approval and
+90-day Agent entitlement, sale and rental listings, public projections,
+enquiries and CRM follow-up/showing records. It archives its listings and
+removes its synthetic legal fixture; the remaining test records stay confined
+to the job's disposable database, which is destroyed with the runner. The
+verification capture and Playwright output must not be uploaded as artifacts.
+This proves the product state transitions and CRM journey, not real EFT
+settlement, Resend delivery or worker dispatch. Those external effects need
+separate controlled verification.
+
+The successful run for the current paired image source `f4f6af0100fb80297c7eb47cfe790702a1b22391`
+did not execute B04: the CI job is currently restricted to the historical
+`infra/vm3-prepurchase-20261226` branch. Run the existing B04 test once against
+the exact current application source on an isolated hosted runner before
+claiming full paid-Agent journey acceptance. Keep production acceptance
+read-only until Edward approves a real test subject, mailbox, permitted writes,
+and any outbound worker delivery. Stop on an unexpected production target,
+entitlement, external recipient, public exposure or worker dispatch.
+
+The separate production pass remains read-only: registration/package route
+inspection, profile and discovery surfaces, and readiness checks only. It
+cannot claim invoice/EFT/entitlement acceptance. Production workers and
+dispatch stay off unless their exact admission and delivery scope is separately
+approved. No renewal, Agency/Developer intake or commercial activation is part
+of this pass while the commercial hold remains active. A paid customer journey
+and public discovery still require the separate commercial and public-release
+decisions in the launch register.
+
+**Status.** Homepage and read-only readiness preview passed. Stateful Agent
+acceptance has not run. No production database writes, customer messages,
+worker activity, public ingress, DNS changes or commercial activation occurred
+as part of the preview.
 
 ## 29 December 2026 · VM3 backup closure and paired Agent MVP image
 
