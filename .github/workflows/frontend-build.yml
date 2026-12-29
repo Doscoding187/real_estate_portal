@@ -21,10 +21,17 @@ on:
       - 'vite.config.*'
       - 'postcss.config.*'
       - '.github/workflows/frontend-build.yml'
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Full 40-character commit SHA reachable from main
+        required: true
+        type: string
 
 jobs:
   build-frontend:
     name: Build Frontend
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
 
     steps:
@@ -48,3 +55,118 @@ jobs:
 
       - name: Build frontend
         run: pnpm build:frontend
+
+  publish-vm3-paired-image:
+    name: Build, verify and publish paired VM3 image
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Require founder-initiated publication
+        if: github.actor != 'Doscoding187'
+        run: |
+          echo "VM3 release images can only be published from a founder-initiated workflow dispatch." >&2
+          exit 1
+
+      - name: Check out current main for release authorization
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate release source is a full SHA on main
+        id: release
+        env:
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "source_sha must be a lowercase full commit SHA" >&2
+            exit 1
+          fi
+          git cat-file -e "$SOURCE_SHA^{commit}"
+          git merge-base --is-ancestor "$SOURCE_SHA" origin/main
+          printf 'sha=%s\n' "$SOURCE_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Check out exact release source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.release.outputs.sha }}
+          path: release-source
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.4.1
+          run_install: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.24.0
+          cache: pnpm
+          cache-dependency-path: release-source/pnpm-lock.yaml
+
+      - name: Install locked dependencies for shopfront verification
+        working-directory: release-source
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Caddy for the paired storefront probe
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends caddy
+
+      - name: Build the paired frontend and API image
+        working-directory: release-source
+        env:
+          SOURCE_SHA: ${{ steps.release.outputs.sha }}
+          GHCR_IMAGE: ghcr.io/${{ github.repository_owner }}/property-listify-vm3
+        run: |
+          set -euo pipefail
+          image="${GHCR_IMAGE,,}"
+          bash ops/vps/build-image "$image:$SOURCE_SHA"
+          revision="$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image:$SOURCE_SHA")"
+          test "$revision" = "$SOURCE_SHA"
+          container="$(docker create "$image:$SOURCE_SHA")"
+          trap 'docker rm -f "$container" >/dev/null 2>&1 || true' EXIT
+          mkdir -p "$RUNNER_TEMP/vm3-shopfront"
+          docker cp "$container:/app/dist/public/." "$RUNNER_TEMP/vm3-shopfront/"
+          node --import tsx ops/vps/test-shopfront.mts "$RUNNER_TEMP/vm3-shopfront" "$SOURCE_SHA"
+
+      - name: Sign in to GitHub Container Registry
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Publish image and record manifest digest
+        id: publish
+        env:
+          SOURCE_SHA: ${{ steps.release.outputs.sha }}
+          GHCR_IMAGE: ghcr.io/${{ github.repository_owner }}/property-listify-vm3
+        run: |
+          set -euo pipefail
+          image="${GHCR_IMAGE,,}"
+          tag="$image:$SOURCE_SHA-run-$GITHUB_RUN_ID-attempt-$GITHUB_RUN_ATTEMPT"
+          docker push "$tag"
+          digest="$(docker buildx imagetools inspect "$tag" --format '{{.Manifest.Digest}}')"
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "Registry did not return a valid immutable manifest digest" >&2
+            exit 1
+          fi
+          image_ref="$image@$digest"
+          printf 'image_ref=%s\n' "$image_ref" >> "$GITHUB_OUTPUT"
+          {
+            echo "VM3 paired image published"
+            echo "Source revision: $SOURCE_SHA"
+            echo "Immutable image: $image_ref"
+            echo "Unique run tag: $tag"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Log out of GitHub Container Registry
+        if: always()
+        run: docker logout ghcr.io >/dev/null 2>&1 || true
