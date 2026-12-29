@@ -1,6 +1,16 @@
 # Agent Operating Engine — MVP Journey (living report)
 
-_Last updated 2026-12-28 · VM3 Database Authority candidate · commercial HOLD · production legal release verified_
+_Last updated 2026-12-29 · paired VM3 image published · commercial HOLD · no application deployment_
+
+## 29 December 2026 · VM3 backup closure and paired Agent MVP image
+
+**Database and recovery baseline.** The target-bound VM3 serving grants, National Places and commercial foundation releases were applied through Database Authority and verified. The approved legal bundle remains installed. Sales are paused. The encrypted Restic repository passed remote integrity and isolated restoration checks. The ten-minute timer passed at 11:50 SAST (`VM3_TIMER PASS`); later scheduled snapshots completed after the supervised lock/cache correction. The production database and existing snapshots were preserved.
+
+**Release artifact built and published.** App source `f4f6af0100fb80297c7eb47cfe790702a1b22391` was built on GitHub Actions as one `linux/amd64` frontend/API/worker image. The embedded shopfront probe passed origin separation, admission, redirects, maintenance and the Agent entry check. PR #851 fixed the publication tag, passed all required CI checks and merged as `01fa0244a4949222fc7aa549cdd3e97515bba7f8`. The immutable image is `ghcr.io/doscoding187/property-listify-vm3@sha256:7f66085f87e8b4d76fb96a63813b4edb0ea4adca9ddc6216a9530049ccf0de69`. Its GHCR package is private. No image was pulled to VM3 and no application container was started.
+
+**Deployment remains gated.** A sanitized root-only inventory of `/etc/listify/private`, worker configuration and GHCR pull authentication is pending. The release packet contains example templates, not actual runtime credentials. The rotated SSH key was reverified. The current generated company context still marks production unavailable and prohibits deployment, so API, workers, Caddy, public ingress, DNS and commercial activation remain off. No credentials or production configuration were changed during this release preparation.
+
+**Next objective.** Complete the one-time sanitized VM3 inventory, resolve only confirmed missing runtime inputs and private GHCR pull access through their applicable approvals, and wait for the production-availability gate to clear. Then obtain a separate exact-image, exact-target approval before staging or starting the API on loopback. Worker admission/dispatch, public ingress/DNS and commercial opening remain separately governed.
 
 ## 28 December 2026 · VM3 legal release and reference-grant correction
 
