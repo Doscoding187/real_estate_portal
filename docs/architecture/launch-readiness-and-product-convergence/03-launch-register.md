@@ -1,5 +1,15 @@
 # Central Launch Register
 
+## Current D-008 disposition — 2026-12-29 21:59 SAST
+
+**Private VM3 runtime.** APP-023 confirms VM3 as the production platform and retires Azure as a target. APP-028's separately approved API/frontend start is complete on the immutable paired image for source `f4f6af0100fb80297c7eb47cfe790702a1b22391` (`sha256:7f66085f87e8b4d76fb96a63813b4edb0ea4adca9ddc6216a9530049ccf0de69`). The startup receipt reported database and Redis healthy, workers off and sales paused. Edward confirmed the homepage displayed in the private Chrome preview.
+
+**Availability reconciliation.** The public API hostname remains unavailable from the internet while public ingress and DNS are held. This does not mean the private VM3 runtime is unavailable. No public certificate or DNS work is included in this status correction.
+
+**Bounded private acceptance.** The homepage and read-only API readiness/version preview passed. The next attended pass starts by rechecking VM3 target binding, image digest/revision, database and Redis readiness, worker-off state and paid-sales pause. It may inspect public and Agent entry routes privately without submitting customer/payment data. Any stateful registration, profile, review, listing, enquiry or CRM step requires Edward's exact approval of one acceptance subject, permitted effects, test mailbox and stop conditions. Do not import development or synthetic customer data. Stop on target/revision/readiness mismatch, unexpected delivery, entitlement, worker dispatch or public exposure.
+
+Package pause behavior may be inspected, but invoices, EFT approval, entitlement activation, renewals, Agency/Developer intake, worker dispatch and public access are outside this pass. A complete paid customer journey and paid opening remain unverified and require their separate commercial approvals. Historical entries below retain their original dated evidence and do not override this current VM3 status.
+
 ## 24 December 2026 · Fresh local schema through 0223 verified · Paid opening NO-GO
 
 **Local evidence only.** On merged baseline `0785aea8` (PR #843), an exact worktree-owned disposable target `127.0.0.1:3307/listify_wt_d008_fresh_schema_20261224_dc967dcd3a93` applied all 224 manifest migrations through `0223_agent_profile_submission.sql` in one locked plan. Schema was congruent with zero differences and 47/47 constraints enforced; scoped migration, read-only and runtime identities remained isolated; national Places, launch foundation and Search-to-Lead data verified. `db:readiness` returned `applicationReady: true` for `location-discovery` and `search-to-lead`, and 19 focused profile-review tests passed against the target after migration. Details are in [Agent-MVP](../../engineering/Agent-MVP.md).

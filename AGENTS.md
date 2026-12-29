@@ -3,6 +3,27 @@
 These instructions apply to the entire repository. Nested `AGENTS.md` files may
 add stricter requirements but may not weaken this authority.
 
+## Current VM3 availability — 2026-12-29 21:59 SAST
+
+The generated company context may still label production unavailable based on
+the retired Azure checks and a public API hostname that has no public route.
+That wording does not describe the current private VM3 state:
+
+- Elitehost VM3 is the production target. The paired release image for source
+  `f4f6af0100fb80297c7eb47cfe790702a1b22391` is privately running; its API,
+  MySQL and Redis readiness passed through the loopback SSH path.
+- Edward confirmed that the homepage displayed in the dedicated private Chrome
+  preview on 2026-12-29. The preview routes the production hostnames locally
+  through the SSH tunnel and does not change public DNS or VM3.
+- The public API remains unavailable from the public network. Public ingress,
+  public certificate work, DNS, workers, dispatch and commercial intake remain
+  held. The runtime reports workers off and paid sales paused.
+
+This correction is limited to availability status. It does not authorize
+production data writes, outbound customer messages, worker admission, public
+traffic, DNS or commercial activation. Stateful hosted acceptance still needs
+the applicable exact founder approval and must preserve these holds.
+
 ## Land consumer journey rule
 
 For public Land search or authoring work, read
