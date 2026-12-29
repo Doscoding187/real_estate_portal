@@ -231,7 +231,11 @@ describe('migration execution authority', () => {
       "if: github.actor == 'Doscoding187' && github.ref == 'refs/heads/main'",
     );
     expect(isolatedB04).toContain('APPROVED_SOURCE_SHA: f4f6af0100fb80297c7eb47cfe790702a1b22391');
-    expect(isolatedB04).toContain('ref: f4f6af0100fb80297c7eb47cfe790702a1b22391');
+    expect(isolatedB04).not.toContain('actions/checkout@');
+    expect(isolatedB04).toContain(
+      'git fetch --no-tags --depth=1 --no-recurse-submodules origin "$APPROVED_SOURCE_SHA"',
+    );
+    expect(isolatedB04).toContain('test "$(git rev-parse HEAD)" = "$APPROVED_SOURCE_SHA"');
     // The isolated CI contract provisions migration privileges before the fresh
     // chain, then every job that needs a database independently applies its own
     // fresh chain. The jobs that do so are named, so a new job that reaches the
