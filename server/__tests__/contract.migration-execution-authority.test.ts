@@ -94,12 +94,9 @@ function resolvePackageScript(
         : null;
     const authorityCliUsesMigrationRunner =
       authorityCliCommand !== null &&
-      [
-        'migration:plan',
-        'migration:apply',
-        'release:plan',
-        'release:apply',
-      ].includes(authorityCliCommand);
+      ['migration:plan', 'migration:apply', 'release:plan', 'release:apply'].includes(
+        authorityCliCommand,
+      );
     if (executable !== 'scripts/databaseAuthorityCli.ts' || authorityCliUsesMigrationRunner) {
       signals.push(...migrationSignals(source));
       if (source.includes(CANONICAL_RUNNER) || source.includes('migrations/runSqlMigrations')) {
@@ -197,6 +194,7 @@ describe('migration execution authority', () => {
     const workflowFiles = trackedWorkflowFiles();
 
     expect(workflowFiles).toEqual([
+      '.github/workflows/agent-b04-acceptance.yml',
       '.github/workflows/ci.yml',
       '.github/workflows/frontend-build.yml',
     ]);
@@ -227,6 +225,13 @@ describe('migration execution authority', () => {
     }
 
     const ci = read('.github/workflows/ci.yml');
+    const isolatedB04 = read('.github/workflows/agent-b04-acceptance.yml');
+    expect(isolatedB04).toContain('workflow_dispatch:');
+    expect(isolatedB04).toContain(
+      "if: github.actor == 'Doscoding187' && github.ref == 'refs/heads/main'",
+    );
+    expect(isolatedB04).toContain('APPROVED_SOURCE_SHA: f4f6af0100fb80297c7eb47cfe790702a1b22391');
+    expect(isolatedB04).toContain('ref: f4f6af0100fb80297c7eb47cfe790702a1b22391');
     // The isolated CI contract provisions migration privileges before the fresh
     // chain, then every job that needs a database independently applies its own
     // fresh chain. The jobs that do so are named, so a new job that reaches the
@@ -605,9 +610,7 @@ describe('migration execution authority', () => {
       '0222_create_agency_specialisations.sql',
       '0223_agent_profile_submission.sql',
     ]);
-    expect(executionManifest.expectedHead).toBe(
-      '0223_agent_profile_submission.sql',
-    );
+    expect(executionManifest.expectedHead).toBe('0223_agent_profile_submission.sql');
     expect(archivedSqlFiles.length).toBeGreaterThan(0);
     expect(activeSqlFiles.some(file => file.includes('_archived'))).toBe(false);
     expect(executionManifest.historyTable).toBe('sql_migration_history');
