@@ -1,0 +1,132 @@
+name: Isolated Agent B04 acceptance
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-b04-f4f6af0100fb80297c7eb47cfe790702a1b22391
+  cancel-in-progress: false
+
+jobs:
+  agent-b04:
+    name: Agent registration, simulated EFT, listing and CRM journey
+    if: github.actor == 'Doscoding187' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CI: 'true'
+      APP_ENV: test
+      NODE_ENV: test
+      JWT_SECRET: ci-disposable-session-signing-key-not-for-production
+      APP_URL: http://localhost:5000
+      FRONTEND_URL: http://localhost:5177
+      VITE_API_URL: http://localhost:5000
+      VITE_API_BASE_URL: http://localhost:5000
+      APPROVED_SOURCE_SHA: f4f6af0100fb80297c7eb47cfe790702a1b22391
+
+    services:
+      mysql:
+        image: mysql:8.4.13.1@sha256:5f6879400661ce93f2d9080c9855cb8b3e2a65b1a509986abb21e78f44268b00
+        env:
+          MYSQL_ROOT_PASSWORD: test_password
+          MYSQL_DATABASE: listify_test
+        ports:
+          - 127.0.0.1:3306:3306
+        options: >-
+          --cgroup-parent=vmthree.slice --cpuset-cpus=0,1 --memory=2300m --memory-swap=2300m
+          --health-cmd="mysqladmin ping"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=8
+
+    steps:
+      - name: Require founder dispatch and exact release revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_ACTOR" = Doscoding187
+          test "$GITHUB_REF" = refs/heads/main
+
+      - name: Checkout the exact paired application source
+        uses: actions/checkout@v4
+        with:
+          ref: f4f6af0100fb80297c7eb47cfe790702a1b22391
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify checked out revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$APPROVED_SOURCE_SHA"
+          printf 'B04 application source: %s\n' "$APPROVED_SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.24.0'
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install locked dependencies and Chromium
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium
+
+      - name: Provision isolated CI migration identity
+        env:
+          DATABASE_URL: ''
+          LISTIFY_E2E_DATABASE_URL: ''
+          DATABASE_BOOTSTRAP_URL: mysql://root:test_password@127.0.0.1:3306/listify_test
+          ISOLATED_CI_BOOTSTRAP_PHASE: migration-only
+        run: pnpm db:ci:identities:bootstrap
+
+      - name: Apply canonical migrations to disposable CI MySQL
+        run: pnpm db:migrate:test
+
+      - name: Provision isolated CI runtime identities
+        env:
+          DATABASE_URL: ''
+          LISTIFY_E2E_DATABASE_URL: ''
+          DATABASE_BOOTSTRAP_URL: mysql://root:test_password@127.0.0.1:3306/listify_test
+          ISOLATED_CI_BOOTSTRAP_PHASE: full
+        run: pnpm db:ci:identities:bootstrap
+
+      - name: Prepare and verify canonical Place and commercial fixtures
+        run: |
+          pnpm db:places:prepare-national
+          pnpm db:places:verify-national
+          pnpm db:foundation:prepare
+          pnpm db:foundation:verify
+
+      - name: Start ephemeral Redis within VM3 representative limits
+        run: |
+          nproc
+          free -m
+          docker run -d --name vm3redis --cgroup-parent=vmthree.slice --cpuset-cpus=0,1 --memory=384m --memory-swap=384m \
+            -p 127.0.0.1:6379:6379 \
+            redis@sha256:a99021b1e36a5820dbd79c04eba297494feeb9e7840f340da0cbbcd0f245ba07 \
+            redis-server --appendonly yes --maxmemory 192mb --maxmemory-policy noeviction --requirepass ci-ephemeral-only
+          echo 'REDIS_URL=redis://default:ci-ephemeral-only@127.0.0.1:6379' >> "$GITHUB_ENV"
+
+      - name: Run only the isolated Agent B04 journey
+        shell: bash
+        run: |
+          set -euo pipefail
+          LOCAL_PLE_REVIEWER_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$LOCAL_PLE_REVIEWER_PASSWORD"
+          export LOCAL_PLE_REVIEWER_PASSWORD
+          bash ops/vps/ci-limit pnpm test:browser:authority -- \
+            --config playwright.b04-independent-agent.config.ts --reporter=line
+
+      - name: Remove ephemeral Redis container
+        if: always()
+        run: docker rm -f vm3redis >/dev/null 2>&1 || true
