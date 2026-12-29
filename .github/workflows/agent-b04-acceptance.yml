@@ -50,14 +50,32 @@ jobs:
           test "$GITHUB_ACTOR" = Doscoding187
           test "$GITHUB_REF" = refs/heads/main
 
-      - name: Checkout the exact paired application source
-        uses: actions/checkout@v4
-        with:
-          ref: f4f6af0100fb80297c7eb47cfe790702a1b22391
-          fetch-depth: 0
-          persist-credentials: false
+      - name: Fetch the exact paired application source without submodule cleanup
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN"
+          test ! -e .git
+          echo "::add-mask::$GH_TOKEN"
+          askpass="$RUNNER_TEMP/listify-git-askpass"
+          trap 'rm -f "$askpass"' EXIT
+          cat > "$askpass" <<'ASKPASS'
+          #!/usr/bin/env bash
+          case "$1" in
+            *Username*) printf 'x-access-token\n' ;;
+            *Password*) printf '%s\n' "$GH_TOKEN" ;;
+            *) exit 1 ;;
+          esac
+          ASKPASS
+          chmod 0700 "$askpass"
+          git init --quiet .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          GIT_ASKPASS="$askpass" GIT_TERMINAL_PROMPT=0 git fetch --no-tags --depth=1 --no-recurse-submodules origin "$APPROVED_SOURCE_SHA"
+          git checkout --quiet --detach FETCH_HEAD
 
-      - name: Verify checked out revision
+      - name: Verify fetched revision
         shell: bash
         run: |
           set -euo pipefail
