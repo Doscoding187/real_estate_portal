@@ -71,33 +71,26 @@ jobs:
           echo "VM3 release images can only be published from a founder-initiated workflow dispatch." >&2
           exit 1
 
-      - name: Check out current main for release authorization
-        uses: actions/checkout@v4
-        with:
-          ref: main
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Validate release source is a full SHA on main
+      - name: Fetch and validate exact approved release source
         id: release
         env:
           SOURCE_SHA: ${{ inputs.source_sha }}
         run: |
           set -euo pipefail
-          if [[ ! "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "source_sha must be a lowercase full commit SHA" >&2
+          readonly APPROVED_SOURCE_SHA=f4f6af0100fb80297c7eb47cfe790702a1b22391
+          if [[ "$SOURCE_SHA" != "$APPROVED_SOURCE_SHA" ]]; then
+            echo "This release is approved only for the exact VM3 application source SHA." >&2
             exit 1
           fi
-          git cat-file -e "$SOURCE_SHA^{commit}"
-          git merge-base --is-ancestor "$SOURCE_SHA" origin/main
+          source_dir="$GITHUB_WORKSPACE/release-source"
+          mkdir -p "$source_dir"
+          git -C "$source_dir" init
+          git -C "$source_dir" remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          git -C "$source_dir" fetch --depth=3 --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          git -C "$source_dir" cat-file -e "$SOURCE_SHA^{commit}"
+          git -C "$source_dir" merge-base --is-ancestor "$SOURCE_SHA" refs/remotes/origin/main
+          git -C "$source_dir" checkout --detach "$SOURCE_SHA"
           printf 'sha=%s\n' "$SOURCE_SHA" >> "$GITHUB_OUTPUT"
-
-      - name: Check out exact release source
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ steps.release.outputs.sha }}
-          path: release-source
-          persist-credentials: false
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
