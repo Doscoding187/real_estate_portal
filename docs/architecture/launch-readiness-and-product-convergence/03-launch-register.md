@@ -1,14 +1,14 @@
 # Central Launch Register
 
-## Current D-008 disposition — 2026-12-29 21:59 SAST
+## Current D-008 disposition — 2026-12-29 22:25 SAST
 
 **Private VM3 runtime.** APP-023 confirms VM3 as the production platform and retires Azure as a target. APP-028's separately approved API/frontend start is complete on the immutable paired image for source `f4f6af0100fb80297c7eb47cfe790702a1b22391` (`sha256:7f66085f87e8b4d76fb96a63813b4edb0ea4adca9ddc6216a9530049ccf0de69`). The startup receipt reported database and Redis healthy, workers off and sales paused. Edward confirmed the homepage displayed in the private Chrome preview.
 
 **Availability reconciliation.** The public API hostname remains unavailable from the internet while public ingress and DNS are held. This does not mean the private VM3 runtime is unavailable. No public certificate or DNS work is included in this status correction.
 
-**Bounded private acceptance.** The homepage and read-only API readiness/version preview passed. The next attended pass starts by rechecking VM3 target binding, image digest/revision, database and Redis readiness, worker-off state and paid-sales pause. It may inspect public and Agent entry routes privately without submitting customer/payment data. Any stateful registration, profile, review, listing, enquiry or CRM step requires Edward's exact approval of one acceptance subject, permitted effects, test mailbox and stop conditions. Do not import development or synthetic customer data. Stop on target/revision/readiness mismatch, unexpected delivery, entitlement, worker dispatch or public exposure.
+**Bounded private acceptance.** The homepage and strict-TLS read-only API readiness/version preview passed. The next VM3 pass starts by rechecking target binding, image digest/revision, database and Redis readiness, worker-off state and paid-sales pause. Public and Agent routes may be inspected privately without submitting customer/payment data. No synthetic records may be created on VM3.
 
-Package pause behavior may be inspected, but invoices, EFT approval, entitlement activation, renewals, Agency/Developer intake, worker dispatch and public access are outside this pass. A complete paid customer journey and paid opening remain unverified and require their separate commercial approvals. Historical entries below retain their original dated evidence and do not override this current VM3 status.
+**Full journey gap.** The existing B04 browser test covers registration, invoice and simulated EFT approval, Agent entitlement, listing publication and discovery, enquiry capture and CRM follow-up on disposable CI MySQL with ephemeral Redis. Its generated `.invalid.example` / `.example.test` addresses use a local verification-token sink; no Resend delivery, real settlement, or worker dispatch occurs. The current-image GitHub run succeeded but skipped B04 because its job remains restricted to the historical VM3 infrastructure branch. Run B04 once on an isolated hosted runner against source `f4f6af0100fb80297c7eb47cfe790702a1b22391` before claiming complete Agent journey acceptance. This does not authorize VM3 writes. A real mailbox, external worker delivery, commercial opening and public traffic remain separate approvals. Historical entries below retain their original dated evidence and do not override this VM3 status.
 
 ## 24 December 2026 · Fresh local schema through 0223 verified · Paid opening NO-GO
 

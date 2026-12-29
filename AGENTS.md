@@ -3,7 +3,7 @@
 These instructions apply to the entire repository. Nested `AGENTS.md` files may
 add stricter requirements but may not weaken this authority.
 
-## Current VM3 availability — 2026-12-29 21:59 SAST
+## Current VM3 availability — 2026-12-29 22:25 SAST
 
 The generated company context may still label production unavailable based on
 the retired Azure checks and a public API hostname that has no public route.
@@ -21,8 +21,10 @@ That wording does not describe the current private VM3 state:
 
 This correction is limited to availability status. It does not authorize
 production data writes, outbound customer messages, worker admission, public
-traffic, DNS or commercial activation. Stateful hosted acceptance still needs
-the applicable exact founder approval and must preserve these holds.
+traffic, DNS or commercial activation. Stateful VM3 acceptance still needs the
+applicable exact founder approval and must preserve these holds. Synthetic
+stateful acceptance is confined to a disposable CI database and does not
+authorize a production write.
 
 ## Land consumer journey rule
 
