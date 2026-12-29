@@ -145,6 +145,7 @@ jobs:
           set -euo pipefail
           image="${GHCR_IMAGE,,}"
           tag="$image:$SOURCE_SHA-run-$GITHUB_RUN_ID-attempt-$GITHUB_RUN_ATTEMPT"
+          docker tag "$image:$SOURCE_SHA" "$tag"
           docker push "$tag"
           digest="$(docker buildx imagetools inspect "$tag" --format '{{.Manifest.Digest}}')"
           if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
