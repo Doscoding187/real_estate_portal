@@ -1,5 +1,9 @@
 # Agent Operating Engine — MVP Journey (living report)
 
+## 30 December 2026 · Agent Hero V3 founder preview
+
+Branch `feat/agent-hero-v3-20261230` is unmerged, based on `47f254de`. The founder approved the centred reference for implementation. The Agent hero is capped at 1600px, with a 1408px maximum content rail shared by the desktop navigation. At 3440px the white margins measure 920px each. The photo keeps the same crop at 1600, 1920, 2560 and 3440px. Visual comparison and browser checks covered 390, 768, 1280, 1440, 1600, 1920, 2560 and 3440px. All four offer icons were visible with no horizontal overflow. The mobile offer follows the photo and the menu navigates to the workspace. The focused commercial truth suite passed 8/8. The local preview at http://127.0.0.1:5070/advertise/sell/agents uses a labelled, read-only sample catalogue. The acceptance environment on port 5177 and the production release are unchanged. Edward accepted the centred hero in the local preview on 30 December 2026. Integration and deployment are pending.
+
 _Last updated 2026-12-29 22:25 SAST · private VM3 API and homepage preview passed · commercial HOLD_
 
 ## 29 December 2026 · Private VM3 homepage preview passed

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Menu, X } from 'lucide-react';
 import { Link } from 'wouter';
+import { cn } from '@/lib/utils';
 
 export type CommercialLandingNavItem = {
   label: string;
@@ -13,6 +14,7 @@ type CommercialLandingNavigationProps = {
   getStartedHref: string;
   navigationLabel: string;
   getStartedLabel?: string;
+  alignWithAgentHero?: boolean;
 };
 
 const navigationLinkClass =
@@ -24,12 +26,25 @@ export function CommercialLandingNavigation({
   getStartedHref,
   navigationLabel,
   getStartedLabel = 'Get started',
+  alignWithAgentHero = false,
 }: CommercialLandingNavigationProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
-    <header className="sticky top-0 z-50 border-b border-slate-200 bg-white/95 shadow-sm backdrop-blur">
-      <div className="mx-auto flex min-h-[76px] max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+    <header
+      className={cn(
+        'sticky top-0 z-50 border-b border-slate-200 shadow-sm',
+        alignWithAgentHero ? 'bg-white' : 'bg-white/95 backdrop-blur',
+      )}
+    >
+      <div
+        className={cn(
+          'mx-auto flex min-h-[76px] items-center justify-between gap-4',
+          alignWithAgentHero
+            ? 'max-[780px]:px-4 sm:max-[780px]:px-6 min-[781px]:w-[88%] min-[781px]:max-w-[1408px]'
+            : 'max-w-7xl px-4 sm:px-6 lg:px-8',
+        )}
+      >
         <Link
           href="/"
           aria-label="Property Listify marketplace home"
@@ -39,7 +54,10 @@ export function CommercialLandingNavigation({
           <img
             src="/brand/logo-full-blue.svg"
             alt="Property Listify"
-            className="h-auto w-[150px] object-contain sm:w-[175px] xl:w-[185px]"
+            className={cn(
+              'h-auto w-[150px] object-contain sm:w-[175px] xl:w-[185px]',
+              alignWithAgentHero && 'min-[781px]:relative min-[781px]:-left-[12px] xl:-left-[13px]',
+            )}
             width="871"
             height="316"
           />

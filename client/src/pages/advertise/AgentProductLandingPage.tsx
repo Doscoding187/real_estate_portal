@@ -4,7 +4,10 @@ import {
   ArrowRight,
   BellRing,
   Check,
+  CalendarDays,
   CircleDollarSign,
+  House,
+  RefreshCwOff,
   Inbox,
   ListChecks,
   MapPin,
@@ -509,82 +512,62 @@ function AgentAcquisitionHero({
   const isOpen = mode === 'open';
   const primaryHref = isOpen ? AGENT_ACCOUNT_START_HREF : AGENT_PREPARATION_START_HREF;
   const primaryLabel =
-    isOpen && price ? 'Get started for ' + price.label : isOpen ? 'Create your Agent account' : 'Set up your agent profile';
+    isOpen && price
+      ? 'Get started for ' + price.label
+      : isOpen
+        ? 'Create your Agent account'
+        : 'Set up your agent profile';
 
   return (
     <section
       id="top"
       data-commercial-hero="true"
-      className="scroll-mt-20 relative overflow-hidden bg-[#f7fafc]"
+      className="scroll-mt-20 relative mx-auto w-full max-w-[1600px] overflow-hidden bg-[#f7fafc]"
     >
-      <div className="z-10 mx-auto grid max-w-7xl items-center gap-0 px-4 sm:px-6 lg:min-h-[555px] lg:grid-cols-[.96fr_1.04fr] lg:px-8">
-        <div className="relative z-20 py-12 sm:py-16 lg:py-20 lg:pr-10 xl:py-24">
-          <p className="flex items-center gap-3 text-xs font-bold uppercase tracking-[0.18em] text-[var(--brand-blue)] sm:text-sm">
+      <div className="mx-auto w-[88%] max-w-[1408px] pb-0 min-[781px]:pb-[clamp(68px,6vw,96px)]">
+        <div className="relative z-10 pb-6 pt-11 min-[781px]:w-[48vw] min-[781px]:max-w-[680px] min-[781px]:pb-0 min-[781px]:pt-[clamp(68px,6vw,96px)]">
+          <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.08em] text-[var(--brand-blue)] min-[961px]:gap-3 min-[961px]:text-[13px] min-[961px]:tracking-[0.14em]">
             <span className="h-0.5 w-7 bg-[var(--brand-blue)]" aria-hidden="true" />
             For independent property agents
           </p>
-          <h1 className="mt-5 max-w-2xl text-4xl font-extrabold leading-[1.04] tracking-[-0.055em] text-slate-950 sm:text-5xl md:text-6xl">
-            Grow your property business with{' '}
-            <span className="text-[var(--brand-blue)]">Property Listify.</span>
+          <h1 className="mt-[22px] text-[clamp(32px,9.3vw,52px)] font-extrabold leading-[1.045] tracking-[-0.054em] text-slate-950 min-[781px]:text-[clamp(38px,4.5vw,64px)]">
+            <span className="block">Grow your property</span>{' '}
+            <span className="block">business with</span>{' '}
+            <span className="text-[var(--brand-blue)] block">Property Listify.</span>
           </h1>
-          <p className="mt-6 max-w-xl text-base leading-7 text-slate-700 sm:text-lg sm:leading-8">
-            Give buyers, sellers, tenants and landlords a clear way to find and contact you.
-            Bring your professional profile, property marketing and daily follow-up into one place.
+          <p className="mt-[22px] max-w-[555px] text-[16px] leading-[1.6] text-slate-700 min-[781px]:text-[18px]">
+            Showcase your properties, help sellers and landlords find you, and manage every enquiry
+            in one workspace.
           </p>
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+          <div className="mt-[30px] flex flex-col gap-3 min-[781px]:max-w-[360px] min-[1060px]:max-w-none min-[1060px]:flex-row min-[1060px]:flex-wrap">
             <a
               href={primaryHref}
-              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[var(--conversion)] px-5 py-3 text-sm font-bold text-white shadow-md shadow-orange-900/15 transition hover:bg-[var(--conversion-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-2"
+              className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-xl bg-[var(--conversion)] px-5 py-3 text-[15px] font-bold text-slate-950 shadow-md shadow-orange-900/15 transition hover:bg-[var(--conversion-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 focus-visible:ring-offset-2"
             >
               {primaryLabel}
               <ArrowRight className="size-4" aria-hidden="true" />
             </a>
             <a
               href="#agent-workspace"
-              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-blue-200 bg-white px-5 py-3 text-sm font-bold text-slate-950 transition hover:border-[var(--brand-blue)] hover:text-[var(--brand-blue)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-blue)] focus-visible:ring-offset-2"
+              className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-xl border border-blue-200 bg-white px-5 py-3 text-[15px] font-bold text-slate-950 transition hover:border-[var(--brand-blue)] hover:text-[var(--brand-blue)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-blue)] focus-visible:ring-offset-2"
             >
               Explore the workspace
               <ArrowDown className="size-4" aria-hidden="true" />
             </a>
           </div>
-
-          {product && price && term ? (
-            <div className="mt-6 flex flex-wrap gap-x-3 gap-y-2 text-xs font-semibold text-slate-700 sm:text-sm">
-              <span className="inline-flex items-center gap-1.5">
-                <CircleDollarSign className="size-4 text-[var(--brand-blue)]" aria-hidden="true" />
-                {price.label} once-off
-              </span>
-              <span aria-hidden="true" className="text-blue-300">•</span>
-              <span>{term.label}</span>
-              {limit !== undefined ? (
-                <>
-                  <span aria-hidden="true" className="text-blue-300">•</span>
-                  <span>Up to {formatLimit(limit)} active listings</span>
-                </>
-              ) : null}
-              <span aria-hidden="true" className="text-blue-300">•</span>
-              <span>No automatic renewal</span>
-            </div>
-          ) : (
-            <p className="mt-5 max-w-xl text-xs leading-5 text-slate-600">
-              {mode === 'open'
-                ? 'Current access details are shown only after the Agent offer is verified.'
-                : 'Profile, listing and enquiry access follow the current approval and activation rules.'}
-            </p>
-          )}
         </div>
 
-        <div className="relative -mx-4 min-h-[285px] overflow-hidden sm:-mx-6 sm:min-h-[360px] lg:absolute lg:inset-y-0 lg:right-0 lg:z-0 lg:mx-0 lg:min-h-0 lg:w-[58%] xl:w-[55%]">
+        <div className="relative -mx-[6vw] h-[clamp(235px,64vw,375px)] min-[781px]:absolute min-[781px]:inset-y-0 min-[781px]:right-0 min-[781px]:mx-0 min-[781px]:h-auto min-[781px]:w-[66%] min-[1251px]:w-[72%]">
           <picture>
             <source
               type="image/webp"
               srcSet="/images/agent-acquisition/hero-768.webp 768w, /images/agent-acquisition/hero-1440.webp 1440w"
-              sizes="(max-width: 1023px) 100vw, 52vw"
+              sizes="(max-width: 780px) 100vw, (max-width: 1250px) 66vw, (max-width: 1600px) 72vw, 1152px"
             />
             <img
               src="/images/agent-acquisition/hero-1440.webp"
               alt="Independent property agent standing outside a contemporary Gauteng home"
-              className="absolute inset-0 size-full object-cover object-[66%_center]"
+              className="absolute inset-0 size-full object-cover object-[50%_5%] min-[781px]:object-[60%_5%] min-[1251px]:object-[50%_5%]"
               width="1440"
               height="960"
               loading="eager"
@@ -593,34 +576,47 @@ function AgentAcquisitionHero({
             />
           </picture>
           <div
-            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#f7fafc] via-transparent to-transparent lg:bg-none"
+            className="pointer-events-none absolute inset-0 bg-[linear-gradient(#f7fafc,transparent_16%)] min-[781px]:hidden"
             aria-hidden="true"
           />
           <div
-            className="pointer-events-none absolute inset-0 hidden lg:block"
+            className="pointer-events-none absolute inset-0 hidden min-[781px]:block"
             style={{
               backgroundImage:
-                'linear-gradient(90deg, #f7fafc 0%, rgba(247,250,252,.84) 14%, rgba(247,250,252,.28) 34%, transparent 58%)',
+                'linear-gradient(90deg, #f7fafc 1%, rgba(247,250,252,.96) 25%, transparent 54%)',
             }}
             aria-hidden="true"
           />
-          <div className="absolute bottom-4 left-4 right-4 max-w-sm rounded-2xl border border-white/70 bg-white/95 p-4 shadow-xl backdrop-blur sm:bottom-6 sm:left-6 sm:right-auto sm:p-5">
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-xs font-bold uppercase tracking-[0.12em] text-[var(--brand-blue)]">
-                Example profile enquiry
-              </p>
-              <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[10px] font-bold text-slate-600">
-                Illustrative
-              </span>
-            </div>
-            <p className="mt-2 text-sm font-semibold leading-6 text-slate-900 sm:text-base">
-              “Could you help me sell my home?”
-            </p>
-            <p className="mt-1 text-xs leading-5 text-slate-600">
-              Sample interface content, not a customer outcome.
-            </p>
-          </div>
         </div>
+        {product && price && term ? (
+          <ul
+            aria-label="Agent Launch Access offer"
+            className="relative z-10 -mx-[6vw] grid grid-cols-2 gap-x-3 gap-y-[18px] bg-blue-50 px-[5vw] py-6 text-center text-[13px] font-semibold leading-[1.4] text-slate-700 max-[349px]:grid-cols-1 min-[580px]:grid-cols-4 min-[781px]:mx-0 min-[781px]:w-fit min-[781px]:grid-cols-[max-content_max-content] min-[781px]:gap-x-[22px] min-[781px]:gap-y-3 min-[781px]:bg-transparent min-[781px]:p-0 min-[781px]:pt-[22px] min-[781px]:text-left min-[781px]:text-[14px] min-[1351px]:flex"
+          >
+            {[
+              { Icon: CircleDollarSign, label: `${price.label} once-off` },
+              { Icon: CalendarDays, label: term.label },
+              ...(limit !== undefined
+                ? [{ Icon: House, label: `Up to ${formatLimit(limit)} active listings` }]
+                : []),
+              { Icon: RefreshCwOff, label: 'No automatic renewal' },
+            ].map(({ Icon, label }) => (
+              <li
+                key={label}
+                className="flex min-w-0 flex-col items-center gap-[7px] text-balance min-[781px]:flex-row"
+              >
+                <Icon className="size-[18px] shrink-0 text-[var(--brand-blue)]" aria-hidden="true" />
+                <span>{label}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="relative z-10 max-w-[46vw] pt-5 text-sm leading-5 text-slate-600 max-[780px]:max-w-none max-[780px]:pb-5">
+            {mode === 'open'
+              ? 'Current access details are shown only after the Agent offer is verified.'
+              : 'Profile, listing and enquiry access follow the current approval and activation rules.'}
+          </p>
+        )}
       </div>
     </section>
   );
@@ -928,6 +924,7 @@ export function AgentCommercialLandingPage() {
       <CommercialLandingNavigation
         items={AGENT_COMMERCIAL_NAVIGATION}
         navigationLabel="Agent commercial navigation"
+        alignWithAgentHero
         signInHref={getAccountAuthHref('signin', '/agent/select-package')}
         getStartedHref={AGENT_ACCOUNT_START_HREF}
       />
@@ -1114,6 +1111,7 @@ function AgentPreparationLandingPage({
       <CommercialLandingNavigation
         items={AGENT_COMMERCIAL_NAVIGATION}
         navigationLabel="Agent commercial navigation"
+        alignWithAgentHero
         signInHref={getAccountAuthHref('signin', '/agent/setup')}
         getStartedHref={AGENT_PREPARATION_START_HREF}
         getStartedLabel="Set up profile"
