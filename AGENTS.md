@@ -51,6 +51,26 @@ that its associated worktree is clean or task-owned.
 Read-only investigation may use the current worktree. This rule applies when
 creating a change intended for review, commit, or pull request.
 
+## Execution continuity and completion
+
+Once a workstream is authorized, the implementation agent owns it through
+completion: investigation, implementation, verification, and delivery of the
+agreed evidence. Continue authorized work without routine founder confirmation.
+Give progress updates while work continues, resolve ordinary technical
+obstacles independently, and pursue reasonable alternatives when an approach
+fails. Complete all independently achievable work before escalating. Do not
+end a turn solely to report incomplete progress.
+
+An agent may stop when the agreed deliverables and verification are complete,
+a genuine blocker prevents further authorized progress, a material product or
+architectural decision is required, or an operation requires explicit founder
+authorization. These continuity rules do not grant authority for protected
+production, database, credential, billing, DNS, destructive, or other gated
+operations. Existing approval, security, validation, preview, and review-cycle
+requirements remain in force; when a gate applies, complete all work that does
+not depend on that gate and present the concrete plan or evidence needed for
+the required decision.
+
 ## Validation before push
 
 For source changes intended for a pull request, follow
