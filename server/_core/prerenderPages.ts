@@ -44,12 +44,15 @@ export type PrerenderPage = {
   path: string;
   family: PrerenderFamily;
   title: string;
+  /** Optional share-card title distinct from the search title. */
+  socialTitle?: string;
   description: string;
   /** Path (not URL) of the canonical page. */
   canonicalPath: string;
   robots: string;
   /** Optional route-specific social preview image; otherwise the shared Property Listify card is used. */
   shareImage?: string;
+  shareImageAlt?: string;
   structuredData: Record<string, unknown>[];
   /** Trusted, already-escaped HTML placed inside #root. Empty leaves #root untouched. */
   bodyHtml: string;
@@ -358,7 +361,7 @@ function advertisePages(): PrerenderPage[] {
     structuredData: [],
     bodyHtml: bodyBlock({ h1, paragraphs: [paragraph] }),
   });
-  return [
+  const pages = [
     page(
       '/advertise',
       'Prepare your Property Listify workspace | Property Listify',
@@ -368,10 +371,10 @@ function advertisePages(): PrerenderPage[] {
     ),
     page(
       '/advertise/sell/agents',
-      'Prepare your Agent presence | Property Listify',
-      'Create your Property Listify Agent account, complete your professional presence and prepare private listing drafts before commercial activation.',
-      'Establish your Agent presence and prepare private inventory.',
-      'Create and verify your account, complete your professional profile and coverage, then create, save and return to private listing drafts while commercial activation remains protected.',
+      'Property Advertising for Estate Agents | Property Listify SA',
+      'Showcase your properties, build your professional profile and manage enquiries, follow-ups and viewings with Property Listify for South African estate agents.',
+      'Grow your property business with Property Listify.',
+      'Showcase your properties, help sellers and landlords find you, and manage every enquiry in one workspace.',
     ),
     page(
       '/advertise/sell/agencies',
@@ -388,6 +391,27 @@ function advertisePages(): PrerenderPage[] {
       'Create a Developer account, establish your organisation for review, then prepare private development drafts while commercial activation remains protected.',
     ),
   ];
+  const agentPage = pages.find(item => item.path === '/advertise/sell/agents');
+  if (agentPage) {
+    agentPage.socialTitle = 'Grow Your Property Business with Property Listify';
+    agentPage.shareImage = '/og-image.png';
+    agentPage.shareImageAlt = 'Property Listify South African property discovery and professionals';
+    agentPage.structuredData = [
+      {
+        '@context': 'https://schema.org',
+        '@type': 'WebPage',
+        name: agentPage.title,
+        description: agentPage.description,
+        url: absolute(agentPage.canonicalPath),
+        isPartOf: {
+          '@type': 'WebSite',
+          name: SITE_NAME,
+          url: absolute('/'),
+        },
+      },
+    ];
+  }
+  return pages;
 }
 
 /**
@@ -538,19 +562,31 @@ export function renderPrerenderedHtml(template: string, page: PrerenderPage): st
     () => `<title>${escapeHtml(page.title)}</title>`,
   );
   const tags: [RegExp, string][] = [
+    metaByName('title', page.title),
     metaByName('description', page.description),
     metaByName('robots', page.robots),
     metaByProperty('og:type', 'website'),
     metaByProperty('og:site_name', SITE_NAME),
-    metaByProperty('og:title', page.title),
+    metaByProperty('og:locale', 'en_ZA'),
+    metaByProperty('og:title', page.socialTitle ?? page.title),
     metaByProperty('og:description', page.description),
     metaByProperty('og:url', canonicalUrl),
     metaByProperty('og:image', image),
+    metaByProperty('og:image:width', '1200'),
+    metaByProperty('og:image:height', '630'),
+    metaByProperty(
+      'og:image:alt',
+      page.shareImageAlt ?? 'Property Listify property and community discovery',
+    ),
     metaByName('twitter:card', 'summary_large_image'),
-    metaByName('twitter:title', page.title),
+    metaByName('twitter:title', page.socialTitle ?? page.title),
     metaByName('twitter:description', page.description),
     metaByName('twitter:url', canonicalUrl),
     metaByName('twitter:image', image),
+    metaByName(
+      'twitter:image:alt',
+      page.shareImageAlt ?? 'Property Listify property and community discovery',
+    ),
   ];
   for (const [pattern, tag] of tags) html = upsert(html, pattern, tag);
 

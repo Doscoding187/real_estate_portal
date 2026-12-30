@@ -299,8 +299,9 @@ function AgentRegistrationContext() {
         )}
       </div>
       <p className="mt-3 text-xs leading-5 text-slate-600">
-        No payment is taken when you create your account. After email verification, you can review
-        the current package and request an invoice. Access starts after manual EFT verification.
+        No payment is taken when you create your account. After email verification, complete your
+        professional profile for review. If your profile is approved and paid access is open, you
+        can request an invoice. Access starts after manual EFT verification.
       </p>
       <a
         href="/advertise/sell/agents#launch-access"

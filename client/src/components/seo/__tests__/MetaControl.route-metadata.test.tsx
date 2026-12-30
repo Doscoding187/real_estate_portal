@@ -178,6 +178,44 @@ describe('route metadata composition', () => {
     });
   });
 
+  it('hydrates the route description, canonical, and social metadata from one authority', async () => {
+    routeState.value = '/advertise/sell/agents';
+    render(
+      <MetaControl
+        canonicalUrl="https://www.propertylistifysa.co.za/advertise/sell/agents"
+        title="Property Advertising for Estate Agents | Property Listify SA"
+        socialTitle="Grow Your Property Business with Property Listify"
+        description="Showcase your properties and manage enquiries with Property Listify."
+        image="https://www.propertylistifysa.co.za/og-image.png"
+        imageAlt="Property Listify South African property discovery and professionals"
+      />,
+    );
+
+    await waitFor(() => {
+      expect(document.title).toBe('Property Advertising for Estate Agents | Property Listify SA');
+      expect(document.querySelector('meta[name="description"]')).toHaveAttribute(
+        'content',
+        'Showcase your properties and manage enquiries with Property Listify.',
+      );
+      expect(document.querySelector('link[rel="canonical"]')).toHaveAttribute(
+        'href',
+        'https://www.propertylistifysa.co.za/advertise/sell/agents',
+      );
+      expect(document.querySelector('meta[property="og:title"]')).toHaveAttribute(
+        'content',
+        'Grow Your Property Business with Property Listify',
+      );
+      expect(document.querySelector('meta[name="twitter:title"]')).toHaveAttribute(
+        'content',
+        'Grow Your Property Business with Property Listify',
+      );
+      expect(document.querySelector('meta[property="og:image:alt"]')).toHaveAttribute(
+        'content',
+        'Property Listify South African property discovery and professionals',
+      );
+    });
+  });
+
   it('leaves no canonical tag after MetaControl unmounts', async () => {
     const view = render(routeMetadata('/property-for-sale'));
     await waitFor(() =>

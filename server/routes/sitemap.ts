@@ -411,6 +411,11 @@ router.get('/sitemap-static.xml', async (_req, res, next) => {
       { loc: toAbsoluteUrl('/agents', baseUrl), changefreq: 'weekly', priority: 0.7 },
       { loc: toAbsoluteUrl('/developers', baseUrl), changefreq: 'weekly', priority: 0.8 },
       { loc: toAbsoluteUrl('/advertise', baseUrl), changefreq: 'monthly', priority: 0.5 },
+      {
+        loc: toAbsoluteUrl('/advertise/sell/agents', baseUrl),
+        changefreq: 'monthly',
+        priority: 0.6,
+      },
       { loc: toAbsoluteUrl('/explore/home', baseUrl), changefreq: 'daily', priority: 0.8 },
       { loc: toAbsoluteUrl('/services', baseUrl), changefreq: 'weekly', priority: 0.7 },
       { loc: toAbsoluteUrl('/services/home-loans', baseUrl), changefreq: 'monthly', priority: 0.6 },
