@@ -1,11 +1,15 @@
 type SeoInput = {
   title?: string;
+  socialTitle?: string;
   description?: string;
   canonicalPath?: string;
   noindex?: boolean;
   /** `noindex, follow`: keep the page out of results but let crawlers follow its links. `noindex` wins when both are set. */
   noindexFollow?: boolean;
   image?: string;
+  imageAlt?: string;
+  keywords?: string;
+  ogType?: string;
   twitterCard?: 'summary' | 'summary_large_image';
   geo?: {
     latitude: number | string;
@@ -101,11 +105,12 @@ export function applySeo(input: SeoInput) {
 
   if (input.title !== undefined) {
     document.title = input.title;
-    upsertMetaByProperty('og:title', input.title);
-    upsertMetaByName('twitter:title', input.title);
+    upsertMetaByName('title', input.title);
+    upsertMetaByProperty('og:title', input.socialTitle ?? input.title);
+    upsertMetaByName('twitter:title', input.socialTitle ?? input.title);
   }
 
-  upsertMetaByProperty('og:type', 'website');
+  upsertMetaByProperty('og:type', input.ogType ?? 'website');
 
   if (input.description !== undefined) {
     upsertMetaByName('description', input.description);
@@ -113,12 +118,22 @@ export function applySeo(input: SeoInput) {
     upsertMetaByName('twitter:description', input.description);
   }
 
+  if (input.keywords !== undefined) {
+    upsertMetaByName('keywords', input.keywords);
+  }
+
   if (input.image) {
     upsertMetaByProperty('og:image', input.image);
     upsertMetaByName('twitter:image', input.image);
+    if (input.imageAlt) {
+      upsertMetaByProperty('og:image:alt', input.imageAlt);
+      upsertMetaByName('twitter:image:alt', input.imageAlt);
+    }
   } else {
     removeMetaByProperty('og:image');
     removeMetaByName('twitter:image');
+    removeMetaByProperty('og:image:alt');
+    removeMetaByName('twitter:image:alt');
   }
 
   if (input.canonicalPath !== undefined) {

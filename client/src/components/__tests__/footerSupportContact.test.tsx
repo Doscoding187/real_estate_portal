@@ -32,6 +32,14 @@ describe('official support contact in public footers', () => {
     expect(document.body.innerHTML).not.toContain('wa.link/mh6juy');
   });
 
+  it('can omit unconfigured social links and an unconnected newsletter form on the Agent landing page', () => {
+    render(<Footer showUnconfiguredSocialLinks={false} showNewsletter={false} />);
+    expect(screen.queryByRole('link', { name: 'Property Listify on X' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Property Listify on LinkedIn' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Subscribe to newsletter' })).toBeNull();
+    expectOfficialLinks();
+  });
+
   it('SupportContactLinks shows email, tel and WhatsApp links', () => {
     render(<SupportContactLinks />);
     expectOfficialLinks();

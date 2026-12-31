@@ -27,7 +27,7 @@ function NavigationRail() {
       aria-label="Illustrative Agent workspace navigation"
       className="hidden w-40 shrink-0 border-r border-slate-200 bg-white p-3 sm:block"
     >
-      <p className="px-3 pb-3 pt-1 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
+      <p className="px-3 pb-3 pt-1 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-600">
         Workspace
       </p>
       <nav className="space-y-1">
@@ -60,7 +60,7 @@ export function AgentWorkspacePreview() {
           </span>
           <div>
             <p className="text-xs font-bold text-slate-950">Agent workspace</p>
-            <p className="text-[10px] text-slate-500">Illustrative dashboard · sample data</p>
+            <p className="text-[10px] text-slate-500">Example workspace</p>
           </div>
         </div>
         <span className="hidden rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-[var(--brand-blue)] sm:inline-flex sm:items-center sm:gap-2">
@@ -74,11 +74,11 @@ export function AgentWorkspacePreview() {
         <div className="min-w-0 flex-1 p-3 sm:p-4 lg:p-5">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#d7e7f7] bg-gradient-to-r from-[#f1f8ff] via-[#e6f2ff] to-white px-4 py-3">
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500">
-                Today · Sample agent
+              <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-600">
+                Today
               </p>
               <h3 className="mt-1 text-lg font-bold tracking-tight text-slate-950 sm:text-xl">
-                Good morning, Alex.
+                Good morning, Thandi.
               </h3>
             </div>
             <span className="inline-flex min-h-9 items-center rounded-lg border border-blue-100 bg-white px-3 text-xs font-semibold text-slate-700">
@@ -151,8 +151,8 @@ export function AgentWorkspacePreview() {
                 <span className="text-[11px] font-semibold text-[var(--brand-blue)]">Calendar</span>
               </div>
               <div className="mt-2 rounded-lg bg-[#edf5ff] p-3">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500">
-                  Today · Sample viewing
+                <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-600">
+                  Today’s viewing
                 </p>
                 <p className="mt-1 text-xs font-semibold text-slate-900">
                   10:30 · Example property

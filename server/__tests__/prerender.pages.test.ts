@@ -109,6 +109,9 @@ describe('prerendered head and body', () => {
     expect(html).toContain(
       'property="og:image" content="https://www.propertylistifysa.co.za/og-image.png"',
     );
+    expect(html).toContain('property="og:image:width" content="1200"');
+    expect(html).toContain('property="og:image:height" content="630"');
+    expect(html).toContain('property="og:locale" content="en_ZA"');
     expect(html).not.toContain('example.test/old.jpg');
     expect(html).toContain('"@type":"BreadcrumbList"');
     expect(html).toContain('<div id="root"><main data-prerendered="true">');
@@ -140,6 +143,30 @@ describe('prerendered head and body', () => {
       const faq = suburbGuideCoverageFaq(label);
       expect(JSON.stringify(locality.structuredData[2])).toContain(JSON.stringify(faq.answer));
     }
+  });
+
+  it('prerenders the Agent landing page with the approved public SEO and social metadata', () => {
+    const agent = page('/advertise/sell/agents');
+    const html = renderPrerenderedHtml(SHELL, agent);
+    expect(agent.title).toBe('Property Advertising for Estate Agents | Property Listify SA');
+    expect(agent.description).toBe(
+      'Showcase your properties, build your professional profile and manage enquiries, follow-ups and viewings with Property Listify for South African estate agents.',
+    );
+    expect(agent.socialTitle).toBe('Grow Your Property Business with Property Listify');
+    expect(agent.robots).toBe('index, follow');
+    expect(html.match(/<title>/g)).toHaveLength(1);
+    expect(html.match(/name="description"/g)).toHaveLength(1);
+    expect(html.match(/rel="canonical"/g)).toHaveLength(1);
+    expect(html).toContain(`<title>${agent.title}</title>`);
+    expect(html).toContain(`property="og:title" content="${agent.socialTitle}"`);
+    expect(html).toContain(`name="twitter:title" content="${agent.socialTitle}"`);
+    expect(html).toContain('href="https://www.propertylistifysa.co.za/advertise/sell/agents"');
+    expect(html).toContain(
+      'property="og:image" content="https://www.propertylistifysa.co.za/og-image.png"',
+    );
+    expect(html).toContain('Grow your property business with Property Listify.');
+    expect(agent.structuredData.map(item => item['@type'])).toEqual(['WebPage']);
+    expect(JSON.stringify(agent.structuredData)).not.toMatch(/Offer|AggregateRating|Review/);
   });
 
   it('keeps province and city pages on the original body', () => {

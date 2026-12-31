@@ -12,8 +12,12 @@ interface MetaControlProps {
   forceNoIndex?: boolean; // Manual override
   noIndexFollow?: boolean; // "noindex, follow"; ignored when forceNoIndex is set
   title?: string;
+  socialTitle?: string;
   description?: string;
   image?: string;
+  imageAlt?: string;
+  keywords?: string;
+  ogType?: string;
   structuredData?: StructuredDataValue | StructuredDataValue[];
   geo?: {
     latitude: number | string;
@@ -28,8 +32,12 @@ export function MetaControl({
   forceNoIndex = false,
   noIndexFollow = false,
   title,
+  socialTitle,
   description,
   image,
+  imageAlt,
+  keywords,
+  ogType,
   structuredData,
   geo,
 }: MetaControlProps) {
@@ -85,9 +93,13 @@ export function MetaControl({
   useEffect(() => {
     applySeo({
       title,
+      socialTitle,
       description,
       canonicalPath: currentCanonical,
       image,
+      imageAlt,
+      keywords,
+      ogType,
       noindex: isNoIndex,
       noindexFollow: useNoIndexFollow,
       structuredData: structuredDataItems,
@@ -98,7 +110,11 @@ export function MetaControl({
     description,
     geo,
     image,
+    imageAlt,
     isNoIndex,
+    keywords,
+    ogType,
+    socialTitle,
     useNoIndexFollow,
     structuredDataItems,
     title,

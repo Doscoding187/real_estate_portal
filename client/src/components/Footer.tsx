@@ -20,7 +20,13 @@ import {
   SUPPORT_WHATSAPP_URL,
 } from '@shared/supportContact';
 
-export function Footer() {
+export function Footer({
+  showUnconfiguredSocialLinks = true,
+  showNewsletter = true,
+}: {
+  showUnconfiguredSocialLinks?: boolean;
+  showNewsletter?: boolean;
+} = {}) {
   return (
     <footer className="bg-slate-900 text-slate-300 pt-16 pb-8">
       <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -46,13 +52,15 @@ export function Footer() {
               >
                 <Facebook className="h-5 w-5" />
               </a>
-              <a
-                href="#"
-                aria-label="Property Listify on X"
-                className="w-10 h-10 rounded-full bg-slate-800 flex items-center justify-center hover:bg-blue-400 hover:text-white transition-all"
-              >
-                <Twitter className="h-5 w-5" />
-              </a>
+              {showUnconfiguredSocialLinks ? (
+                <a
+                  href="#"
+                  aria-label="Property Listify on X"
+                  className="w-10 h-10 rounded-full bg-slate-800 flex items-center justify-center hover:bg-blue-400 hover:text-white transition-all"
+                >
+                  <Twitter className="h-5 w-5" />
+                </a>
+              ) : null}
               <a
                 href={SUPPORT_WHATSAPP_URL}
                 target="_blank"
@@ -62,13 +70,15 @@ export function Footer() {
               >
                 <MessageCircle className="h-5 w-5" />
               </a>
-              <a
-                href="#"
-                aria-label="Property Listify on LinkedIn"
-                className="w-10 h-10 rounded-full bg-slate-800 flex items-center justify-center hover:bg-blue-700 hover:text-white transition-all"
-              >
-                <Linkedin className="h-5 w-5" />
-              </a>
+              {showUnconfiguredSocialLinks ? (
+                <a
+                  href="#"
+                  aria-label="Property Listify on LinkedIn"
+                  className="w-10 h-10 rounded-full bg-slate-800 flex items-center justify-center hover:bg-blue-700 hover:text-white transition-all"
+                >
+                  <Linkedin className="h-5 w-5" />
+                </a>
+              ) : null}
             </div>
           </div>
 
@@ -163,20 +173,24 @@ export function Footer() {
               </li>
             </ul>
 
-            <h4 className="text-white font-semibold mb-3">Subscribe to our newsletter</h4>
-            <div className="flex gap-2">
-              <Input
-                placeholder="Enter your email"
-                className="bg-slate-800 border-slate-700 text-white placeholder:text-slate-500 focus-visible:ring-blue-500"
-              />
-              <Button
-                size="icon"
-                aria-label="Subscribe to newsletter"
-                className="bg-blue-600 hover:bg-blue-700 shrink-0"
-              >
-                <Send className="h-4 w-4" />
-              </Button>
-            </div>
+            {showNewsletter ? (
+              <>
+                <h4 className="text-white font-semibold mb-3">Subscribe to our newsletter</h4>
+                <div className="flex gap-2">
+                  <Input
+                    placeholder="Enter your email"
+                    className="bg-slate-800 border-slate-700 text-white placeholder:text-slate-500 focus-visible:ring-blue-500"
+                  />
+                  <Button
+                    size="icon"
+                    aria-label="Subscribe to newsletter"
+                    className="bg-blue-600 hover:bg-blue-700 shrink-0"
+                  >
+                    <Send className="h-4 w-4" />
+                  </Button>
+                </div>
+              </>
+            ) : null}
           </div>
         </div>
 

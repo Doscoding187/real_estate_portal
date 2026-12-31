@@ -85,6 +85,7 @@ describe('static sitemap held-journey omission', () => {
       '/new-developments',
       '/developers',
       '/agents',
+      '/advertise/sell/agents',
     ]) {
       expect(locs).toContain(path);
     }
