@@ -131,13 +131,24 @@ describe('servicesEngineService.getProviderLeadResponsePerformance', () => {
     vi.restoreAllMocks();
   });
 
-  it('measures provider leads through the recorded response-event truth', async () => {
+  it.each([
+    { label: 'acceptance reference time', nowMs: Date.UTC(2026, 10, 3, 12, 0, 0, 0) },
+    { label: 'future system date', nowMs: Date.UTC(2036, 10, 3, 12, 0, 0, 0) },
+  ])('measures provider leads through recorded response events at the $label', async ({ nowMs }) => {
+    const minutes = 60 * 1000;
+    const days = 24 * 60 * minutes;
+    const leadAt = (daysAgo: number, responseMinutes: number) => {
+      const createdAtMs = nowMs - daysAgo * days;
+      return row(
+        daysAgo,
+        new Date(createdAtMs).toISOString(),
+        new Date(createdAtMs + responseMinutes * minutes).toISOString(),
+      );
+    };
+
+    vi.spyOn(Date, 'now').mockReturnValue(nowMs);
     getDbMock.mockResolvedValue(
-      makeFakeQueryDb([
-        row(1, '2026-10-01 10:00:00', '2026-10-01 10:30:00'),
-        row(2, '2026-10-02 10:00:00', '2026-10-02 11:30:00'),
-        row(3, '2026-10-03 10:00:00', '2026-10-03 11:00:00'),
-      ]),
+      makeFakeQueryDb([leadAt(80, 30), leadAt(40, 90), leadAt(10, 60)]),
     );
 
     const result = await servicesEngineService.getProviderLeadResponsePerformance(44);
